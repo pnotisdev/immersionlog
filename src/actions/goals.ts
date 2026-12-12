@@ -41,6 +41,7 @@ export async function createGoal(input: GoalInput): Promise<ActionResult<{ id: s
       endDate: g.endDate,
     })
     .returning({ id: goals.id });
+  revalidatePath("/goals");
   revalidatePath("/", "layout");
   return { ok: true, data: { id: row.id } };
 }
@@ -64,13 +65,19 @@ export async function updateGoal(id: string, input: GoalInput): Promise<ActionRe
     .where(and(eq(goals.id, id), eq(goals.userId, user.id)))
     .returning({ id: goals.id });
   if (res.length === 0) return { ok: false, error: "Goal not found" };
+  revalidatePath("/goals");
   revalidatePath("/", "layout");
   return { ok: true, data: undefined };
 }
 
 export async function deleteGoal(id: string): Promise<ActionResult> {
   const user = await requireUser();
-  await db.delete(goals).where(and(eq(goals.id, id), eq(goals.userId, user.id)));
+  const res = await db
+    .delete(goals)
+    .where(and(eq(goals.id, id), eq(goals.userId, user.id)))
+    .returning({ id: goals.id });
+  if (res.length === 0) return { ok: false, error: "Goal not found" };
+  revalidatePath("/goals");
   revalidatePath("/", "layout");
   return { ok: true, data: undefined };
 }

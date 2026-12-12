@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Flag } from "lucide-react";
 import type { Unit } from "@/db/schema";
 import { formatDate } from "@/lib/format";
-import { UNIT_LABELS } from "@/lib/media";
+import { unitLabel } from "@/lib/media";
 
 export interface MilestoneRow {
   id: string;
@@ -30,7 +30,7 @@ export function MilestoneList({ milestones, inset = false }: { milestones: Miles
             <p className="truncate text-meta text-dim">
               {m.mediaTitle}
               {m.occurredAt && ` · ${formatDate(m.occurredAt)}`}
-              {m.progressAmount != null && m.progressUnit && ` · ${m.progressAmount} ${UNIT_LABELS[m.progressUnit]}`}
+              {m.progressAmount != null && m.progressUnit && ` · ${m.progressAmount} ${unitLabel(m.progressUnit, m.progressAmount)}`}
             </p>
           </div>
         </li>

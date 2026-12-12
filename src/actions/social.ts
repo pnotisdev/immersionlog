@@ -70,6 +70,7 @@ export async function unfollowUser(targetId: string): Promise<ActionResult<{ fol
 /** Toggle a kudos on someone's session. Returns the new state so the button can settle optimistically. */
 export async function toggleKudos(sessionId: string): Promise<ActionResult<{ given: boolean }>> {
   const me = await requireUser();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sessionId)) return { ok: false, error: "Session not found" };
   const [session] = await db
     .select({ id: immersionSessions.id })
     .from(immersionSessions)

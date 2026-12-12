@@ -1,19 +1,14 @@
 import { ImageResponse } from "next/og";
+import { OG_PALETTE } from "@/lib/brand";
+import { formatDuration, formatNumber } from "@/lib/format";
+import { OgWordmark } from "@/lib/og-seal";
+import { levelFromSeconds } from "@/lib/progression";
+import { getProgression } from "@/lib/progression-queries";
 import { getPublicUser } from "@/lib/ranking-queries";
 
 export const alt = "immersionlog profile";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
-
-const EMPTY = "#1A1A22";
-const RAMP = ["#893A24", "#AE4529", "#D85531", "#E57A5D", "#EBAA98"];
-const GRID = [
-  [1, 0, 0, 0, 0],
-  [2, 1, 0, 0, 0],
-  [3, 2, 1, 0, 0],
-  [4, 3, 2, 1, 0],
-  [5, 4, 3, 2, 1],
-];
 
 /** Cuts a bio to one clean line for the OG card rather than truncating mid-word. */
 function truncateBio(bio: string, max: number): string {
@@ -23,19 +18,40 @@ function truncateBio(bio: string, max: number): string {
   return `${cut.slice(0, lastSpace > 0 ? lastSpace : max)}…`;
 }
 
-/**
- * This route handler never calls requireUser() — metadata file conventions like
- * opengraph-image are their own Route Handlers, not part of the page's component tree,
- * so they don't inherit src/app/(profile)/layout.tsx's session check (which itself
- * doesn't redirect either — see that file). That's intentional: link-unfurling bots
- * (Slack, Discord, iMessage, etc.) fetch this unauthenticated, the same way they would
- * for any public site's OG image. getPublicUser already returns null for a private or
- * nonexistent profile, in which case this just renders the generic card instead of
- * leaking whether that username exists.
- */
 export default async function Image({ params }: { params: Promise<{ username: string }> }) {
   const { username } = await params;
   const user = await getPublicUser(username);
+
+  if (!user) {
+    return new ImageResponse(
+      (
+        <div
+          style={{
+            width: "100%",
+            height: "100%",
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+            background: OG_PALETTE.bg,
+            gap: 24,
+          }}
+        >
+          <OgWordmark fontSize={68} sealCell={14} sealGap={4} />
+          <div style={{ display: "flex", fontSize: 28, color: OG_PALETTE.muted }}>
+            Track every hour of Japanese you consume
+          </div>
+        </div>
+      ),
+      { ...size },
+    );
+  }
+
+  const prog = await getProgression(user.id, user.timezone, new Date(), user.streakGraceEnabled);
+  const total = prog.totals.total;
+  const level = levelFromSeconds(total).level;
+  const readingPct = total > 0 ? Math.round((prog.totals.reading / total) * 100) : 0;
+  const listeningPct = total > 0 ? Math.round((prog.totals.listening / total) * 100) : 0;
 
   return new ImageResponse(
     (
@@ -44,42 +60,91 @@ export default async function Image({ params }: { params: Promise<{ username: st
           width: "100%",
           height: "100%",
           display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          background: "#0B0B0F",
+          flexDirection: "column",
+          justifyContent: "space-between",
+          background: OG_PALETTE.bg,
+          padding: "52px 68px",
+          color: OG_PALETTE.ink,
         }}
       >
-        {/* The heatmap grid, not a gradient orb (redesign.md §1.6, §5). */}
-        <div style={{ position: "absolute", right: 96, top: 96, display: "flex", flexDirection: "column", gap: 14 }}>
-          {GRID.map((row, r) => (
-            <div key={r} style={{ display: "flex", gap: 14 }}>
-              {row.map((step, c) => (
-                <div key={c} style={{ display: "flex", width: 40, height: 40, borderRadius: 8, background: step === 0 ? EMPTY : RAMP[step - 1] }} />
-              ))}
-            </div>
-          ))}
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <OgWordmark fontSize={30} sealCell={7} sealGap={2} />
+          <div
+            style={{
+              display: "flex",
+              padding: "8px 16px",
+              borderRadius: 8,
+              background: OG_PALETTE.surface,
+              border: `1px solid ${OG_PALETTE.border}`,
+              fontSize: 22,
+              fontWeight: 600,
+              color: OG_PALETTE.accent,
+            }}
+          >
+            Lv. {level}
+          </div>
         </div>
 
-        {user ? (
-          // A real flex container, not a bare Fragment: Satori (the renderer behind
-          // ImageResponse) needs an actual element to group multiple stacked children —
-          // a Fragment here silently collapsed them onto one row instead of a column.
-          <div style={{ display: "flex", flexDirection: "column", paddingLeft: 96, paddingRight: 96 }}>
-            <div style={{ display: "flex", fontSize: 72, fontWeight: 700, color: "#EDEDF2", letterSpacing: -1, maxWidth: 1000 }}>
-              {user.name}
-            </div>
-            <div style={{ display: "flex", marginTop: 16, fontSize: 32, color: "#E0552E" }}>@{user.username}</div>
-            <div style={{ display: "flex", marginTop: 28, fontSize: 28, color: "#A0A0AE", maxWidth: 820 }}>
-              {user.bio ? truncateBio(user.bio, 90) : "Tracking immersion time on immersionlog"}
-            </div>
+        <div style={{ display: "flex", flexDirection: "column", maxWidth: 960 }}>
+          <div style={{ display: "flex", fontSize: 72, fontWeight: 700, letterSpacing: -2, lineHeight: 1.08 }}>
+            {user.name.length > 28 ? `${user.name.slice(0, 27)}…` : user.name}
           </div>
-        ) : (
-          <div style={{ display: "flex", fontSize: 64, fontWeight: 700, color: "#EDEDF2", letterSpacing: -1 }}>
-            immersion<span style={{ color: "#7A7A88" }}>log</span>
+          <div style={{ display: "flex", marginTop: 12, fontSize: 30, fontWeight: 500, color: OG_PALETTE.accent }}>
+            @{user.username}
           </div>
-        )}
+          <div style={{ display: "flex", marginTop: 22, fontSize: 26, color: OG_PALETTE.muted }}>
+            {user.bio ? truncateBio(user.bio, 96) : "Tracking Japanese immersion on immersionlog"}
+          </div>
+        </div>
+
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            padding: "24px 30px",
+            borderRadius: 14,
+            background: OG_PALETTE.surface,
+            border: `1px solid ${OG_PALETTE.border}`,
+            gap: 18,
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+            <div style={{ display: "flex", gap: 48 }}>
+              <StatBlock label="Time immersed" value={formatDuration(total)} />
+              <StatBlock label="Current streak" value={`${prog.currentStreak} ${prog.currentStreak === 1 ? "day" : "days"}`} />
+              <StatBlock label="Active days" value={formatNumber(prog.activeDays)} />
+            </div>
+            {total > 0 && (
+              <div style={{ display: "flex", fontSize: 20, color: OG_PALETTE.muted, gap: 18 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <div style={{ display: "flex", width: 10, height: 10, borderRadius: 5, background: OG_PALETTE.reading }} />
+                  Reading {readingPct}%
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <div style={{ display: "flex", width: 10, height: 10, borderRadius: 5, background: OG_PALETTE.listening }} />
+                  Listening {listeningPct}%
+                </div>
+              </div>
+            )}
+          </div>
+          {total > 0 && (
+            <div style={{ display: "flex", height: 8, borderRadius: 4, overflow: "hidden", background: OG_PALETTE.surface2 }}>
+              {readingPct > 0 && <div style={{ display: "flex", width: `${readingPct}%`, background: OG_PALETTE.reading }} />}
+              {listeningPct > 0 && <div style={{ display: "flex", width: `${listeningPct}%`, background: OG_PALETTE.listening }} />}
+            </div>
+          )}
+        </div>
       </div>
     ),
     { ...size },
+  );
+}
+
+function StatBlock({ label, value }: { label: string; value: string }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column" }}>
+      <div style={{ display: "flex", fontSize: 18, color: OG_PALETTE.dim }}>{label}</div>
+      <div style={{ display: "flex", marginTop: 4, fontSize: 34, fontWeight: 700, color: OG_PALETTE.ink }}>{value}</div>
+    </div>
   );
 }

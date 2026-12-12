@@ -36,6 +36,8 @@ const PRIVATE_EXACT = ["/grammar"];
 
 export function isPrivate(pathname: string): boolean {
   const path = pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname;
+  // /clubs/join/[code] is a public shareable invite page (like /u/… and /titles/…).
+  if (path.startsWith("/clubs/join/")) return false;
   return PRIVATE_EXACT.includes(path) || PRIVATE_PREFIXES.some((p) => path === p || path.startsWith(`${p}/`));
 }
 

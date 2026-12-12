@@ -4,28 +4,31 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
-import { PARTS } from "@/lib/grammar-guide";
 import { cn } from "@/lib/utils";
+
+export interface NavPart {
+  id: string;
+  title: string;
+  lessons: { slug: string; title: string }[];
+}
 
 /**
  * The course's table of contents, one part open at a time so 60-odd lessons don't fill
  * the screen: the part you're reading is open, the others are a line each. A sticky
  * sidebar from lg up, a collapsible list above the lesson on smaller screens. Client-side
- * to know which lesson is open; it imports only titles, so the lesson text stays on the
- * server.
+ * to know which lesson is open; receives only slugs and titles from the server layout so
+ * the lesson text stays out of the client bundle.
  */
 
-/** The lesson number each part starts at. */
-const STARTS = PARTS.map((_, i) => PARTS.slice(0, i).reduce((sum, p) => sum + p.lessons.length, 0) + 1);
-
-function Parts({ activePart }: { activePart: string }) {
+function Parts({ activePart, parts }: { activePart: string; parts: NavPart[] }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(activePart);
+  const starts = parts.map((_, i) => parts.slice(0, i).reduce((sum, p) => sum + p.lessons.length, 0) + 1);
 
   return (
     <div className="grid gap-1 text-sm">
-      {PARTS.map((part, p) => {
-        const first = STARTS[p];
+      {parts.map((part, p) => {
+        const first = starts[p];
         const expanded = open === part.id;
         // "Part 3 · Joining ideas" reads as "3" and "Joining ideas" in the list.
         const [label, title] = part.title.split(" · ");
@@ -74,11 +77,11 @@ function Parts({ activePart }: { activePart: string }) {
   );
 }
 
-export function LessonNav({ variant }: { variant: "sidebar" | "mobile" }) {
+export function LessonNav({ variant, parts }: { variant: "sidebar" | "mobile"; parts: NavPart[] }) {
   const pathname = usePathname();
-  const current = PARTS.find((p) => p.lessons.some((l) => pathname === `/grammar-guide/${l.slug}`));
+  const current = parts.find((p) => p.lessons.some((l) => pathname === `/grammar-guide/${l.slug}`));
   // Keyed so that moving to a lesson in another part opens that part.
-  const parts = <Parts key={current?.id ?? "none"} activePart={current?.id ?? ""} />;
+  const partList = <Parts key={current?.id ?? "none"} activePart={current?.id ?? ""} parts={parts} />;
 
   if (variant === "sidebar") {
     return (
@@ -86,7 +89,7 @@ export function LessonNav({ variant }: { variant: "sidebar" | "mobile" }) {
         <Link href="/grammar-guide" className={cn("mb-2 block px-2 text-sm font-semibold", pathname === "/grammar-guide" && "text-primary")}>
           Grammar course
         </Link>
-        {parts}
+        {partList}
       </nav>
     );
   }
@@ -101,7 +104,7 @@ export function LessonNav({ variant }: { variant: "sidebar" | "mobile" }) {
         </span>
         <ChevronDown className="size-4 shrink-0 text-dim transition-transform group-open:rotate-180" aria-hidden />
       </summary>
-      <div className="border-t border-border px-2 py-2">{parts}</div>
+      <div className="border-t border-border px-2 py-2">{partList}</div>
     </details>
   );
 }

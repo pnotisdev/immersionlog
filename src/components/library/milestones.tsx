@@ -6,7 +6,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { createMilestone, deleteMilestone } from "@/actions/milestones";
 import { formatDate } from "@/lib/format";
-import { UNIT_LABELS } from "@/lib/media";
+import { UNIT_LABELS, unitLabel } from "@/lib/media";
 import type { MilestoneRow } from "@/lib/milestones-queries";
 import { UNITS, type Unit } from "@/db/schema";
 import { Button } from "@/components/ui/button";
@@ -60,7 +60,7 @@ function MilestoneRowView({ milestone, mediaItemId }: { milestone: MilestoneRow;
           {milestone.title}
           {milestone.progressAmount != null && milestone.progressUnit && (
             <span className="ml-1.5 font-normal text-muted-foreground">
-              · {milestone.progressAmount} {UNIT_LABELS[milestone.progressUnit]}
+              · {milestone.progressAmount} {unitLabel(milestone.progressUnit, milestone.progressAmount)}
             </span>
           )}
         </p>

@@ -6,7 +6,7 @@ import { immersionSessions, type MediaType } from "@/db/schema";
 import { dayKey, presetRange } from "./dates";
 import { MEDIA_TYPE_META, type MediaGroup } from "./media";
 import { levelFromSeconds, longestStreak, type LevelInfo } from "./progression";
-import { computeStreak, getDailyTotals, getTypeBreakdown } from "./queries";
+import { computeStreak, getAllTimeDailyTotals, getTypeBreakdown } from "./queries";
 
 export interface GroupTotals {
   reading: number;
@@ -68,14 +68,16 @@ export interface Progression {
 }
 
 /** Everything the profile/dashboard hero needs, from all-time data. */
-export async function getProgression(userId: string, tz: string, now = new Date()): Promise<Progression> {
+export async function getProgression(userId: string, tz: string, now = new Date(), grace = false): Promise<Progression> {
   const allTime = presetRange("all", tz, now);
+  const todayKey = dayKey(now, tz);
+  const tomorrow = new Date(`${todayKey}T00:00:00Z`);
+  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
   const [totals, daily] = await Promise.all([
     getGroupTotals(userId, allTime.from, allTime.to),
-    getDailyTotals(userId, allTime.from, allTime.to, tz),
+    getAllTimeDailyTotals(userId, tz, tomorrow.toISOString().slice(0, 10)),
   ]);
   const active = [...daily.entries()].filter(([, v]) => v.seconds > 0).map(([k]) => k);
-  const todayKey = dayKey(now, tz);
   const yesterdayKey = dayKey(subDays(now, 1), tz);
   const firstDay = active.length ? active.slice().sort()[0] : null;
   const daysSinceFirst = firstDay ? Math.max(1, Math.round((new Date(todayKey).getTime() - new Date(firstDay).getTime()) / 86_400_000) + 1) : 0;
@@ -85,7 +87,7 @@ export async function getProgression(userId: string, tz: string, now = new Date(
     reading: levelFromSeconds(totals.reading),
     listening: levelFromSeconds(totals.listening),
     totals,
-    currentStreak: computeStreak(daily, todayKey, yesterdayKey),
+    currentStreak: computeStreak(daily, todayKey, yesterdayKey, grace),
     longestStreak: longestStreak(active),
     activeDays: active.length,
     dailyAverage: daysSinceFirst ? totals.total / daysSinceFirst : 0,

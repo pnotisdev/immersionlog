@@ -8,25 +8,12 @@ import { Thumb } from "@/components/media/poster";
 import { KudosButton } from "./kudos-button";
 
 /** One session, told as a sentence: who, what they did, how much, how long ago. */
-function FeedRow({
-  item,
-  viewerId,
-  now,
-  inset,
-  showAuthor,
-}: {
-  item: FeedItem;
-  viewerId: string;
-  now: Date;
-  inset: boolean;
-  showAuthor: boolean;
-}) {
+function FeedRow({ item, viewerId, now, inset, showAuthor }: { item: FeedItem; viewerId: string; now: Date; inset: boolean; showAuthor: boolean }) {
   const what = item.title ?? item.label ?? MEDIA_TYPE_META[item.mediaType].label;
-  const amount =
-    item.amount && item.amountUnit ? `${formatCompact(item.amount)} ${unitLabel(item.amountUnit, item.amount)}` : null;
+  const amount = item.amount && item.amountUnit ? `${formatCompact(item.amount)} ${unitLabel(item.amountUnit, item.amount)}` : null;
 
   return (
-    <li className={inset ? "flex gap-3 px-4 py-3.5 sm:px-5" : "flex gap-3 py-3.5"}>
+    <li className={inset ? "flex items-center gap-3 px-4 py-3 sm:px-5" : "flex items-center gap-3 py-3"}>
       {showAuthor && (
         <Link href={`/u/${item.username}`} className="shrink-0">
           <Avatar name={item.name} image={item.image} size="md" />
@@ -54,21 +41,19 @@ function FeedRow({
           )}
         </p>
 
-        <p className="mt-0.5 text-meta text-dim">
-          <span className="font-medium text-foreground/80 tabular-nums">{formatDuration(item.durationSeconds)}</span>
-          {amount && <> · {amount}</>} · {MEDIA_TYPE_META[item.mediaType].label} · {relativeTime(item.startedAt, now)}
-        </p>
+        {/* The heart sits at the end of the meta line rather than on a row of its own;
+            on your own sessions it only shows once someone has given one. */}
+        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-meta text-dim">
+          <span>
+            <span className="font-medium text-foreground/80 tabular-nums">{formatDuration(item.durationSeconds)}</span>
+            {amount && <> · {amount}</>} · {MEDIA_TYPE_META[item.mediaType].label} · {relativeTime(item.startedAt, now)}
+          </span>
+          {(item.userId !== viewerId || item.kudos > 0) && (
+            <KudosButton sessionId={item.sessionId} initialCount={item.kudos} initialGiven={item.kudosByViewer} disabled={item.userId === viewerId} />
+          )}
+        </div>
 
         {item.notes && <p className="mt-1.5 line-clamp-2 text-sm text-muted-foreground italic">“{item.notes}”</p>}
-
-        <div className="mt-1.5">
-          <KudosButton
-            sessionId={item.sessionId}
-            initialCount={item.kudos}
-            initialGiven={item.kudosByViewer}
-            disabled={item.userId === viewerId}
-          />
-        </div>
       </div>
 
       {item.mediaItemId && (

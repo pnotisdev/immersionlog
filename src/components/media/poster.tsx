@@ -4,13 +4,19 @@ import { MEDIA_TYPE_META } from "@/lib/media";
 import { cn } from "@/lib/utils";
 
 /**
- * books.google.com/books/content (unlike the googleapis.com Books API itself) blocks
- * this server's IP with an automated-query 403 — next/image's server-side optimizer
- * hits that block on every request, so these covers need to skip it and load straight
- * from the visitor's own browser instead.
+ * Hosts that block or bottleneck the server-side /_next/image proxy:
+ * - books.google.com/books/content returns 403 to automated server IPs;
+ * - t.vndb.org serves many covers concurrently on /discover and loads more reliably
+ *   directly from the visitor's browser without proxying through Node.
  */
-export function isGoogleBooksImage(src: string): boolean {
-  return src.includes("books.google.com/");
+export function shouldBypassImageOptimizer(src: string): boolean {
+  return src.includes("books.google.com/") || src.includes("t.vndb.org/");
+}
+
+export const isGoogleBooksImage = shouldBypassImageOptimizer;
+
+export function isVndbImage(src: string): boolean {
+  return src.includes("t.vndb.org/");
 }
 
 /**
@@ -43,7 +49,8 @@ export function Poster({
           fill
           sizes={sizes}
           priority={priority}
-          unoptimized={isGoogleBooksImage(src)}
+          unoptimized={shouldBypassImageOptimizer(src)}
+          referrerPolicy={isVndbImage(src) ? "no-referrer" : undefined}
           className="object-cover transition-transform duration-200 group-hover:scale-[1.015]"
         />
       ) : (
@@ -74,7 +81,15 @@ export function Thumb({
   return (
     <div className={cn("relative shrink-0 overflow-hidden rounded-[5px] bg-muted", dim, className)}>
       {src ? (
-        <Image src={src} alt="" fill sizes="48px" unoptimized={isGoogleBooksImage(src)} className="object-cover" />
+        <Image
+          src={src}
+          alt=""
+          fill
+          sizes="48px"
+          unoptimized={shouldBypassImageOptimizer(src)}
+          referrerPolicy={isVndbImage(src) ? "no-referrer" : undefined}
+          className="object-cover"
+        />
       ) : (
         <span className="flex h-full items-center justify-center text-[9px] font-medium text-muted-foreground">
           {title.slice(0, 1)}

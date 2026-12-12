@@ -1,0 +1,357 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useState, useTransition } from "react";
+import { Check, ChevronDown, Copy, RefreshCw, Sparkles } from "lucide-react";
+import { toast } from "sonner";
+import { createSession } from "@/actions/sessions";
+import {
+  ANKI_PREFS_KEY,
+  type AnkiPrefs,
+  type AnkiSnapshot,
+  DEFAULT_ANKI_URL,
+  fetchAnkiSnapshot,
+} from "@/lib/ankiconnect";
+import { formatDuration, formatNumber } from "@/lib/format";
+import { Panel } from "@/components/layout/panel";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+
+const ALL_DECKS = "__all__";
+
+const CORS_CONFIG_SNIPPET = JSON.stringify(
+  {
+    apiKey: null,
+    apiLogPath: null,
+    ignoreOriginList: [],
+    webBindAddress: "127.0.0.1",
+    webBindPort: 8765,
+    webCorsOriginList: ["http://localhost", "https://immersionlog.com"],
+  },
+  null,
+  2,
+);
+
+function localDayKey(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function readPrefs(): AnkiPrefs {
+  if (typeof window === "undefined") return { enabled: false, url: DEFAULT_ANKI_URL, deck: "" };
+  try {
+    const raw = localStorage.getItem(ANKI_PREFS_KEY);
+    if (!raw) return { enabled: false, url: DEFAULT_ANKI_URL, deck: "" };
+    const parsed = JSON.parse(raw) as Partial<AnkiPrefs>;
+    return {
+      enabled: Boolean(parsed.enabled),
+      url: typeof parsed.url === "string" && parsed.url ? parsed.url : DEFAULT_ANKI_URL,
+      deck: typeof parsed.deck === "string" ? parsed.deck : "",
+      apiKey: typeof parsed.apiKey === "string" ? parsed.apiKey : undefined,
+      lastSyncedDay: typeof parsed.lastSyncedDay === "string" ? parsed.lastSyncedDay : undefined,
+      lastSyncedSeconds: typeof parsed.lastSyncedSeconds === "number" ? parsed.lastSyncedSeconds : undefined,
+    };
+  } catch {
+    return { enabled: false, url: DEFAULT_ANKI_URL, deck: "" };
+  }
+}
+
+function writePrefs(next: AnkiPrefs) {
+  try {
+    localStorage.setItem(ANKI_PREFS_KEY, JSON.stringify(next));
+  } catch {
+    /* ignore storage quota/private mode */
+  }
+}
+
+export function AnkiConnectCard({ variant = "full" }: { variant?: "full" | "compact" }) {
+  const router = useRouter();
+  const [prefs, setPrefs] = useState<AnkiPrefs>({ enabled: false, url: DEFAULT_ANKI_URL, deck: "" });
+  const [hydrated, setHydrated] = useState(false);
+  const [snapshot, setSnapshot] = useState<AnkiSnapshot | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [showSetup, setShowSetup] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [logging, startLogging] = useTransition();
+
+  const refresh = useCallback(async (cfg: AnkiPrefs, remember = true) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const snap = await fetchAnkiSnapshot({ url: cfg.url, apiKey: cfg.apiKey, deck: cfg.deck });
+      setSnapshot(snap);
+      if (remember) {
+        const next = { ...cfg, enabled: true };
+        setPrefs(next);
+        writePrefs(next);
+      }
+    } catch (err) {
+      setSnapshot(null);
+      setError(err instanceof Error ? err.message : "Could not connect to AnkiConnect.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const saved = readPrefs();
+    setPrefs(saved);
+    setHydrated(true);
+    if (saved.enabled) {
+      void refresh(saved, false);
+    }
+  }, [refresh]);
+
+  function updatePref<K extends keyof AnkiPrefs>(key: K, value: AnkiPrefs[K]) {
+    const next = { ...prefs, [key]: value };
+    setPrefs(next);
+    writePrefs(next);
+    return next;
+  }
+
+  function copySnippet() {
+    navigator.clipboard.writeText(CORS_CONFIG_SNIPPET).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    });
+  }
+
+  const today = localDayKey();
+  const alreadySyncedSeconds = prefs.lastSyncedDay === today ? (prefs.lastSyncedSeconds ?? 0) : 0;
+  const unsyncedSeconds = snapshot ? Math.max(0, snapshot.studySecondsToday - alreadySyncedSeconds) : 0;
+  const secondsToLog =
+    snapshot && snapshot.studySecondsToday > 0
+      ? unsyncedSeconds > 0
+        ? Math.max(60, unsyncedSeconds)
+        : Math.max(60, snapshot.studySecondsToday)
+      : 0;
+
+  function logToday() {
+    if (!snapshot || secondsToLog < 30) return;
+    startLogging(async () => {
+      const res = await createSession({
+        mediaType: "other_reading",
+        label: prefs.deck ? `Anki (${prefs.deck})` : "Anki reviews",
+        durationSeconds: secondsToLog,
+        amount: alreadySyncedSeconds === 0 ? snapshot.reviewedToday : undefined,
+        amountUnit: alreadySyncedSeconds === 0 ? "items" : undefined,
+        startedAt: new Date(Date.now() - secondsToLog * 1000).toISOString(),
+        notes: prefs.deck
+          ? `Synced via local AnkiConnect (${prefs.deck}: ${snapshot.reviewedToday} reviews today)`
+          : `Synced via local AnkiConnect (${snapshot.reviewedToday} reviews today)`,
+      });
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      const next: AnkiPrefs = {
+        ...prefs,
+        lastSyncedDay: today,
+        lastSyncedSeconds: snapshot.studySecondsToday,
+      };
+      setPrefs(next);
+      writePrefs(next);
+      toast.success(`Logged ${formatDuration(secondsToLog)} of Anki reviews`);
+      router.refresh();
+    });
+  }
+
+  if (!hydrated) {
+    return (
+      <Panel className="text-sm text-muted-foreground">
+        Checking local AnkiConnect preferences…
+      </Panel>
+    );
+  }
+
+  const deckItems: Record<string, string> = {
+    [ALL_DECKS]: "All decks",
+    ...Object.fromEntries((snapshot?.decks ?? []).map((d) => [d, d])),
+  };
+
+  if (variant === "compact" && !snapshot && !loading) {
+    return (
+      <Panel className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm font-medium">Local AnkiConnect</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {error ? error : "Pull today’s card reviews, due count, mature cards, and study time straight from Anki Desktop."}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button type="button" size="sm" variant="outline" onClick={() => void refresh(prefs)}>
+            Connect to Anki
+          </Button>
+          <Link href="/settings#anki" className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground">
+            Setup
+          </Link>
+        </div>
+      </Panel>
+    );
+  }
+
+  return (
+    <Panel className="grid gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <span
+            aria-hidden
+            className={`size-2 rounded-full ${snapshot ? "bg-emerald-500" : error ? "bg-amber-500" : "bg-muted-foreground/40"}`}
+          />
+          <div>
+            <p className="text-sm font-medium">
+              {snapshot ? `Connected to AnkiConnect (v${snapshot.version})` : "Local AnkiConnect"}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Connects directly from your browser to Anki on this machine — your Anki data stays local until you log a session.
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          {snapshot && snapshot.studySecondsToday >= 30 && (
+            <Button type="button" size="sm" onClick={logToday} disabled={logging}>
+              <Sparkles className="size-3.5" />
+              {unsyncedSeconds > 0 && alreadySyncedSeconds > 0
+                ? `Log +${formatDuration(secondsToLog)}`
+                : alreadySyncedSeconds > 0
+                  ? `Already logged (${formatDuration(alreadySyncedSeconds)})`
+                  : `Log ${formatDuration(secondsToLog)} today`}
+            </Button>
+          )}
+          <Button type="button" size="sm" variant="outline" onClick={() => void refresh(prefs)} disabled={loading}>
+            <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
+            {snapshot ? "Refresh" : "Test connection"}
+          </Button>
+        </div>
+      </div>
+
+      {variant === "full" && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-1.5">
+            <Label htmlFor="anki-url">AnkiConnect URL</Label>
+            <Input
+              id="anki-url"
+              type="url"
+              value={prefs.url}
+              onChange={(e) => updatePref("url", e.target.value)}
+              placeholder={DEFAULT_ANKI_URL}
+            />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="anki-deck">Deck filter</Label>
+            <Select
+              items={deckItems}
+              value={prefs.deck || ALL_DECKS}
+              onValueChange={(v) => {
+                const nextDeck = !v || v === ALL_DECKS ? "" : v;
+                const next = updatePref("deck", nextDeck);
+                if (snapshot) void refresh(next);
+              }}
+            >
+              <SelectTrigger id="anki-deck" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL_DECKS}>All decks</SelectItem>
+                {(snapshot?.decks ?? []).map((d) => (
+                  <SelectItem key={d} value={d}>
+                    {d}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+      )}
+
+      {error && (
+        <p className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">{error}</p>
+      )}
+
+      {snapshot && (
+        <div className="grid gap-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <Metric label="Reviewed today" value={formatNumber(snapshot.reviewedToday)} />
+            <Metric label="Study time today" value={formatDuration(snapshot.studySecondsToday)} />
+            <Metric label="Due now" value={formatNumber(snapshot.dueCards)} />
+            <Metric label="Mature (21d+)" value={formatNumber(snapshot.matureCards)} />
+          </div>
+
+          {snapshot.recentDays.length > 0 && (
+            <div className="grid gap-1.5">
+              <p className="text-xs text-muted-foreground">Reviews over the last {snapshot.recentDays.length} days</p>
+              <div className="flex h-12 items-end gap-1.5">
+                {(() => {
+                  const max = Math.max(1, ...snapshot.recentDays.map((d) => d.count));
+                  return snapshot.recentDays.map((d) => (
+                    <div key={d.date} className="flex flex-1 flex-col items-center gap-1" title={`${d.date}: ${d.count} reviews`}>
+                      <div className="flex w-full flex-1 items-end rounded-xs bg-muted/50">
+                        <div
+                          className="w-full rounded-xs bg-primary/80"
+                          style={{ height: `${Math.max(d.count > 0 ? 12 : 4, Math.round((d.count / max) * 100))}%` }}
+                        />
+                      </div>
+                      <span className="text-[10px] text-dim tabular-nums">{d.date.slice(5)}</span>
+                    </div>
+                  ));
+                })()}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {(variant === "full" || error) && (
+        <div className="border-t border-border pt-3">
+          <button
+            type="button"
+            onClick={() => setShowSetup((s) => !s)}
+            className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+          >
+            <ChevronDown className={`size-3.5 transition-transform ${showSetup ? "rotate-180" : ""}`} />
+            Setup AnkiConnect (2 steps)
+          </button>
+          {showSetup && (
+            <div className="mt-3 grid gap-2 text-xs leading-relaxed text-muted-foreground">
+              <p>
+                1. In Anki Desktop, open <strong>Tools → Add-ons → Get Add-ons…</strong> and enter code{" "}
+                <code className="rounded bg-muted px-1 py-0.5 text-foreground">2055492159</code>.
+              </p>
+              <p>
+                2. Open <strong>Tools → Add-ons → AnkiConnect → Config</strong>, add{" "}
+                <code className="rounded bg-muted px-1 py-0.5 text-foreground">&quot;https://immersionlog.com&quot;</code> to{" "}
+                <code className="rounded bg-muted px-1 py-0.5 text-foreground">webCorsOriginList</code>, then restart Anki:
+              </p>
+              <div className="relative rounded-md border bg-background p-2.5 font-mono text-[11px] text-foreground">
+                <pre className="overflow-x-auto">{CORS_CONFIG_SNIPPET}</pre>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="absolute top-1.5 right-1.5 h-7 px-2 text-xs"
+                  onClick={copySnippet}
+                >
+                  {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                  {copied ? "Copied" : "Copy"}
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+function Metric({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-md border border-border bg-background/60 px-3 py-2">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className="mt-0.5 text-base font-semibold tabular-nums">{value}</p>
+    </div>
+  );
+}

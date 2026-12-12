@@ -4,8 +4,8 @@ import { MEDIA_TYPE_META, STATUS_LABELS } from "@/lib/media";
 import { getLibrary } from "@/lib/queries";
 import { EmptyState } from "@/components/layout/empty-state";
 import { TabLinks } from "@/components/layout/tab-links";
-import { MediaCard } from "@/components/library/media-card";
-import { MediaCardQuickLog } from "@/components/library/media-card-quick-log";
+import { MediaCard, type MediaCardData } from "@/components/library/media-card";
+import { LibraryQuickLogGrid } from "@/components/library/media-card-quick-log";
 import type { LibraryPick } from "@/components/library/types";
 
 /**
@@ -76,30 +76,35 @@ export async function LibraryBrowser({
         ) : (
           <EmptyState title="Nothing matches this filter." />
         )
+      ) : quickLog ? (
+        <LibraryQuickLogGrid
+          items={entries.map((e) => ({ id: e.id, item: toMediaCardData(e) }))}
+          entries={quickLog.entries}
+          tz={quickLog.tz}
+        />
       ) : (
         <div className="grid gap-x-5 gap-y-6" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(132px, 1fr))" }}>
-          {entries.map((e) => {
-            const item = {
-              mediaItemId: e.mediaItemId,
-              title: e.mediaItem.title,
-              titleNative: e.mediaItem.titleNative,
-              coverUrl: e.mediaItem.coverUrl,
-              type: e.mediaItem.type,
-              status: e.status,
-              progress: e.progress,
-              progressUnit: e.progressUnit,
-              totalAmount: e.mediaItem.totalAmount,
-              totalUnit: e.mediaItem.totalUnit,
-              rating: e.rating,
-            };
-            return quickLog ? (
-              <MediaCardQuickLog key={e.id} item={item} entries={quickLog.entries} tz={quickLog.tz} />
-            ) : (
-              <MediaCard key={e.id} item={item} />
-            );
-          })}
+          {entries.map((e) => (
+            <MediaCard key={e.id} item={toMediaCardData(e)} />
+          ))}
         </div>
       )}
     </div>
   );
+}
+
+function toMediaCardData(e: Awaited<ReturnType<typeof getLibrary>>[number]): MediaCardData {
+  return {
+    mediaItemId: e.mediaItemId,
+    title: e.mediaItem.title,
+    titleNative: e.mediaItem.titleNative,
+    coverUrl: e.mediaItem.coverUrl,
+    type: e.mediaItem.type,
+    status: e.status,
+    progress: e.progress,
+    progressUnit: e.progressUnit,
+    totalAmount: e.mediaItem.totalAmount,
+    totalUnit: e.mediaItem.totalUnit,
+    rating: e.rating,
+  };
 }

@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { googleAuthEnabled } from "@/lib/auth";
 import { AuthForm } from "@/components/auth/auth-form";
 
 export const metadata = {
@@ -10,7 +11,7 @@ export const metadata = {
 export default function SignupPage() {
   return (
     <Suspense>
-      <AuthForm mode="signup" />
+      <AuthForm google={googleAuthEnabled} mode="signup" />
     </Suspense>
   );
 }

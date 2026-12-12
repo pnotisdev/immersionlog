@@ -9,10 +9,13 @@ import { bookwalkerImporter } from "./bookwalker";
 import { cmoaImporter } from "./cmoa";
 import { dmmImporter } from "./dmm";
 import { getGoogleBook, searchGoogleBooks } from "./google-books";
+import { getNdlBook, hasJapanese, searchNdl } from "./ndl";
 import { imdbImporter } from "./imdb";
+import { getJikan, jikanImporter, searchJikan } from "./jikan";
 import { deckToResult, fetchJitenDetail, jitenImporter, searchJiten } from "./jiten";
 import { shonenJumpPlusImporter } from "./shonenjumpplus";
 import { spotifyImporter } from "./spotify";
+import { getSyosetu, searchSyosetu, syosetuImporter } from "./syosetu";
 import { getTmdb, searchTmdb } from "./tmdb";
 import {
   type ImportMetadata,
@@ -25,7 +28,7 @@ import {
   type UrlImporter,
 } from "./types";
 import { getVndb, searchVndb } from "./vndb";
-import { youtubeImporter } from "./youtube";
+import { getYouTube, searchYouTube, youtubeImporter } from "./youtube";
 
 export type { SearchResult, SearchResponse, ImportResult } from "./types";
 export { ImportError } from "./types";
@@ -37,23 +40,70 @@ export async function searchExternal(mediaType: MediaType, q: string): Promise<S
 
   switch (effectiveSearchSource(mediaType)) {
     case "anilist":
-      return searchAniList(mediaType as "anime" | "manga" | "light_novel", query);
+      return searchAnimeMangaLn(mediaType as "anime" | "manga" | "light_novel", query);
     case "vndb":
       return searchVndb(query);
     case "tmdb":
       return searchTmdb(mediaType as "movie" | "series", query);
     case "google_books":
-      return searchGoogleBooks(mediaType as "book" | "graded_reader", query);
+      return searchBooks(mediaType as "book" | "graded_reader", query);
     case "jiten":
       return searchJiten(mediaType, query);
+    case "youtube":
+      return searchYouTube(query);
     default:
       return { results: [], warning: `${MEDIA_TYPE_META[mediaType].label} has no search source; add it manually.` };
   }
 }
 
+/**
+ * Primary search on AniList, falling back to Jikan v4 when AniList fails or returns
+ * empty. For Japanese light-novel / web-novel queries, also merges Syosetu Narou hits.
+ */
+async function searchAnimeMangaLn(mediaType: "anime" | "manga" | "light_novel", q: string): Promise<SearchResponse> {
+  const includeSyosetu = mediaType === "light_novel" && hasJapanese(q);
+  const [anilistAttempt, syosetuAttempt] = await Promise.allSettled([
+    searchAniList(mediaType, q),
+    includeSyosetu ? searchSyosetu(q, "light_novel") : Promise.resolve({ results: [] } satisfies SearchResponse),
+  ]);
+
+  let results: SearchResult[] = anilistAttempt.status === "fulfilled" ? anilistAttempt.value.results : [];
+  if (results.length === 0) {
+    try {
+      results = (await searchJikan(mediaType, q)).results;
+    } catch (err) {
+      console.error("[search] jikan fallback failed", err);
+      if (anilistAttempt.status === "rejected" && syosetuAttempt.status !== "fulfilled") {
+        throw anilistAttempt.reason;
+      }
+    }
+  }
+  if (syosetuAttempt.status === "fulfilled" && syosetuAttempt.value.results.length > 0) {
+    results = [...results, ...syosetuAttempt.value.results.slice(0, 6)];
+  }
+  return { results };
+}
+
+/**
+ * Japanese queries go to NDL Search (Google Books is thin on Japanese titles); anything
+ * else to Google Books. Each falls back to the other when it errors or finds nothing.
+ */
+async function searchBooks(mediaType: "book" | "graded_reader", q: string): Promise<SearchResponse> {
+  const [first, second] = hasJapanese(q)
+    ? [searchNdl, searchGoogleBooks]
+    : [searchGoogleBooks, searchNdl];
+  try {
+    const res = await first(mediaType, q);
+    if (res.results.length > 0) return res;
+  } catch (err) {
+    console.error("[search] book source failed", err);
+  }
+  return second(mediaType, q);
+}
+
 // --- Lookup by id ------------------------------------------------------------------
 
-export type LookupSource = "anilist" | "vndb" | "tmdb" | "google_books" | "jiten";
+export type LookupSource = "anilist" | "vndb" | "tmdb" | "google_books" | "ndl" | "jiten" | "youtube" | "syosetu" | "jikan";
 
 const LOOKUP_TTL_MS = 24 * 3600 * 1000;
 
@@ -91,6 +141,9 @@ export async function lookupExternal(source: LookupSource, sourceId: string, med
     case "google_books":
       result = await getGoogleBook(sourceId, mediaType === "graded_reader" ? "graded_reader" : "book");
       break;
+    case "ndl":
+      result = await getNdlBook(sourceId, mediaType === "graded_reader" ? "graded_reader" : "book");
+      break;
     case "jiten": {
       const deckId = Number(sourceId);
       if (!Number.isInteger(deckId) || deckId <= 0) return null;
@@ -103,6 +156,15 @@ export async function lookupExternal(source: LookupSource, sourceId: string, med
       }
       break;
     }
+    case "youtube":
+      result = await getYouTube(sourceId, mediaType === "podcast" ? "podcast" : "youtube");
+      break;
+    case "syosetu":
+      result = await getSyosetu(sourceId, mediaType === "book" ? "book" : "light_novel");
+      break;
+    case "jikan":
+      result = await getJikan(sourceId, mediaType);
+      break;
   }
   if (result) {
     result = finalize({ result, warnings: [] }).result;
@@ -119,6 +181,8 @@ export async function lookupExternal(source: LookupSource, sourceId: string, med
  */
 export const URL_IMPORTERS: readonly UrlImporter[] = [
   anilistImporter,
+  jikanImporter,
+  syosetuImporter,
   jitenImporter,
   imdbImporter,
   bookmeterImporter,

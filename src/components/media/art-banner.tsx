@@ -2,7 +2,7 @@ import Image from "next/image";
 import type { ReactNode } from "react";
 import type { ProfileBanner } from "@/lib/banner";
 import { cn } from "@/lib/utils";
-import { isGoogleBooksImage } from "./poster";
+import { isVndbImage, shouldBypassImageOptimizer } from "./poster";
 
 /**
  * A profile header image, in one of three looks depending on what the art is
@@ -32,9 +32,10 @@ export function ArtBanner({
   children?: ReactNode;
 }) {
   const { url, wide } = banner;
-  // Uploads are already a fixed-size WebP from our own route, and Google Books covers
-  // break under the optimizer (see poster.tsx); neither goes through /_next/image.
-  const unoptimized = url != null && (url.startsWith("/api/") || isGoogleBooksImage(url));
+  // Uploads are already a fixed-size WebP from our own route, and Google Books / VNDB covers
+  // bypass the optimizer (see poster.tsx); neither goes through /_next/image.
+  const unoptimized = url != null && (url.startsWith("/api/") || shouldBypassImageOptimizer(url));
+  const referrerPolicy = url != null && isVndbImage(url) ? ("no-referrer" as const) : undefined;
 
   return (
     <div className={cn("relative h-36 overflow-hidden rounded-lg bg-surface-2 sm:h-56", className)}>
@@ -45,6 +46,7 @@ export function ArtBanner({
           fill
           sizes="(min-width: 1200px) 1168px, 100vw"
           unoptimized={unoptimized}
+          referrerPolicy={referrerPolicy}
           className="object-cover"
           priority={priority}
         />
@@ -57,13 +59,14 @@ export function ArtBanner({
             fill
             sizes="240px"
             unoptimized={unoptimized}
+            referrerPolicy={referrerPolicy}
             className="scale-125 object-cover blur-2xl saturate-150"
             priority={priority}
           />
           <div className="absolute inset-0 bg-black/20" />
           {/* The cover itself, crisp, letterboxed in its own colours. */}
           <div className="absolute inset-y-3 left-1/2 aspect-[2/3] -translate-x-1/2 overflow-hidden rounded-md shadow-2xl ring-1 ring-white/15 sm:inset-y-4">
-            <Image src={url} alt="" fill sizes="160px" unoptimized={unoptimized} className="object-cover" priority={priority} />
+            <Image src={url} alt="" fill sizes="160px" unoptimized={unoptimized} referrerPolicy={referrerPolicy} className="object-cover" priority={priority} />
           </div>
         </>
       )}

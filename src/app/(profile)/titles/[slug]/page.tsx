@@ -1,3 +1,4 @@
+import { cache } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
@@ -33,13 +34,13 @@ const SPEEDS = [
   { cph: 20_000, label: "Fluent" },
 ];
 
-async function load(param: string) {
+const load = cache(async (param: string) => {
   const id = parseTitleParam(param);
   if (!id) return null;
   const item = await getPublicTitle(id);
   if (!item) return null;
   return { item, stats: await getTitleStats(id) };
-}
+});
 
 function hoursLabel(hours: number): string {
   if (hours < 1) return `${Math.max(1, Math.round(hours * 60))} min`;
@@ -106,6 +107,42 @@ export default async function TitlePage(props: PageProps<"/titles/[slug]">) {
     { label: "Learners", value: formatNumber(stats.learners), hint: stats.learners ? `${formatDuration(stats.seconds)} logged` : "be the first" },
   ].slice(0, 4);
 
+  const additionalProperty = [
+    ...(jiten?.characterCount ? [{ "@type": "PropertyValue", name: "Japanese characters", value: jiten.characterCount }] : []),
+    ...(jiten?.uniqueKanji ? [{ "@type": "PropertyValue", name: "Unique kanji", value: jiten.uniqueKanji }] : []),
+    ...(jiten?.wordCount ? [{ "@type": "PropertyValue", name: "Words", value: jiten.wordCount }] : []),
+    ...(jiten?.difficulty != null ? [{ "@type": "PropertyValue", name: "Jiten difficulty", value: `${jiten.difficulty.toFixed(1)} / 5` }] : []),
+    ...(stats.learners > 0 ? [{ "@type": "PropertyValue", name: "Learners tracked on immersionlog", value: stats.learners }] : []),
+  ];
+
+  const titleFaq: { q: string; a: string }[] = [
+    {
+      q: `How long does it take to ${meta.group === "listening" ? "watch" : "read"} ${item.title} in Japanese?`,
+      a: chars
+        ? `${item.title} has about ${formatNumber(chars)} Japanese characters: roughly ${hoursLabel(chars / 5_000)} starting out (5,000 chars/hr), ${hoursLabel(chars / 10_000)} at a comfortable pace (10,000 chars/hr), or ${hoursLabel(chars / 20_000)} at fluent speed (20,000 chars/hr).${stats.avgSecondsToFinish ? ` Learners who marked it finished on immersionlog averaged ${formatDuration(stats.avgSecondsToFinish)}.` : ""}`
+        : stats.avgSecondsToFinish
+          ? `Learners who marked ${item.title} finished on immersionlog logged an average of ${formatDuration(stats.avgSecondsToFinish)}.`
+          : `${item.totalAmount && item.totalUnit ? `${item.title} spans ${formatNumber(item.totalAmount)} ${UNIT_LABELS[item.totalUnit]}. ` : ""}Your total depends on your pace and lookup frequency — log sessions on immersionlog to measure your own time.`,
+    },
+    {
+      q: `How hard is ${item.title} for Japanese learners?`,
+      a:
+        communityDifficulty || jiten?.difficulty != null || jiten?.uniqueKanji
+          ? [
+              communityDifficulty ? `Learners rate ${item.title} as ${communityDifficulty.toLowerCase()} (${stats.difficulty.count} votes).` : null,
+              jiten?.difficulty != null ? `Jiten.moe estimates its difficulty at ${jiten.difficulty.toFixed(1)} out of 5.` : null,
+              jiten?.uniqueKanji ? `It uses about ${formatNumber(jiten.uniqueKanji)} unique kanji.` : null,
+            ]
+              .filter(Boolean)
+              .join(" ")
+          : `${item.title} does not have enough learner difficulty ratings yet (minimum ${MIN_FOR_AVERAGE} votes). Track it on immersionlog to add your vote after immersing with it.`,
+    },
+    {
+      q: `How do I track ${item.title} in Japanese?`,
+      a: `Add ${item.title} to your free immersionlog library, start the session timer (or log minutes and episodes/pages/characters afterward), and see your hours, reading speed, and progress over time alongside ${stats.learners > 0 ? `${stats.learners} other learners` : "the community"}.`,
+    },
+  ];
+
   const schema = {
     "@context": "https://schema.org",
     "@type": SCHEMA_TYPE[item.type],
@@ -117,6 +154,7 @@ export default async function TitlePage(props: PageProps<"/titles/[slug]">) {
     inLanguage: "ja",
     url: absoluteUrl(path),
     ...(links.length ? { sameAs: links.map(([, u]) => u) } : {}),
+    ...(additionalProperty.length ? { additionalProperty } : {}),
   };
 
   return (
@@ -124,6 +162,11 @@ export default async function TitlePage(props: PageProps<"/titles/[slug]">) {
       <JsonLd
         data={[
           schema,
+          {
+            "@context": "https://schema.org",
+            "@type": "FAQPage",
+            mainEntity: titleFaq.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })),
+          },
           breadcrumbs([
             { name: "immersionlog", path: "/" },
             { name: "Titles", path: "/titles" },
@@ -268,6 +311,18 @@ export default async function TitlePage(props: PageProps<"/titles/[slug]">) {
           )}
         </section>
       )}
+
+      <section aria-labelledby="title-faq">
+        <h2 id="title-faq" className="text-h3 font-semibold">Quick answers</h2>
+        <dl className="mt-3 grid gap-4 rounded-lg border border-border bg-surface p-5 text-sm">
+          {titleFaq.map((f) => (
+            <div key={f.q}>
+              <dt className="font-medium text-foreground">{f.q}</dt>
+              <dd className="mt-1 max-w-prose leading-relaxed text-muted-foreground">{f.a}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
 
       {!signedIn && (
         <Panel>

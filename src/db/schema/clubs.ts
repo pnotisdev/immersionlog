@@ -44,6 +44,7 @@ export const clubs = pgTable(
     coverUrl: text("cover_url"),
     // Private clubs are joined with this code; owners can rotate it.
     joinCode: text("join_code").notNull(),
+    discordWebhookUrl: text("discord_webhook_url"),
     ownerId: text("owner_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),

@@ -67,12 +67,12 @@ export default function ConjugationPage() {
       <header>
         <h1 className="text-2xl font-semibold sm:text-4xl">{title}</h1>
         <p className="mt-3 max-w-prose text-sm leading-relaxed text-muted-foreground">
-          {WORDS.length} common verbs and adjectives, {FORMS.length} forms. Choose what to practise, type the conjugated form in romaji or kana,
+          {WORDS.length} common verbs and adjectives, {FORMS.length} forms. Choose what to practice, type the conjugated form in romaji or kana,
           and get the rule when you miss. Missed questions come back a few questions later. No account needed. The{" "}
-          <Link href="/guide/grammar" className="text-primary hover:underline">
-            guide&apos;s grammar chapter
+          <Link href="/guide#guides" className="text-primary hover:underline">
+            learning guide
           </Link>{" "}
-          explains how conjugation fits into learning grammar.
+          links to full grammar references.
         </p>
       </header>
 

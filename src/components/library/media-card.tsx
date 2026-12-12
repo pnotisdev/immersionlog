@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { EntryStatus, MediaType, Unit } from "@/db/schema";
 import { formatCompact } from "@/lib/format";
-import { MEDIA_TYPE_META, UNIT_LABELS } from "@/lib/media";
+import { MEDIA_TYPE_META, unitLabel } from "@/lib/media";
 import { Poster } from "@/components/media/poster";
 
 export interface MediaCardData {
@@ -51,7 +51,7 @@ export function MediaCard({ item }: { item: MediaCardData }) {
         {item.progressUnit && (item.progress > 0 || hasTotal) ? (
           <>
             {formatCompact(item.progress)}
-            {hasTotal && ` / ${formatCompact(item.totalAmount!)}`} {UNIT_LABELS[item.progressUnit]}
+            {hasTotal && ` / ${formatCompact(item.totalAmount!)}`} {unitLabel(item.progressUnit, hasTotal ? item.totalAmount! : item.progress)}
           </>
         ) : (
           MEDIA_TYPE_META[item.type].label

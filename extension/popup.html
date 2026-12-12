@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>immersionlog</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header class="top">
+      <span class="brand"><img src="icons/icon-32.png" alt="" width="16" height="16" />immersion<span class="dim">log</span></span>
+      <span id="today" class="today" hidden></span>
+    </header>
+
+    <!-- Not connected yet -->
+    <section id="connect" hidden>
+      <h1>Connect your account</h1>
+      <p class="muted">
+        On immersionlog.com, open <strong>Settings → Browser extension</strong>, create a connection key and paste it here.
+      </p>
+      <form id="connect-form" autocomplete="off">
+        <label for="key-input" class="label">Connection key</label>
+        <input id="key-input" type="password" placeholder="ilx_…" spellcheck="false" autocomplete="off" required />
+        <button type="submit" class="primary wide">Connect</button>
+      </form>
+      <button id="open-settings" type="button" class="link">Open Settings on immersionlog.com</button>
+    </section>
+
+    <!-- Loading -->
+    <section id="loading" class="muted center" hidden>Loading…</section>
+
+    <!-- A timer is running -->
+    <section id="running" hidden>
+      <div class="running-card">
+        <div class="row">
+          <span id="run-dot" class="dot live"></span>
+          <div class="grow min0">
+            <p id="run-title" class="title"></p>
+            <p id="run-type" class="muted small"></p>
+          </div>
+        </div>
+        <p id="run-clock" class="clock">0:00:00</p>
+        <div class="row gap">
+          <button id="pause-btn" type="button" class="secondary grow"></button>
+          <button id="stop-btn" type="button" class="primary grow">Stop</button>
+          <button id="discard-btn" type="button" class="ghost" title="Discard this timer">Discard</button>
+        </div>
+      </div>
+      <form id="stop-form" class="stop-form" hidden>
+        <p class="label">How much did you get through? <span class="muted">(optional)</span></p>
+        <div class="row gap">
+          <input id="stop-amount" type="number" min="0" inputmode="numeric" placeholder="0" class="grow" />
+          <select id="stop-unit"></select>
+        </div>
+        <div class="row gap">
+          <button type="button" id="stop-cancel" class="ghost grow">Keep going</button>
+          <button type="submit" class="primary grow">Save session</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Nothing running -->
+    <section id="idle" hidden>
+      <div class="what">
+        <div id="picked" class="picked" hidden>
+          <span id="picked-title" class="grow min0 truncate"></span>
+          <button id="picked-clear" type="button" class="ghost tiny" aria-label="Clear">✕</button>
+        </div>
+        <input id="what-input" type="text" placeholder="What are you immersing in?" maxlength="300" spellcheck="false" autocomplete="off" />
+        <ul id="suggestions" class="suggestions" role="listbox" hidden></ul>
+      </div>
+      <div class="row gap">
+        <select id="type-select" class="grow" aria-label="Type"></select>
+        <button id="tab-btn" type="button" class="secondary" title="Use the page you're on">Use this tab</button>
+      </div>
+      <button id="start-btn" type="button" class="primary wide">▶ Start timer</button>
+      <div class="divider"><span>or log time you already spent</span></div>
+      <form id="log-form" class="row gap">
+        <input id="duration-input" type="text" value="30m" aria-label="Duration" class="grow" spellcheck="false" />
+        <input id="log-amount" type="number" min="0" inputmode="numeric" placeholder="amount" aria-label="Amount" class="amount" />
+        <button type="submit" class="secondary">Log</button>
+      </form>
+    </section>
+
+    <p id="message" class="message" role="status" hidden></p>
+
+    <footer id="footer" class="bottom" hidden>
+      <button id="open-site" type="button" class="link">Open immersionlog</button>
+      <button id="disconnect" type="button" class="link">Disconnect</button>
+    </footer>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

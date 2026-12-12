@@ -21,6 +21,8 @@ export const IMPORT_HOSTS: Record<ImportSource, readonly string[]> = {
   dmm: ["dlsoft.dmm.com", "dlsoft.dmm.co.jp"],
   youtube: ["www.youtube.com", "youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"],
   spotify: ["open.spotify.com"],
+  syosetu: ["ncode.syosetu.com", "novel18.syosetu.com"],
+  jikan: ["myanimelist.net", "www.myanimelist.net"],
 };
 
 /** Hostname-only check, safe on the client. Returns the source that would handle `raw`. */

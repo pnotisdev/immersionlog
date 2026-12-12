@@ -216,7 +216,7 @@ export function PostEditor({
         </div>
       )}
 
-      <div className="sticky bottom-20 z-10 -mx-4 flex flex-wrap items-center gap-2 border-t border-border bg-background/90 px-4 py-3 backdrop-blur-md md:bottom-0">
+      <div className="sticky bottom-20 z-10 -mx-4 flex flex-wrap items-center gap-2 border-t border-border bg-background/90 px-4 py-3 backdrop-blur-md lg:bottom-0">
         {published ? (
           <>
             <Button type="button" size="lg" disabled={busy || !title.trim()} onClick={() => save(true)}>

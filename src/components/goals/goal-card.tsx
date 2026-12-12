@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { GoalWithProgress } from "@/lib/queries";
 import { formatNumber } from "@/lib/format";
+import { formatGoalDateRange } from "@/lib/goal-helpers";
 import { GOAL_METRIC_LABELS, MEDIA_TYPE_META } from "@/lib/media";
 import { Card, CardContent } from "@/components/ui/card";
 import { GoalMeter } from "./goal-meter";
@@ -15,27 +16,36 @@ export function GoalCard({
   actions,
   compact = false,
   bare = false,
+  linkTitle = true,
 }: {
   goal: GoalWithProgress;
   actions?: ReactNode;
   compact?: boolean;
   /** No card of its own, for a list of goals inside a Panel. */
   bare?: boolean;
+  /** Link the goal title to /goals (true on dashboard, false on /goals itself). */
+  linkTitle?: boolean;
 }) {
   const unit = GOAL_METRIC_LABELS[goal.metric];
   const scope = goal.mediaType ? MEDIA_TYPE_META[goal.mediaType].label : "All media";
-  const ahead = goal.percent - goal.expectedPercent;
+  const aheadRounded = Math.round(goal.percent - goal.expectedPercent);
   const done = goal.current >= goal.target;
+  const over = goal.current - goal.target;
+  const dateRange = formatGoalDateRange(goal.startDate, goal.endDate);
 
   const body = (
     <>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <Link href="/goals" className="block truncate font-medium hover:underline">
-            {goal.title}
-          </Link>
+          {linkTitle ? (
+            <Link href="/goals" className="block truncate font-medium hover:underline">
+              {goal.title}
+            </Link>
+          ) : (
+            <h3 className="truncate font-medium">{goal.title}</h3>
+          )}
           <div className="text-xs text-muted-foreground">
-            {scope} · {goal.startDate} → {goal.endDate}
+            {scope} · {dateRange}
           </div>
         </div>
         {actions}
@@ -54,19 +64,33 @@ export function GoalCard({
 
       <div className="mt-2 text-xs text-muted-foreground">
         {done ? (
-          <span className="text-success">Goal reached</span>
+          <>
+            <span className="font-medium text-success">Goal reached</span>
+            {over > 0 && (
+              <>
+                {" "}
+                · +{fmt(over, goal.metric)} {unit} over
+              </>
+            )}
+          </>
         ) : goal.isPast ? (
-          <>Ended · {fmt(goal.remaining, goal.metric)} {unit} short</>
+          <>
+            Ended · {fmt(goal.remaining, goal.metric)} {unit} short
+          </>
         ) : goal.isActive ? (
           <>
             {goal.daysLeft} day{goal.daysLeft === 1 ? "" : "s"} left · need {fmt(goal.perDayNeeded, goal.metric)} {unit}/day
             {" · "}
-            <span className={ahead >= 0 ? "text-[var(--viz-good)]" : ""}>
-              {ahead >= 0 ? "ahead of" : "behind"} pace by {Math.abs(Math.round(ahead))}%
-            </span>
+            {aheadRounded === 0 ? (
+              <span className="text-[var(--viz-good)]">on pace</span>
+            ) : aheadRounded > 0 ? (
+              <span className="text-[var(--viz-good)]">ahead by {aheadRounded}%</span>
+            ) : (
+              <span>behind by {Math.abs(aheadRounded)}%</span>
+            )}
           </>
         ) : (
-          <>Starts {goal.startDate}</>
+          <>Starts {dateRange}</>
         )}
       </div>
     </>

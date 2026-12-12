@@ -27,7 +27,7 @@ export function Footer({
         <Link href={homeHref} className="text-foreground">
           <Wordmark markSize={14} textClassName="text-sm font-semibold" />
         </Link>
-        <span>Cover art and metadata from AniList, VNDB, TMDB, Google Books, Jiten.moe and the stores you import from.</span>
+        <span>Cover art and metadata from AniList, MyAnimeList (Jikan), Syosetu, VNDB, TMDB, Google Books, NDL Search, Jiten.moe and the stores you import from.</span>
         <Link href="/guide" className="hover:text-foreground">
           Learning guide
         </Link>
@@ -36,6 +36,9 @@ export function Footer({
         </Link>
         <Link href="/titles" className="hover:text-foreground">
           Titles
+        </Link>
+        <Link href="/compare" className="hover:text-foreground">
+          Compare
         </Link>
         <Link href="/tools" className="hover:text-foreground">
           Practice tools

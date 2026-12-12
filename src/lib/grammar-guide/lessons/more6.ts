@@ -398,7 +398,7 @@ export const sounds: Lesson = {
     "The sound rules that kana charts leave out: long vowels and why they matter, the small っ, three sounds of ん, vowels that go silent, the irregular consonants (し, ち, つ, ふ), は/へ/を as particles, rendaku, and an introduction to pitch accent.",
   points: [],
   body: `
-Hiragana look like a perfect one-to-one code, but spoken Japanese adds rules on top. None is hard; skipping them is what makes a learner sound foreign. This lesson summarises what to listen for. The [kana chapter](/guide/kana) covers the charts and the basic sounds.
+Hiragana look like a perfect one-to-one code, but spoken Japanese adds rules on top. None is hard; skipping them is what makes a learner sound foreign. This lesson summarises what to listen for. The [learning guide](/guide#start) links to kana charts and beginner resources.
 
 ## The five vowels are pure
 

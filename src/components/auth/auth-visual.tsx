@@ -1,62 +1,85 @@
-import Image from "next/image";
 import { subDays } from "date-fns";
-import { formatCompact, formatNumber } from "@/lib/format";
+import { BookOpen, Download, Upload } from "lucide-react";
+import { formatCompact, formatDuration, formatNumber } from "@/lib/format";
+import { buildHeatmapDays } from "@/lib/marketing-preview";
 import { getCommunityPulse } from "@/lib/social-queries";
+import { Heatmap } from "@/components/stats/heatmap";
 
-const HIGHLIGHTS = [
+const FACTS = [
   {
-    title: "Every minute, counted",
-    body: "Log a session and watch it turn into XP, streaks, and a level that actually moves.",
-    tag: "Time-based XP",
+    icon: BookOpen,
+    title: "Study stays separate",
+    body: "Grammar and kanji SRS never mix into your immersion hours.",
   },
   {
-    title: "One tracker, every format",
-    body: "Anime, VNs, manga, podcasts: AniList, VNDB, and TMDB search built in.",
-    tag: "Covers and lengths included",
+    icon: Upload,
+    title: "Import existing history",
+    body: "Bring in CSVs, Toggl logs, AniList, or MyAnimeList anytime.",
+  },
+  {
+    icon: Download,
+    title: "Own your data",
+    body: "Download or restore a full JSON backup whenever you want.",
   },
 ];
 
+/**
+ * Right half of the auth screens (lg and up): an actual activity preview card,
+ * three key product guarantees, and live community stats.
+ */
 export async function AuthVisual() {
   const pulse = await getCommunityPulse(subDays(new Date(), 7));
+  const days = buildHeatmapDays().slice(-140);
+  const weeklyHours = Math.round(pulse.secondsThisWeek / 3600);
 
   return (
-    <div className="relative hidden h-full w-full overflow-hidden bg-black lg:block">
-      <Image src="/auth/mt-fuji.jpg" alt="" fill priority sizes="50vw" className="object-cover" />
-      <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-black/50" />
-
-      <div className="relative flex h-full flex-col justify-end gap-10 p-14">
-        <div className="max-w-md">
-          <h2 className="text-3xl font-semibold tracking-tight text-white">Immersion, tracked properly.</h2>
-          <p className="mt-3 text-white/70">
-            Log time, watch XP add up, and see where you land on the rankings.
-          </p>
-          {/* Live numbers: a signup page is a better place for proof than for promises. */}
-          <p className="mt-4 text-sm text-white/60">
-            <span className="font-medium text-white">{formatNumber(pulse.members)}</span> members ·{" "}
-            <span className="font-medium text-white">{formatCompact(Math.round(pulse.secondsThisWeek / 3600))}</span>{" "}
-            hours logged this week
-          </p>
+    <aside aria-hidden className="hidden border-l border-border bg-surface-2/60 lg:flex lg:flex-col lg:justify-center lg:px-14 lg:py-14 xl:px-20">
+      <div className="w-full max-w-[460px]">
+        <div className="overflow-hidden rounded-xl border border-border bg-surface">
+          <div className="flex items-baseline justify-between gap-2 border-b border-border px-4 py-3">
+            <span className="text-sm font-semibold">Activity</span>
+            <span className="text-xs text-dim">Last 20 weeks</span>
+          </div>
+          <div className="p-4">
+            <Heatmap days={days} minCell={4} maxCell={12} gap={3} />
+          </div>
+          <dl className="grid grid-cols-3 divide-x divide-border border-t border-border">
+            {[
+              ["Streak", "47 days"],
+              ["Reading", "11.4k chars/h"],
+              ["Backups", "JSON & CSV"],
+            ].map(([k, v]) => (
+              <div key={k} className="px-3.5 py-3">
+                <dt className="text-[11px] text-dim">{k}</dt>
+                <dd className="mt-0.5 text-xs font-semibold tabular-nums">{v}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
 
-        <div className="grid gap-5">
-          {HIGHLIGHTS.map((h) => (
-            <div key={h.title} className="border-t border-white/15 pt-4">
-              <p className="font-medium text-white">{h.title}</p>
-              <p className="mt-1.5 text-sm text-white/70">{h.body}</p>
-              <p className="mt-2 text-xs text-white/50">{h.tag}</p>
-            </div>
+        <ul className="mt-8 grid gap-4">
+          {FACTS.map((f) => (
+            <li key={f.title} className="flex items-start gap-3">
+              <f.icon className="mt-0.5 size-4 shrink-0 text-primary" strokeWidth={1.75} aria-hidden />
+              <div className="min-w-0">
+                <p className="text-sm font-semibold">{f.title}</p>
+                <p className="mt-0.5 text-sm text-muted-foreground">{f.body}</p>
+              </div>
+            </li>
           ))}
-        </div>
-      </div>
+        </ul>
 
-      <a
-        href="https://unsplash.com/@flvision_"
-        target="_blank"
-        rel="noreferrer"
-        className="absolute right-3 bottom-3 text-[11px] text-white/40 hover:text-white/70"
-      >
-        Photo by Flavio Mori on Unsplash
-      </a>
-    </div>
+        {pulse.members > 0 && (
+          <p className="mt-8 border-t border-border pt-5 text-sm text-dim">
+            {formatNumber(pulse.members)} {pulse.members === 1 ? "learner" : "learners"}
+            {weeklyHours >= 10
+              ? ` · ${formatCompact(weeklyHours)} hours logged this week`
+              : pulse.totalSeconds > 0
+                ? ` · ${formatDuration(pulse.totalSeconds)} across ${formatNumber(pulse.totalSessions)} sessions`
+                : null}
+          </p>
+        )}
+      </div>
+    </aside>
   );
 }

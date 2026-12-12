@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { canEditItemTotal, isOthersManualItem } from "@/lib/item-access";
 import { ExternalLink } from "lucide-react";
 import { getDifficultyStats, getMyDifficultyVote } from "@/lib/difficulty-queries";
 import { formatDuration, formatNumber } from "@/lib/format";
@@ -23,7 +24,7 @@ import { DifficultyVote } from "@/components/media/difficulty-vote";
 import { ExternalLinks, safeLinks } from "@/components/media/external-links";
 import { JitenCard } from "@/components/media/jiten-card";
 import { JpdbLinkControl } from "@/components/media/jpdb-link";
-import { isGoogleBooksImage, Poster } from "@/components/media/poster";
+import { isVndbImage, Poster, shouldBypassImageOptimizer } from "@/components/media/poster";
 import { TmdbLogo } from "@/components/media/tmdb-logo";
 import { Avatar } from "@/components/ranking/avatar";
 import { LogSessionButton } from "@/components/sessions/log-session-button";
@@ -49,15 +50,22 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
   const item = await getMediaItem(id);
   if (!item) notFound();
 
-  const [entry, sessions, picks, community, difficulty, myVote] = await Promise.all([
+  const [entry, sessions, picks, community, difficulty, myVote, rawTimer] = await Promise.all([
     getLibraryEntry(user.id, id),
     getSessionsForItem(user.id, id),
     getLibraryPicks(user.id),
     getMediaCommunity(id),
     getDifficultyStats(id),
     getMyDifficultyVote(user.id, id),
+    getActiveTimerView(user.id),
   ]);
-  const timer = await getActiveTimerView(user.id, picks);
+  const timer =
+    rawTimer && rawTimer.mediaItemId
+      ? {
+          ...rawTimer,
+          progressUnit: picks.find((p) => p.mediaItemId === rawTimer.mediaItemId)?.progressUnit ?? rawTimer.progressUnit,
+        }
+      : rawTimer;
   const milestones = entry ? await listMilestonesForEntry(entry.id) : [];
 
   const totalSeconds = sessions.reduce((a, s) => a + s.durationSeconds, 0);
@@ -107,7 +115,8 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
               fill
               priority
               sizes="100vw"
-              unoptimized={isGoogleBooksImage(art)}
+              unoptimized={shouldBypassImageOptimizer(art)}
+              referrerPolicy={isVndbImage(art) ? "no-referrer" : undefined}
               className={item.bannerUrl ? "object-cover" : "scale-110 object-cover blur-xl saturate-150"}
             />
           )}
@@ -186,7 +195,7 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
           {(links.length > 0 || showJpdb) && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <ExternalLinks links={links} />
-              {showJpdb && <JpdbLinkControl mediaItemId={item.id} current={jpdbUrl} />}
+              {showJpdb && !isOthersManualItem(item, user.id) && <JpdbLinkControl mediaItemId={item.id} current={jpdbUrl} />}
             </div>
           )}
         </div>
@@ -255,7 +264,7 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
                   totalAmount: item.totalAmount,
                   totalUnit: item.totalUnit,
                   // API-sourced lengths are authoritative; only fill in when the source had none.
-                  canEditTotal: item.source === "manual" ? item.createdBy === user.id : item.totalAmount == null,
+                  canEditTotal: canEditItemTotal(item, user.id),
                 }}
               />
             ) : (
@@ -295,7 +304,7 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
             <CardTitle>Jiten.moe</CardTitle>
           </CardHeader>
           <CardContent>
-            <JitenCard mediaItemId={item.id} stats={jiten} deckUrl={jitenUrl} defaultQuery={item.titleNative ?? item.title} />
+            <JitenCard mediaItemId={item.id} stats={jiten} deckUrl={jitenUrl} defaultQuery={item.titleNative ?? item.title} readOnly={isOthersManualItem(item, user.id)} />
           </CardContent>
         </Card>
 

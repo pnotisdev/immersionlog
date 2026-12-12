@@ -28,6 +28,7 @@ export function ClubForm({ clubId, initial, onDone }: { clubId?: string; initial
       name: String(f.get("name") ?? ""),
       description: String(f.get("description") ?? ""),
       coverUrl: String(f.get("coverUrl") ?? ""),
+      discordWebhookUrl: String(f.get("discordWebhookUrl") ?? ""),
       visibility,
       tags,
     };
@@ -57,6 +58,17 @@ export function ClubForm({ clubId, initial, onDone }: { clubId?: string; initial
       <div className="grid gap-1.5">
         <Label htmlFor="c-cover">Cover image URL (optional)</Label>
         <Input id="c-cover" name="coverUrl" type="url" defaultValue={initial?.coverUrl ?? ""} placeholder="https://…" />
+      </div>
+      <div className="grid gap-1.5">
+        <Label htmlFor="c-discord">Discord webhook URL (optional)</Label>
+        <Input
+          id="c-discord"
+          name="discordWebhookUrl"
+          type="url"
+          defaultValue={initial?.discordWebhookUrl ?? ""}
+          placeholder="https://discord.com/api/webhooks/…"
+        />
+        <p className="text-xs text-muted-foreground">Auto-posts weekly standings and new club picks to your Discord channel.</p>
       </div>
 
       <div className="grid gap-1.5">

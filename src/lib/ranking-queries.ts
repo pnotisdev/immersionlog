@@ -176,6 +176,7 @@ export async function getPublicUser(username: string) {
       image: true,
       timezone: true,
       publicProfile: true,
+      streakGraceEnabled: true,
       createdAt: true,
       bio: true,
       profileLinks: true,

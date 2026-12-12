@@ -67,14 +67,15 @@ export function LandingMotion() {
         const blocks = belowTheFold("[data-reveal]");
         const showBlocks = (els: Element[]) =>
           gsap.to(els, { opacity: 1, y: 0, duration: 0.55, stagger: 0.05, ease: EASE, overwrite: true });
-        gsap.set(blocks, { opacity: 0, y: 14 });
+        if (blocks.length) gsap.set(blocks, { opacity: 0, y: 14 });
         pending.push({ els: blocks, show: showBlocks });
         const enterBlocks = (els: Element[]) => reveal(els, showBlocks);
         ScrollTrigger.batch(blocks, { start: START, onEnter: enterBlocks, onEnterBack: enterBlocks });
 
         const rules = belowTheFold("[data-rule]");
         const showRules = (els: Element[]) => gsap.to(els, { scaleX: 1, duration: 0.9, ease: "power2.inOut" });
-        gsap.set(rules, { scaleX: 0 });
+        // Rules are display:none below lg, so on a phone there may be none to animate.
+        if (rules.length) gsap.set(rules, { scaleX: 0 });
         pending.push({ els: rules, show: showRules });
         for (const rule of rules) {
           ScrollTrigger.create({
@@ -91,7 +92,7 @@ export function LandingMotion() {
         const cells = belowTheFold("footer [data-mark-cell]");
         const showCells = (els: Element[]) =>
           gsap.to(els, { opacity: 1, duration: 0.4, stagger: { each: 0.03, from: "start" } });
-        gsap.set(cells, { opacity: 0 });
+        if (cells.length) gsap.set(cells, { opacity: 0 });
         pending.push({ els: cells, show: showCells, together: true });
         if (cells.length > 0) {
           ScrollTrigger.create({

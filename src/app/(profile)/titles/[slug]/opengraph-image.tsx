@@ -1,19 +1,14 @@
 import { ImageResponse } from "next/og";
+import { OG_PALETTE } from "@/lib/brand";
 import { formatDuration, formatNumber } from "@/lib/format";
 import { MEDIA_TYPE_META } from "@/lib/media";
+import { OgWordmark } from "@/lib/og-seal";
 import { getPublicTitle, getTitleStats, isAdult, jitenOf, parseTitleParam } from "@/lib/titles";
 
 export const alt = "Title on immersionlog";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-const RAMP = ["#893A24", "#AE4529", "#D85531", "#E57A5D", "#EBAA98"];
-
-/**
- * Satori's built-in font has no Japanese glyphs, so native titles would render as
- * boxes. Google Fonts serves a subset of just the characters we need (`text=`), as TTF
- * when no browser User-Agent is sent. Any failure falls back to rendering without it.
- */
 async function japaneseFont(text: string): Promise<ArrayBuffer | null> {
   if (!/[^\u0000-\u024f]/.test(text)) return null;
   try {
@@ -29,7 +24,6 @@ async function japaneseFont(text: string): Promise<ArrayBuffer | null> {
   }
 }
 
-/** Fetch the cover up front so a dead image URL drops the cover instead of the whole card. */
 async function inlineImage(url: string): Promise<string | null> {
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
@@ -50,50 +44,80 @@ export default async function Image({ params }: { params: Promise<{ slug: string
 
   const lines = item
     ? [
-        jiten?.characterCount ? `${formatNumber(jiten.characterCount)} characters` : null,
-        stats && stats.learners > 0 ? `${stats.learners} ${stats.learners === 1 ? "learner" : "learners"} · ${formatDuration(stats.seconds)} logged` : null,
+        jiten?.characterCount ? `${formatNumber(jiten.characterCount)} Japanese characters` : null,
+        stats && stats.learners > 0
+          ? `${stats.learners} ${stats.learners === 1 ? "learner" : "learners"} · ${formatDuration(stats.seconds)} logged`
+          : null,
       ].filter((x): x is string => !!x)
     : [];
   const cover = item && item.coverUrl && !isAdult(item) ? await inlineImage(item.coverUrl) : null;
-  // Subset to the native title only: if Latin letters were in it, the subset font would
-  // also win for those letters everywhere else and mix weights mid-word.
   const jp = item?.titleNative ? await japaneseFont(item.titleNative) : null;
 
   return new ImageResponse(
     (
-      <div style={{ width: "100%", height: "100%", display: "flex", background: "#0B0B0F", padding: 72, gap: 56, alignItems: "center" }}>
+      <div
+        style={{
+          width: "100%",
+          height: "100%",
+          display: "flex",
+          background: OG_PALETTE.bg,
+          padding: 68,
+          gap: 54,
+          alignItems: "center",
+        }}
+      >
         {cover && (
-          <img src={cover} alt="" width={320} height={460} style={{ width: 320, height: 460, objectFit: "cover", borderRadius: 16 }} />
+          <img
+            src={cover}
+            alt=""
+            width={320}
+            height={460}
+            style={{
+              width: 320,
+              height: 460,
+              objectFit: "cover",
+              borderRadius: 16,
+              border: `1px solid ${OG_PALETTE.border}`,
+            }}
+          />
         )}
-        <div style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0 }}>
+        <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", flex: 1, minWidth: 0, height: 460 }}>
           {item ? (
-            // A real flex column, not a Fragment: Satori lays Fragment children out in a row.
             <div style={{ display: "flex", flexDirection: "column" }}>
-              <div style={{ display: "flex", fontSize: 28, color: "#E0552E" }}>{MEDIA_TYPE_META[item.type].label} in Japanese</div>
-              <div style={{ display: "flex", marginTop: 16, fontSize: item.title.length > 40 ? 52 : 68, fontWeight: 700, color: "#EDEDF2", lineHeight: 1.1, letterSpacing: -1 }}>
+              <div style={{ display: "flex", fontSize: 26, fontWeight: 600, color: OG_PALETTE.accent }}>
+                {MEDIA_TYPE_META[item.type].label} in Japanese
+              </div>
+              <div
+                style={{
+                  display: "flex",
+                  marginTop: 14,
+                  fontSize: item.title.length > 40 ? 48 : 64,
+                  fontWeight: 700,
+                  color: OG_PALETTE.ink,
+                  lineHeight: 1.1,
+                  letterSpacing: -1.5,
+                }}
+              >
                 {item.title}
               </div>
               {item.titleNative && jp && (
-                <div style={{ display: "flex", marginTop: 14, fontSize: 36, color: "#A0A0AE", fontFamily: "NotoJP" }}>{item.titleNative}</div>
+                <div style={{ display: "flex", marginTop: 14, fontSize: 34, color: OG_PALETTE.muted, fontFamily: "NotoJP" }}>
+                  {item.titleNative}
+                </div>
               )}
-              <div style={{ display: "flex", flexDirection: "column", marginTop: 36, gap: 10 }}>
+              <div style={{ display: "flex", flexDirection: "column", marginTop: 32, gap: 10 }}>
                 {lines.map((l) => (
-                  <div key={l} style={{ display: "flex", fontSize: 30, color: "#D6D6DE" }}>
+                  <div key={l} style={{ display: "flex", fontSize: 28, color: OG_PALETTE.ink }}>
                     {l}
                   </div>
                 ))}
               </div>
             </div>
-          ) : null}
-          <div style={{ display: "flex", alignItems: "center", gap: 14, marginTop: 56 }}>
-            <div style={{ display: "flex", gap: 5 }}>
-              {RAMP.map((c) => (
-                <div key={c} style={{ display: "flex", width: 18, height: 18, borderRadius: 3, background: c }} />
-              ))}
-            </div>
-            <div style={{ display: "flex", fontSize: 30, fontWeight: 700, color: "#EDEDF2" }}>
-              immersion<span style={{ color: "#7A7A88" }}>log</span>
-            </div>
+          ) : (
+            <div style={{ display: "flex" }} />
+          )}
+          <div style={{ display: "flex" }}>
+            <OgWordmark fontSize={28} sealCell={6} sealGap={2} />
           </div>
         </div>
       </div>

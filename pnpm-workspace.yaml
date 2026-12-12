@@ -3,3 +3,9 @@ ignoredBuiltDependencies:
   - unrs-resolver
 onlyBuiltDependencies:
   - esbuild
+# Security: force patched versions of vulnerable transitive deps (2026-11-24 audit).
+overrides:
+  undici: ">=7.30.1 <8"
+  body-parser: ">=2.4.0 <3"
+  systeminformation: ">=5.33.16 <6"
+  source-map-js: ">=1.2.2 <2"

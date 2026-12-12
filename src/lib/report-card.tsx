@@ -1,27 +1,30 @@
 import "server-only";
+import { TZDate } from "@date-fns/tz";
 import { ImageResponse } from "next/og";
+import { OG_PALETTE } from "./brand";
 import { dayKey, yearRange } from "./dates";
-import { formatDuration, formatNumber } from "./format";
+import { formatCompact, formatDuration, formatNumber } from "./format";
 import { quantileStep } from "./heatmap-scale";
+import { OgWordmark } from "./og-seal";
 import { longestStreak } from "./progression";
-import { getGroupTotals } from "./progression-queries";
+import { getGroupTotals, getReadingMetrics } from "./progression-queries";
 import { buildHeatmapDays, getDailyTotals, getTopItems } from "./queries";
 import { getPublicUser } from "./ranking-queries";
 import { getSiteUrl } from "./site";
 
 export const REPORT_CARD_SIZE = { width: 1200, height: 630 };
 
-// The dark theme, as literals: Satori has no CSS variables (see globals.css .dark).
-const BG = "#0B0B0F";
-const SURFACE = "#121218";
-const LINE = "#26262F";
-const TEXT = "#EDEDF2";
-const MUTED = "#A0A0AE";
-const DIM = "#7A7A88";
-const ACCENT = "#E0552E";
-const READING = "#D95926";
-const LISTENING = "#199E70";
-const RAMP = ["#1A1A22", "#893A24", "#AE4529", "#D85531", "#E57A5D", "#EBAA98"];
+// The dark theme aligned to src/lib/brand.ts & globals.css .dark.
+const BG = OG_PALETTE.bg;
+const SURFACE = OG_PALETTE.surface;
+const LINE = OG_PALETTE.border;
+const TEXT = OG_PALETTE.ink;
+const MUTED = OG_PALETTE.muted;
+const DIM = OG_PALETTE.dim;
+const ACCENT = OG_PALETTE.accent;
+const READING = OG_PALETTE.reading;
+const LISTENING = OG_PALETTE.listening;
+const RAMP = OG_PALETTE.heatmapDark;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 const CELL = 15;
@@ -163,20 +166,7 @@ export async function renderReportCard(
 }
 
 function Wordmark() {
-  return (
-    <div style={{ display: "flex", alignItems: "center", fontSize: 28, fontWeight: 700, letterSpacing: -0.5 }}>
-      <div style={{ display: "flex", flexDirection: "column", gap: 3, marginRight: 12 }}>
-        {[0, 1, 2].map((r) => (
-          <div key={r} style={{ display: "flex", gap: 3 }}>
-            {[0, 1, 2].map((c) => (
-              <div key={c} style={{ display: "flex", width: 6, height: 6, borderRadius: 1, background: RAMP[Math.max(1, 5 - r - c)] }} />
-            ))}
-          </div>
-        ))}
-      </div>
-      immersion<span style={{ color: DIM }}>log</span>
-    </div>
-  );
+  return <OgWordmark fontSize={28} sealCell={6} sealGap={2} />;
 }
 
 function Stat({ value, label }: { value: string; label: string }) {
@@ -204,4 +194,139 @@ function Fallback() {
 
 function truncate(s: string, max: number) {
   return s.length <= max ? s : `${s.slice(0, max - 1).trimEnd()}…`;
+}
+
+const FULL_MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+/**
+ * Shareable Monthly Recap PNG card (/u/[username]/report/[year]/[month]/card.png).
+ * Private or unknown profiles receive the generic Fallback card.
+ */
+export async function renderMonthlyReportCard(
+  username: string,
+  year: string,
+  month: string,
+  init?: { headers?: Record<string, string> },
+): Promise<ImageResponse> {
+  const valid = /^\d{4}$/.test(year) && /^(0?[1-9]|1[0-2])$/.test(month);
+  const user = valid ? await getPublicUser(username) : null;
+  if (!user) return new ImageResponse(<Fallback />, { ...REPORT_CARD_SIZE, ...init });
+
+  const y = Number(year);
+  const m = Number(month);
+  const from = new Date(new TZDate(y, m - 1, 1, user.timezone).getTime());
+  const to = new Date(new TZDate(y, m, 1, user.timezone).getTime());
+
+  const [totals, daily, top, reading] = await Promise.all([
+    getGroupTotals(user.id, from, to),
+    getDailyTotals(user.id, from, to, user.timezone),
+    getTopItems(user.id, from, to, 3),
+    getReadingMetrics(user.id, from, to),
+  ]);
+
+  const days = buildHeatmapDays(daily, from, to, user.timezone);
+  const active = days.filter((d) => d.seconds > 0);
+  const sessions = active.reduce((n, d) => n + d.sessions, 0);
+  const maxSec = Math.max(1, ...days.map((d) => d.seconds));
+  const readingPct = totals.total ? Math.round((totals.reading / totals.total) * 100) : 0;
+  const listeningPct = totals.total ? Math.round((totals.listening / totals.total) * 100) : 0;
+  const monthLabel = `${FULL_MONTHS[m - 1]} ${y}`;
+
+  return new ImageResponse(
+    (
+      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", background: BG, padding: "48px 64px", color: TEXT }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <Wordmark />
+          <div style={{ display: "flex", fontSize: 24, color: ACCENT, fontWeight: 600 }}>{monthLabel} Recap</div>
+        </div>
+
+        <div style={{ display: "flex", marginTop: 34, alignItems: "flex-end", justifyContent: "space-between" }}>
+          <div style={{ display: "flex", flexDirection: "column", maxWidth: 560 }}>
+            <div style={{ display: "flex", fontSize: 28, color: MUTED }}>{truncate(user.name, 28)}</div>
+            <div style={{ display: "flex", alignItems: "baseline", marginTop: 4 }}>
+              <div style={{ display: "flex", fontSize: 108, fontWeight: 700, letterSpacing: -4, lineHeight: 1 }}>
+                {formatDuration(totals.total)}
+              </div>
+              <div style={{ display: "flex", fontSize: 26, color: DIM, marginLeft: 16 }}>immersed</div>
+            </div>
+          </div>
+
+          <div style={{ display: "flex", flexDirection: "column", width: 420 }}>
+            <div style={{ display: "flex", height: 10, borderRadius: 5, overflow: "hidden", background: RAMP[0] }}>
+              <div style={{ display: "flex", width: `${readingPct}%`, background: READING }} />
+              <div style={{ display: "flex", width: `${listeningPct}%`, background: LISTENING }} />
+            </div>
+            <div style={{ display: "flex", marginTop: 12, fontSize: 21, color: MUTED }}>
+              <Dot color={READING} /> Reading {readingPct}%<div style={{ display: "flex", width: 24 }} />
+              <Dot color={LISTENING} /> Listening {listeningPct}%
+            </div>
+            <div style={{ display: "flex", marginTop: 20, gap: 28 }}>
+              <Stat value={`${active.length}/${days.length}`} label="active days" />
+              <Stat value={formatNumber(sessions)} label="sessions" />
+              {reading.characters > 0 && <Stat value={formatCompact(reading.characters)} label="characters" />}
+            </div>
+          </div>
+        </div>
+
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            marginTop: "auto",
+            padding: "22px 28px 18px",
+            background: SURFACE,
+            border: `1px solid ${LINE}`,
+            borderRadius: 14,
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "flex-end", gap: 6, height: 96 }}>
+            {days.map((d) => {
+              const h = d.seconds > 0 ? Math.max(8, Math.round((d.seconds / maxSec) * 92)) : 4;
+              const barStep = d.seconds <= 0 ? 0 : Math.min(5, Math.max(1, Math.ceil((d.seconds / maxSec) * 5)));
+              return (
+                <div
+                  key={d.key}
+                  style={{
+                    display: "flex",
+                    flex: 1,
+                    height: h,
+                    borderRadius: 3,
+                    background: RAMP[barStep],
+                  }}
+                />
+              );
+            })}
+          </div>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 16, fontSize: 16, color: DIM }}>
+            <div style={{ display: "flex", gap: 18 }}>
+              {top.length > 0
+                ? top.map((t, i) => (
+                    <div key={t.mediaItemId} style={{ display: "flex", color: i === 0 ? TEXT : MUTED }}>
+                      {i + 1}. {truncate(t.title, 24)} ({formatDuration(t.seconds)})
+                    </div>
+                  ))
+                : `@${user.username}`}
+            </div>
+            <div style={{ display: "flex" }}>
+              {new URL(getSiteUrl()).host}/u/{user.username}
+            </div>
+          </div>
+        </div>
+      </div>
+    ),
+    { ...REPORT_CARD_SIZE, ...init },
+  );
 }

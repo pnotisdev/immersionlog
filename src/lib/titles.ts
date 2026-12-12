@@ -2,6 +2,7 @@ import "server-only";
 import { and, desc, eq, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { immersionSessions, libraryEntries, type MediaType, mediaDifficultyVotes, mediaItems, user } from "@/db/schema";
+import { cacheGet, cacheSet } from "@/lib/cache-store";
 import type { JitenStats } from "@/lib/sources/types";
 import { parseTitleParam, slugify, titlePath, titleSlug } from "./title-path";
 
@@ -120,11 +121,14 @@ export interface TitleListing {
   updatedAt: Date;
 }
 
-/**
- * Titles for the /titles index and the sitemap: shared, non-adult items that are
- * indexable by the rule above (public activity, or Jiten stats). Most-tracked first.
- */
-export async function listPublicTitles(opts: { type?: MediaType; excludeId?: string; limit?: number } = {}): Promise<TitleListing[]> {
+const TITLES_TTL_MS = 5 * 60 * 1000;
+const titlesMemo = new Map<string, { at: number; value: Promise<TitleListing[]> }>();
+
+function reviveDates(rows: TitleListing[]): TitleListing[] {
+  return rows.map((r) => ({ ...r, updatedAt: new Date(r.updatedAt) }));
+}
+
+async function queryPublicTitles(opts: { type?: MediaType; excludeId?: string; limit?: number }): Promise<TitleListing[]> {
   const activity = db
     .select({
       mediaItemId: immersionSessions.mediaItemId,
@@ -170,4 +174,52 @@ export async function listPublicTitles(opts: { type?: MediaType; excludeId?: str
     ...r,
     updatedAt: r.lastAt ? new Date(r.lastAt) : r.createdAt,
   }));
+}
+
+function loadCachedTitles(cacheKey: string, fetchLimit: number, type?: MediaType): Promise<TitleListing[]> {
+  const hit = titlesMemo.get(cacheKey);
+  if (hit && Date.now() - hit.at < TITLES_TTL_MS) return hit.value;
+
+  const value = cacheGet<TitleListing[]>(cacheKey, TITLES_TTL_MS)
+    .then((shared) => (shared ? reviveDates(shared) : undefined))
+    .catch(() => undefined)
+    .then((shared) => {
+      if (shared) return shared;
+      return queryPublicTitles({ type, limit: fetchLimit }).then((fresh) => {
+        cacheSet(cacheKey, fresh).catch((err) => console.error("[titles] failed to persist cache:", err));
+        return fresh;
+      });
+    })
+    .catch((err) => {
+      titlesMemo.delete(cacheKey);
+      throw err;
+    });
+
+  titlesMemo.set(cacheKey, { at: Date.now(), value });
+  return value;
+}
+
+/**
+ * Titles for the /titles index and the sitemap: shared, non-adult items that are
+ * indexable by the rule above (public activity, or Jiten stats). Most-tracked first.
+ */
+export async function listPublicTitles(opts: { type?: MediaType; excludeId?: string; limit?: number } = {}): Promise<TitleListing[]> {
+  // Unfiltered list (/titles and /sitemap.xml): share one 5-minute cached query up to 5000 rows.
+  if (!opts.type && !opts.excludeId && (opts.limit ?? 5000) <= 5000) {
+    const all = await loadCachedTitles("public-titles:v1:all", 5000);
+    return opts.limit ? all.slice(0, opts.limit) : all;
+  }
+  // Per-type related rails (/titles/[slug]): cache top 20 per type and filter excludeId in JS.
+  if (opts.type && (opts.limit ?? 20) <= 19) {
+    const byType = await loadCachedTitles(`public-titles:v1:type:${opts.type}`, 20, opts.type);
+    const filtered = opts.excludeId ? byType.filter((r) => r.id !== opts.excludeId) : byType;
+    return opts.limit ? filtered.slice(0, opts.limit) : filtered;
+  }
+  // Fallback for large sitemap limits (>5000): still avoid uncached repeat hits in-process.
+  if (!opts.type && !opts.excludeId) {
+    const key = `public-titles:v1:all:${opts.limit}`;
+    const all = await loadCachedTitles(key, opts.limit ?? 45_000);
+    return opts.limit ? all.slice(0, opts.limit) : all;
+  }
+  return queryPublicTitles(opts);
 }

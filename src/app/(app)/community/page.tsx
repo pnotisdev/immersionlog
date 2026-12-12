@@ -99,7 +99,7 @@ export default async function CommunityPage(props: PageProps<"/community">) {
           )}
         </div>
 
-        <aside className="grid gap-6 lg:sticky lg:top-20 lg:self-start">
+        <aside className="grid gap-6 lg:sticky lg:top-8 lg:self-start">
           {suggestions.length > 0 && (
             <div>
               <SectionHeader

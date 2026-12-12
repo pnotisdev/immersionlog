@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { EditClubButton, JoinLeaveButton } from "@/components/clubs/club-dialogs";
 import { ClubPicks } from "@/components/clubs/club-picks";
+import { DiscordPostButton } from "@/components/clubs/discord-post-button";
 import { JoinCode } from "@/components/clubs/join-code";
 import { Avatar } from "@/components/ranking/avatar";
 
@@ -79,15 +80,23 @@ export default async function ClubPage(props: PageProps<"/clubs/[id]">) {
             {isOwner && (
               <EditClubButton
                 clubId={club.id}
-                initial={{ name: club.name, description: club.description ?? "", visibility: club.visibility, tags: club.tags as never, coverUrl: club.coverUrl ?? "" }}
+                initial={{
+                  name: club.name,
+                  description: club.description ?? "",
+                  visibility: club.visibility,
+                  tags: club.tags as never,
+                  coverUrl: club.coverUrl ?? "",
+                  discordWebhookUrl: club.discordWebhookUrl ?? "",
+                }}
               />
             )}
             <JoinLeaveButton clubId={club.id} isMember={isMember} isOwner={isOwner} visibility={club.visibility} />
           </div>
         </div>
         {isOwner && (
-          <div className="border-t px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3">
             <JoinCode clubId={club.id} code={club.joinCode} />
+            {club.discordWebhookUrl && <DiscordPostButton clubId={club.id} />}
           </div>
         )}
       </div>

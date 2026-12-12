@@ -6,7 +6,7 @@ import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { AuthPanel } from "@/components/auth/auth-panel";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -42,41 +42,29 @@ export function ResetPasswordForm() {
 
   if (!token) {
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle>Invalid or expired link</CardTitle>
-          <CardDescription>Request a new password reset link and try again.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Link href="/forgot-password" className="text-sm underline underline-offset-4">
-            Request a new link
-          </Link>
-        </CardContent>
-      </Card>
+      <AuthPanel title="Invalid or expired link" description="Request a new password reset link and try again.">
+        <Link href="/forgot-password" className="text-sm font-medium text-primary underline-offset-4 hover:underline">
+          Request a new link
+        </Link>
+      </AuthPanel>
     );
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Set a new password</CardTitle>
-        <CardDescription>Choose a new password for your account.</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form onSubmit={onSubmit} className="flex flex-col gap-4">
-          <div className="grid gap-1.5">
-            <Label htmlFor="password">New password</Label>
-            <Input id="password" name="password" type="password" autoComplete="new-password" required minLength={8} />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="confirm">Confirm password</Label>
-            <Input id="confirm" name="confirm" type="password" autoComplete="new-password" required minLength={8} />
-          </div>
-          <Button type="submit" disabled={pending} className="mt-2">
-            {pending ? "…" : "Update password"}
-          </Button>
-        </form>
-      </CardContent>
-    </Card>
+    <AuthPanel title="Set a new password" description="Choose a new password for your account.">
+      <form onSubmit={onSubmit} className="flex flex-col gap-4">
+        <div className="grid gap-1.5">
+          <Label htmlFor="password">New password</Label>
+          <Input className="h-10" id="password" name="password" type="password" autoComplete="new-password" required minLength={8} />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="confirm">Confirm password</Label>
+          <Input className="h-10" id="confirm" name="confirm" type="password" autoComplete="new-password" required minLength={8} />
+        </div>
+        <Button type="submit" disabled={pending} className="mt-2 h-10">
+          {pending ? "…" : "Update password"}
+        </Button>
+      </form>
+    </AuthPanel>
   );
 }

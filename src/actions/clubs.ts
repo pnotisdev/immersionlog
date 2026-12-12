@@ -6,10 +6,13 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db";
 import { CLUB_TAGS, CLUB_VISIBILITIES, PICK_STATUSES, clubMembers, clubPickVotes, clubPicks, clubs, mediaItems } from "@/db/schema";
+import { isValidDiscordWebhook, postClubPickToDiscord, postClubStandingsToDiscord } from "@/lib/discord";
+import { createRateLimiter } from "@/lib/rate-limit";
 import { requireUser } from "@/lib/session";
 import type { ActionResult } from "./types";
 
 const MAX_MEMBERS = 100;
+const discordLimiter = createRateLimiter({ limit: 4, windowMs: 60_000 });
 
 function newJoinCode() {
   // 8 chars, unambiguous alphabet.
@@ -24,6 +27,12 @@ const clubSchema = z.object({
   visibility: z.enum(CLUB_VISIBILITIES),
   tags: z.array(z.enum(CLUB_TAGS)).max(6).default([]),
   coverUrl: z.string().trim().url().optional().or(z.literal("")),
+  discordWebhookUrl: z
+    .string()
+    .trim()
+    .refine((u) => u === "" || isValidDiscordWebhook(u), "Enter a valid Discord webhook URL (https://discord.com/api/webhooks/…)")
+    .optional()
+    .or(z.literal("")),
 });
 export type ClubInput = z.infer<typeof clubSchema>;
 
@@ -41,6 +50,7 @@ export async function createClub(input: ClubInput): Promise<ActionResult<{ id: s
       visibility: v.visibility,
       tags: v.tags,
       coverUrl: v.coverUrl || null,
+      discordWebhookUrl: v.discordWebhookUrl || null,
       joinCode: newJoinCode(),
       ownerId: user.id,
     })
@@ -57,7 +67,14 @@ export async function updateClub(id: string, input: ClubInput): Promise<ActionRe
   const v = parsed.data;
   const res = await db
     .update(clubs)
-    .set({ name: v.name, description: v.description || null, visibility: v.visibility, tags: v.tags, coverUrl: v.coverUrl || null })
+    .set({
+      name: v.name,
+      description: v.description || null,
+      visibility: v.visibility,
+      tags: v.tags,
+      coverUrl: v.coverUrl || null,
+      discordWebhookUrl: v.discordWebhookUrl || null,
+    })
     .where(and(eq(clubs.id, id), eq(clubs.ownerId, user.id)))
     .returning({ id: clubs.id });
   if (res.length === 0) return { ok: false, error: "Only the owner can edit this club" };
@@ -157,7 +174,7 @@ export async function toggleVote(pickId: string): Promise<ActionResult<{ voted: 
 export async function setPickStatus(pickId: string, status: (typeof PICK_STATUSES)[number]): Promise<ActionResult> {
   const user = await requireUser();
   if (!PICK_STATUSES.includes(status)) return { ok: false, error: "Invalid status" };
-  const pick = await db.query.clubPicks.findFirst({ where: eq(clubPicks.id, pickId), with: { club: true } });
+  const pick = await db.query.clubPicks.findFirst({ where: eq(clubPicks.id, pickId), with: { club: true, mediaItem: true } });
   if (!pick) return { ok: false, error: "Pick not found" };
   if (pick.club.ownerId !== user.id) return { ok: false, error: "Only the owner can change pick status" };
 
@@ -166,8 +183,25 @@ export async function setPickStatus(pickId: string, status: (typeof PICK_STATUSE
     await db.update(clubPicks).set({ status: "done" }).where(and(eq(clubPicks.clubId, pick.clubId), eq(clubPicks.status, "current")));
   }
   await db.update(clubPicks).set({ status }).where(eq(clubPicks.id, pickId));
+  if (status === "current" && pick.club.discordWebhookUrl) {
+    void postClubPickToDiscord(pick.clubId, pick.mediaItem.title, pick.mediaItem.type);
+  }
   revalidatePath(`/clubs/${pick.clubId}`);
   return { ok: true, data: undefined };
+}
+
+export async function postClubToDiscord(clubId: string): Promise<ActionResult> {
+  const user = await requireUser();
+  if (!discordLimiter(user.id).allowed) {
+    return { ok: false, error: "Wait a minute before posting to Discord again" };
+  }
+  const club = await db.query.clubs.findFirst({ where: eq(clubs.id, clubId), columns: { id: true, ownerId: true, discordWebhookUrl: true } });
+  if (!club) return { ok: false, error: "Club not found" };
+  if (club.ownerId !== user.id) return { ok: false, error: "Only the owner can post to Discord" };
+  if (!club.discordWebhookUrl) return { ok: false, error: "Add a Discord webhook URL in Edit club first" };
+
+  const res = await postClubStandingsToDiscord(club.id);
+  return res.ok ? { ok: true, data: undefined } : { ok: false, error: res.error ?? "Could not post to Discord" };
 }
 
 export async function removePick(pickId: string): Promise<ActionResult> {

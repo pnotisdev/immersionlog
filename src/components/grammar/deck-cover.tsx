@@ -1,14 +1,5 @@
 import type { GrammarDeck } from "@/lib/grammar/types";
 
-/** One hue per level, so the five covers read as a set and each deck is recognisable at a glance. */
-const HUES: Record<string, string> = {
-  N5: "#2f9e6b",
-  N4: "#2f7fc4",
-  N3: "#7b5cd6",
-  N2: "#d1782a",
-  N1: "#c23a5b",
-};
-
 const W = 400;
 const H = 190;
 const TILE_H = 34;
@@ -23,12 +14,10 @@ function textWidth(s: string, size: number): number {
 }
 
 /**
- * A deck's cover: rows of pale tiles, each one a real pattern from the deck, behind a level badge.
- * Drawn as SVG from the deck's own points, so there is no image to keep in step with the content,
- * and it takes its colours from opacity over the page rather than fixed light/dark values.
+ * A deck's cover: rows of neutral tiles drawn from patterns in the deck behind a single level badge.
+ * Uses semantic theme variables so it matches the paper-and-ink notebook UI in both light and dark modes.
  */
 export function DeckCover({ deck, className }: { deck: GrammarDeck; className?: string }) {
-  const hue = HUES[deck.level] ?? "#c6491f";
   const patterns = deck.points.map((p) => p.title.replace(/^〜/, "")).filter((t) => t.length > 0 && t.length <= 8);
   const size = 15;
 
@@ -45,38 +34,49 @@ export function DeckCover({ deck, className }: { deck: GrammarDeck; className?: 
 
   return (
     <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" role="img" aria-label={`${deck.level} grammar`} className={className}>
-      <rect width={W} height={H} fill={hue} fillOpacity={0.1} />
+      <rect width={W} height={H} fill="var(--surface-2)" />
       {rows.map((t, i) => (
         <g key={i}>
-          <rect x={t.x} y={t.y} width={t.w} height={TILE_H} rx={9} fill={hue} fillOpacity={0.13} />
+          <rect x={t.x} y={t.y} width={t.w} height={TILE_H} rx={8} fill="var(--surface)" stroke="var(--border)" strokeWidth={1} />
           <text
             x={t.x + t.w / 2}
             y={t.y + TILE_H / 2 + 5}
             textAnchor="middle"
             fontSize={size}
-            fill={hue}
-            fillOpacity={0.5}
+            fill="var(--muted-foreground)"
+            fillOpacity={0.55}
             fontFamily="var(--font-sans), system-ui, sans-serif"
           >
             {t.text}
           </text>
         </g>
       ))}
-      <g transform={`translate(${W / 2 - 96} ${H / 2 - 44})`}>
-        <rect width={88} height={88} rx={14} fill={hue} />
-        <text x={44} y={40} textAnchor="middle" fontSize={30} fontWeight={700} fill="#fff" fontFamily="var(--font-sans), system-ui, sans-serif">
+      <g transform={`translate(${W / 2 - 42} ${H / 2 - 42})`}>
+        <rect width={84} height={84} rx={14} fill="var(--primary)" />
+        <text
+          x={42}
+          y={39}
+          textAnchor="middle"
+          fontSize={28}
+          fontWeight={700}
+          fill="var(--primary-foreground)"
+          fontFamily="var(--font-sans), system-ui, sans-serif"
+        >
           {deck.level}
         </text>
-        <text x={44} y={70} textAnchor="middle" fontSize={22} fontWeight={700} fill="#fff" fontFamily="var(--font-sans), system-ui, sans-serif">
+        <text
+          x={42}
+          y={66}
+          textAnchor="middle"
+          fontSize={19}
+          fontWeight={600}
+          fill="var(--primary-foreground)"
+          fillOpacity={0.9}
+          fontFamily="var(--font-sans), system-ui, sans-serif"
+        >
           文法
         </text>
       </g>
-      <text x={W / 2 + 6} y={H / 2 - 2} fontSize={30} fontWeight={700} fill={hue} fontFamily="var(--font-sans), system-ui, sans-serif">
-        {deck.level}
-      </text>
-      <text x={W / 2 + 6} y={H / 2 + 28} fontSize={22} fontWeight={600} fill={hue} fillOpacity={0.85} fontFamily="var(--font-sans), system-ui, sans-serif">
-        Grammar
-      </text>
     </svg>
   );
 }

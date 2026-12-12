@@ -34,7 +34,7 @@ export function AddMediaDialog({ defaultType = "anime" }: { defaultType?: MediaT
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
           <DialogHeader>
             <DialogTitle>Add to library</DialogTitle>
-            <DialogDescription>Search AniList, VNDB, TMDB or Google Books, paste a link from a store or database, or add something by hand.</DialogDescription>
+            <DialogDescription>Search AniList, VNDB, TMDB, Syosetu, YouTube, or Google Books / NDL, paste a link from a store or database, or add something by hand.</DialogDescription>
           </DialogHeader>
           {open && <AddMediaBody defaultType={defaultType} onDone={() => setOpen(false)} />}
         </DialogContent>

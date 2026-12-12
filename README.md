@@ -6,12 +6,11 @@ Think Toggl for immersion, with a library attached.
 
 ## What it does
 
-- **Timer + backdated logging.** Start a timer against anything in your library (or a free-form label), or log a past session with duration and native units (episodes, chapters, pages, characters…).
-- **Log in an instant** (`/log/new`): pick a medium → search your library and AniList / VNDB / TMDB / Google Books (Jiten.moe for games and drama CDs) → fill in the details. New titles are added to your library automatically, with covers, Japanese titles and known lengths.
+- **A Toggl-style tracker on Home.** One bar: type what you're watching or reading — it finds your library, recent free-text labels, or a new title on AniList / VNDB / TMDB / Google Books (Jiten.moe for games and drama CDs), added to your library on the spot — then press ▶ to time it, or switch to **Manual** and enter date, start, duration ("45m", "1h30", "1:30") and amount for time you already spent. Below it, your entries as a list (continue ▶, log again, edit, delete) or a week **calendar** where you click a block to edit it or an empty slot to log time there. Press **N** anywhere to track time.
 - **Paste a link** to add a title from AniList, YouTube (videos, shorts, live), Jiten.moe, IMDb (resolved through TMDB), Bookmeter, BOOK☆WALKER (with volume routing), コミックシーモア, 少年ジャンプ+, Backloggd or DMM Games. The server reads the page, shows a preview, and adds it; if a page can't be read, the manual form opens pre-filled. A supported link saved as a session's label without being read first is resolved on save.
 - **Jiten.moe stats on any title**: link a Jiten deck (or one of its volumes/episodes) from a media page to show character and word counts, unique kanji and Jiten's difficulty estimate next to the community vote. A VN with no known length gets its character count as the total.
 - **Library** with status (planning / in progress / paused / finished / dropped), progress in native units capped at the known total, ratings, notes. Sessions bump progress automatically; hitting the total auto-finishes.
-- **History**: any day, week, month, year or custom range; per-day/week/month charts; heatmap; by-type and top-item breakdowns.
+- **Reports**: Summary and Detailed, for any day, week, month, year, 30 days, all time or a custom range, with ‹ › to step back through periods. Time per day/week/month stacked by media category (hover for the breakdown), where the time went by category, type or title with shares, time of day, day of week, highlights (best day, longest session, reading speed, amounts), month vs last, heatmap. Detailed lists every entry, editable, with CSV export.
 - **Progression**: XP (1 XP per minute, so every medium is worth the same), overall / reading / listening levels, current and longest streak, daily averages, reading speed (chars/hour), month-over-month comparison.
 - **Goals**: "1000 hours in 2026", "2M characters of VNs this month" — any metric, any medium, any period, with an on-pace marker.
 - **Discover**: trending anime, manga and light novels from AniList plus the most-voted visual novels from VNDB, with cover art. Tap a cover and it lands in your library.
@@ -23,7 +22,7 @@ Think Toggl for immersion, with a library attached.
 
 ## Navigation
 
-Five destinations — **Home, Library, Discover, Community, Stats** — plus one **Log** button. Everything else (session log, goals, texthooker, grammar, settings, your profile) lives in the account menu. On phones the same five become a bottom tab bar with logging in the middle.
+A sidebar, grouped like Toggl's: **Track** (Timer, Reports, Goals), **Media** (Library, Discover), **Study** (Grammar, Kanji, Learning guide, Practice tools, Texthooker) and **Community** (Activity, Clubs, Ranking). Its top slot is a **Track time** button, or the running timer with pause and stop, on every page. The account menu at the bottom holds your profile, settings and the light / dark / system theme. Below `lg` the sidebar becomes a top bar plus a bottom tab bar (Timer, Reports, a big +, Library, More).
 
 Signed-out visitors get a public landing page at `/` with live community numbers, plus the public guide, tools, title pages and grammar decks; the rest of the app redirects to `/login`.
 

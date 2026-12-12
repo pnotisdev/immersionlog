@@ -28,11 +28,14 @@ export function JitenCard({
   stats,
   deckUrl,
   defaultQuery,
+  readOnly = false,
 }: {
   mediaItemId: string;
   stats: JitenStats | null;
   deckUrl: string | null;
   defaultQuery: string;
+  /** Someone else's manual item: show its stats, but only its creator may link or unlink. */
+  readOnly?: boolean;
 }) {
   const [picking, setPicking] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -68,18 +71,22 @@ export function JitenCard({
               </a>
             )}
             <span className="flex-1" />
-            <Button size="sm" variant="ghost" onClick={() => setPicking((p) => !p)} disabled={pending}>
-              Relink
-            </Button>
-            <Button size="sm" variant="ghost" onClick={unlink} disabled={pending}>
-              Unlink
-            </Button>
+            {!readOnly && (
+              <>
+                <Button size="sm" variant="ghost" onClick={() => setPicking((p) => !p)} disabled={pending}>
+                  Relink
+                </Button>
+                <Button size="sm" variant="ghost" onClick={unlink} disabled={pending}>
+                  Unlink
+                </Button>
+              </>
+            )}
           </div>
         </>
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-muted-foreground">Character counts and a difficulty estimate from Jiten.moe.</p>
-          {!picking && (
+          {!picking && !readOnly && (
             <Button size="sm" variant="outline" onClick={() => setPicking(true)}>
               Link Jiten.moe deck
             </Button>

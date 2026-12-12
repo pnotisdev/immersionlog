@@ -1,4 +1,5 @@
-import { dayEnd, dayStart, presetRange, type DateRange, type RangePreset } from "./dates";
+import { addDays, addMonths, addYears } from "date-fns";
+import { dayEnd, dayKey, dayStart, presetRange, type DateRange, type RangePreset } from "./dates";
 
 const PRESETS: RangePreset[] = ["today", "week", "month", "year", "7d", "30d", "365d", "all"];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -7,21 +8,137 @@ export interface ResolvedRange extends DateRange {
   preset: RangePreset | "custom";
   fromKey?: string;
   toKey?: string;
+  /** Periods back from the current one (0 = current, -1 = previous…). */
+  offset: number;
+  /** Whether ‹ › can step this range (every preset but "all" and custom ranges). */
+  steppable: boolean;
 }
 
-/** Resolve ?range=…&from=…&to=… search params into concrete instants. Defaults to `fallback`. */
+/** How far back ‹ can go: ten years of weeks is more than anyone will click through. */
+const MAX_BACK = 520;
+
+function shiftNow(preset: RangePreset, now: Date, offset: number): Date {
+  switch (preset) {
+    case "today":
+      return addDays(now, offset);
+    case "week":
+    case "7d":
+      return addDays(now, offset * 7);
+    case "30d":
+      return addDays(now, offset * 30);
+    case "365d":
+      return addDays(now, offset * 365);
+    case "month":
+      return addMonths(now, offset);
+    case "year":
+      return addYears(now, offset);
+    default:
+      return now;
+  }
+}
+
+const utc = (key: string) => new Date(`${key}T00:00:00Z`);
+
+/** "Nov 3 – 9", "Oct 27 – Nov 2", "Dec 29, 2025 – Jan 4, 2026" for an inclusive pair of day keys. */
+export function formatKeyRange(fromKey: string, toKey: string, nowKey: string): string {
+  const sameYear = fromKey.slice(0, 4) === toKey.slice(0, 4);
+  const showYear = !sameYear || fromKey.slice(0, 4) !== nowKey.slice(0, 4);
+  const md = new Intl.DateTimeFormat("en", { timeZone: "UTC", month: "short", day: "numeric" });
+  const mdy = new Intl.DateTimeFormat("en", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
+  if (fromKey === toKey) return (showYear ? mdy : md).format(utc(fromKey));
+  const left = (sameYear ? md : mdy).format(utc(fromKey));
+  const right =
+    fromKey.slice(0, 7) === toKey.slice(0, 7) && sameYear
+      ? `${Number(toKey.slice(8))}${showYear ? `, ${toKey.slice(0, 4)}` : ""}`
+      : (showYear ? mdy : md).format(utc(toKey));
+  return `${left} – ${right}`;
+}
+
+function shiftedLabel(preset: RangePreset, offset: number, range: DateRange, tz: string, now: Date): string {
+  const fromKey = dayKey(range.from, tz);
+  const lastKey = dayKey(new Date(range.to.getTime() - 1), tz);
+  const nowKey = dayKey(now, tz);
+  if (preset === "today" && offset === -1) return "Yesterday";
+  if (preset === "week" && offset === -1) return "Last week";
+  if (preset === "month") {
+    return new Intl.DateTimeFormat("en", { timeZone: "UTC", month: "long", year: "numeric" }).format(utc(fromKey));
+  }
+  if (preset === "year") return fromKey.slice(0, 4);
+  return formatKeyRange(fromKey, lastKey, nowKey);
+}
+
+/** Resolve ?range=…&from=…&to=…&offset=… search params into concrete instants. Defaults to `fallback`. */
 export function resolveRange(
-  params: { range?: string; from?: string; to?: string },
+  params: { range?: string; from?: string; to?: string; offset?: string },
   tz: string,
   fallback: RangePreset = "week",
+  now = new Date(),
 ): ResolvedRange {
   if (params.range === "custom" && params.from && params.to && DATE_RE.test(params.from) && DATE_RE.test(params.to)) {
     const from = dayStart(params.from, tz);
     const to = dayEnd(params.to, tz);
     if (to > from) {
-      return { preset: "custom", from, to, label: `${params.from} – ${params.to}`, fromKey: params.from, toKey: params.to };
+      return {
+        preset: "custom",
+        from,
+        to,
+        label: formatKeyRange(params.from, params.to, dayKey(now, tz)),
+        fromKey: params.from,
+        toKey: params.to,
+        offset: 0,
+        steppable: false,
+      };
     }
   }
   const preset = PRESETS.includes(params.range as RangePreset) ? (params.range as RangePreset) : fallback;
-  return { preset, ...presetRange(preset, tz) };
+  const steppable = preset !== "all";
+  const raw = Number.parseInt(params.offset ?? "0", 10);
+  const offset = steppable && Number.isFinite(raw) ? Math.max(-MAX_BACK, Math.min(0, raw)) : 0;
+  const range = presetRange(preset, tz, shiftNow(preset, now, offset));
+  return {
+    preset,
+    ...range,
+    label: offset === 0 ? range.label : shiftedLabel(preset, offset, range, tz, now),
+    offset,
+    steppable,
+  };
+}
+
+/**
+ * The period to compare a range against: the one before it, cut to the same length
+ * when the current one is still in progress (Monday–Wednesday against last
+ * Monday–Wednesday, not against all of last week). Null for "all time".
+ */
+export function previousRange(
+  range: ResolvedRange,
+  params: { range?: string; from?: string; to?: string },
+  tz: string,
+  now = new Date(),
+): { from: Date; to: Date; noun: string } | null {
+  if (range.preset === "all") return null;
+  let from: Date;
+  let to: Date;
+  if (range.steppable) {
+    const prev = resolveRange({ ...params, offset: String(range.offset - 1) }, tz, "week", now);
+    if (prev.offset === range.offset) return null; // already as far back as it goes
+    from = prev.from;
+    to = prev.to;
+  } else {
+    const span = range.to.getTime() - range.from.getTime();
+    from = new Date(range.from.getTime() - span);
+    to = range.from;
+  }
+  const elapsed = Math.min(now.getTime(), range.to.getTime()) - range.from.getTime();
+  if (elapsed <= 0) return null;
+  to = new Date(Math.min(to.getTime(), from.getTime() + elapsed));
+  const calendar = range.preset === "week" || range.preset === "month" || range.preset === "year";
+  const units: Record<string, string> = { today: "day", week: "week", month: "month", year: "year" };
+  const unit = units[range.preset] as string | undefined;
+  let noun: string;
+  if (calendar && now < range.to) noun = `this point last ${unit}`;
+  else if (range.preset === "today" && range.offset === 0) noun = "this time yesterday";
+  else if (unit) noun = range.offset === 0 ? `last ${unit}` : `the ${unit} before`;
+  else if (range.preset === "custom") noun = "the period before";
+  else noun = `the ${range.preset === "365d" ? "year" : range.preset.replace("d", " days")} before`;
+  return { from, to, noun };
 }

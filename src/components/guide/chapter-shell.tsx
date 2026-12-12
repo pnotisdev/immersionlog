@@ -52,10 +52,13 @@ export async function ChapterShell({
             headline: c.title,
             description: c.description,
             url: absoluteUrl(path),
+            image: absoluteUrl("/opengraph-image"),
+            datePublished: GUIDE_UPDATED,
             dateModified: GUIDE_UPDATED,
             inLanguage: "en",
             about: { "@type": "Language", name: "Japanese", alternateName: "ja" },
             isPartOf: { "@type": "CreativeWorkSeries", name: "immersionlog learning guide", url: absoluteUrl("/guide") },
+            author: { "@type": "Organization", name: "immersionlog", url: absoluteUrl("/") },
             publisher: { "@type": "Organization", name: "immersionlog", url: absoluteUrl("/") },
           },
           ...(faq?.length
@@ -89,29 +92,31 @@ export async function ChapterShell({
 
       <div className="mt-8 grid max-w-[44rem] gap-10 sm:mt-10 sm:gap-12">{children}</div>
 
-      <nav aria-label="Chapters" className="mt-12 grid max-w-[44rem] gap-3 sm:mt-14 sm:grid-cols-2 sm:border-t sm:border-border sm:pt-8">
-        {prev ? (
-          <Link href={guidePath(prev.slug)} className="group rounded-lg border border-border px-4 py-3 transition-colors hover:border-foreground/30">
-            <span className="flex items-center gap-1.5 text-meta text-dim">
-              <ArrowLeft className="size-3.5" /> Previous
-            </span>
-            <span className="mt-1 block font-medium group-hover:underline">{prev.nav}</span>
-          </Link>
-        ) : (
-          <span />
-        )}
-        {next && (
-          <Link
-            href={guidePath(next.slug)}
-            className="group rounded-lg border border-border px-4 py-3 text-right transition-colors hover:border-foreground/30"
-          >
-            <span className="flex items-center justify-end gap-1.5 text-meta text-dim">
-              Next <ArrowRight className="size-3.5" />
-            </span>
-            <span className="mt-1 block font-medium group-hover:underline">{next.nav}</span>
-          </Link>
-        )}
-      </nav>
+      {(prev || next) && (
+        <nav aria-label="Chapters" className="mt-12 grid max-w-[44rem] gap-3 sm:mt-14 sm:grid-cols-2 sm:border-t sm:border-border sm:pt-8">
+          {prev ? (
+            <Link href={guidePath(prev.slug)} className="group rounded-lg border border-border px-4 py-3 transition-colors hover:border-foreground/30">
+              <span className="flex items-center gap-1.5 text-meta text-dim">
+                <ArrowLeft className="size-3.5" /> Previous
+              </span>
+              <span className="mt-1 block font-medium group-hover:underline">{prev.nav}</span>
+            </Link>
+          ) : (
+            <span />
+          )}
+          {next && (
+            <Link
+              href={guidePath(next.slug)}
+              className="group rounded-lg border border-border px-4 py-3 text-right transition-colors hover:border-foreground/30"
+            >
+              <span className="flex items-center justify-end gap-1.5 text-meta text-dim">
+                Next <ArrowRight className="size-3.5" />
+              </span>
+              <span className="mt-1 block font-medium group-hover:underline">{next.nav}</span>
+            </Link>
+          )}
+        </nav>
+      )}
 
       <section className="mt-8 flex max-w-[44rem] flex-wrap items-center justify-between gap-4 rounded-lg border border-border bg-surface px-6 py-5">
         <div className="max-w-md">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { reportClientError } from "@/lib/report-client-error";
 import { AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -13,6 +14,7 @@ export default function Error({
 }) {
   useEffect(() => {
     console.error(error);
+    reportClientError(error, "root");
   }, [error]);
 
   return (
@@ -24,9 +26,13 @@ export default function Error({
           {error.digest ? `Error reference: ${error.digest}` : "An unexpected error occurred."}
         </p>
       </div>
-      <Button onClick={() => retry()} className="mt-2">
-        Try again
-      </Button>
+      <div className="mt-2 flex gap-2">
+        <Button onClick={() => retry()}>Try again</Button>
+        {/* A full reload also recovers from a tab left open across a deploy. */}
+        <Button variant="outline" onClick={() => window.location.reload()}>
+          Reload page
+        </Button>
+      </div>
     </div>
   );
 }

@@ -14,6 +14,8 @@ export async function getExportSessions(userId: string) {
       id: immersionSessions.id,
       mediaItemId: immersionSessions.mediaItemId,
       mediaTitle: mediaItems.title,
+      mediaSource: mediaItems.source,
+      mediaSourceId: mediaItems.sourceId,
       mediaType: immersionSessions.mediaType,
       label: immersionSessions.label,
       startedAt: immersionSessions.startedAt,
@@ -35,6 +37,8 @@ export async function getExportLibrary(userId: string) {
     .select({
       mediaItemId: libraryEntries.mediaItemId,
       mediaTitle: mediaItems.title,
+      mediaSource: mediaItems.source,
+      mediaSourceId: mediaItems.sourceId,
       mediaType: mediaItems.type,
       status: libraryEntries.status,
       progress: libraryEntries.progress,

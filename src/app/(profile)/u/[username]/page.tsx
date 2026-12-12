@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { ImageIcon, Link2 } from "lucide-react";
 import { getBannerChoice, resolveBanner } from "@/lib/banner-queries";
 import { dayKey, presetRange } from "@/lib/dates";
-import { formatDuration, formatMonthYear, formatNumber } from "@/lib/format";
+import { formatDuration, formatMonthYear, formatNumber, pluralize } from "@/lib/format";
 import { listRecentMilestones } from "@/lib/milestones-queries";
 import { countPublishedPosts, listPosts } from "@/lib/post-queries";
 import { platformLabel } from "@/lib/profile-links";
@@ -61,7 +61,7 @@ export default async function ProfilePage(props: PageProps<"/u/[username]">) {
   const all = presetRange("all", tz, now);
 
   const [progression, heat, breakdown, top, rank, counts, following, feed, library, followers, highlights, bannerChoice, recentPosts, postCount] = await Promise.all([
-    getProgression(u.id, tz, now),
+    getProgression(u.id, tz, now, u.streakGraceEnabled),
     getHeatmapActivity(u.id, tz, now),
     getTypeBreakdown(u.id, all.from, all.to),
     getTopItems(u.id, all.from, all.to, 8),
@@ -189,8 +189,8 @@ export default async function ProfilePage(props: PageProps<"/u/[username]">) {
                 <span className="font-medium text-foreground tabular-nums">{formatNumber(counts.following)}</span> following
               </span>
             )}
-            {/* Global rank stays hidden until the cohort is large enough to mean something. */}
-            {rank.rank && rank.total >= 20 && (
+            {/* Global rank stays hidden until the cohort has a handful of active learners. */}
+            {rank.rank && rank.total >= 5 && (
               <Link href="/ranking" className="hover:text-foreground">
                 <span className="font-medium text-foreground">#{rank.rank}</span> this month
               </Link>
@@ -289,7 +289,7 @@ export default async function ProfilePage(props: PageProps<"/u/[username]">) {
           {finished.length > 0 && (
             <Panel
               title="Finished"
-              action={<PanelLink href={`/u/${u.username}/library?status=finished`}>{finished.length} titles</PanelLink>}
+              action={<PanelLink href={`/u/${u.username}/library?status=finished`}>{pluralize(finished.length, "title")}</PanelLink>}
             >
               <div className="grid grid-cols-3 gap-x-3 gap-y-4 sm:grid-cols-6 lg:grid-cols-3">
                 {finished.slice(0, 6).map((e) => (
@@ -307,7 +307,11 @@ export default async function ProfilePage(props: PageProps<"/u/[username]">) {
             </Panel>
           )}
 
-          {isSelf && u.username && progression.totals.total > 0 && <EmbedCard base={getSiteUrl()} username={u.username} />}
+          {isSelf && u.username && progression.totals.total > 0 && (
+            <div id="embed" className="scroll-mt-24">
+              <EmbedCard base={getSiteUrl()} username={u.username} />
+            </div>
+          )}
         </div>
       </div>
     </div>

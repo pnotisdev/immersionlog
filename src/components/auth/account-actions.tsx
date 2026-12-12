@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition, type FormEvent } from "react";
+import { useState, useSyncExternalStore, useTransition, type FormEvent } from "react";
 import { Download, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
@@ -34,15 +34,44 @@ async function downloadFile(url: string, filename: string): Promise<boolean> {
   return true;
 }
 
+const BACKUP_KEY = "il-last-backup-at";
+const BACKUP_EVENT = "il-backup-updated";
+
+function subscribeLastBackup(cb: () => void) {
+  window.addEventListener("storage", cb);
+  window.addEventListener(BACKUP_EVENT, cb);
+  return () => {
+    window.removeEventListener("storage", cb);
+    window.removeEventListener(BACKUP_EVENT, cb);
+  };
+}
+
+function readLastBackup(): string | null {
+  try {
+    return localStorage.getItem(BACKUP_KEY);
+  } catch {
+    return null;
+  }
+}
+
 /** Downloads the signed-in user's own data as a JSON file. */
 export function ExportDataButton() {
   const [pending, setPending] = useState(false);
+  const lastBackup = useSyncExternalStore(subscribeLastBackup, readLastBackup, () => null);
 
   async function download() {
     setPending(true);
     try {
       if (!(await downloadFile("/api/account/export", "immersionlog-export.json"))) {
         toast.error("Could not export your data");
+      } else {
+        const now = new Date().toISOString();
+        try {
+          localStorage.setItem(BACKUP_KEY, now);
+          window.dispatchEvent(new Event(BACKUP_EVENT));
+        } catch {
+          /* ignore */
+        }
       }
     } catch {
       toast.error("Could not export your data");
@@ -52,10 +81,17 @@ export function ExportDataButton() {
   }
 
   return (
-    <Button type="button" variant="outline" onClick={download} disabled={pending}>
-      {pending ? <Loader2 className="animate-spin" /> : <Download />}
-      {pending ? "Preparing…" : "Export my data (JSON)"}
-    </Button>
+    <div className="grid gap-1.5">
+      <Button type="button" variant="outline" onClick={download} disabled={pending}>
+        {pending ? <Loader2 className="animate-spin" /> : <Download />}
+        {pending ? "Preparing…" : "Download full backup (JSON)"}
+      </Button>
+      {lastBackup && (
+        <p className="text-xs text-dim">
+          Last local backup on this browser: {new Date(lastBackup).toLocaleDateString("en", { year: "numeric", month: "short", day: "numeric" })}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -102,7 +138,7 @@ export function CsvExportButtons() {
 const CONFIRM_PHRASE = "DELETE";
 
 /** Confirm-before-destructive-action dialog: requires the account password and typing DELETE. */
-export function DeleteAccountDialog() {
+export function DeleteAccountDialog({ hasPassword = true }: { hasPassword?: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [confirmText, setConfirmText] = useState("");
@@ -116,7 +152,9 @@ export function DeleteAccountDialog() {
       return;
     }
     startTransition(async () => {
-      const res = await authClient.deleteUser({ password });
+      // Google-only accounts have no password; Better Auth then relies on the session
+      // being fresh, so they may need to sign in again if it's older than a day.
+      const res = await authClient.deleteUser(hasPassword ? { password } : {});
       if (res.error) {
         toast.error(res.error.message ?? "Could not delete account");
         return;
@@ -147,10 +185,12 @@ export function DeleteAccountDialog() {
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="grid gap-3">
-          <div className="grid gap-1.5">
-            <Label htmlFor="delete-password">Current password</Label>
-            <Input id="delete-password" name="password" type="password" autoComplete="current-password" required />
-          </div>
+          {hasPassword && (
+            <div className="grid gap-1.5">
+              <Label htmlFor="delete-password">Current password</Label>
+              <Input id="delete-password" name="password" type="password" autoComplete="current-password" required />
+            </div>
+          )}
           <div className="grid gap-1.5">
             <Label htmlFor="delete-confirm">
               Type <span className="font-mono font-semibold">{CONFIRM_PHRASE}</span> to confirm

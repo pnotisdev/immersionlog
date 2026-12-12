@@ -5,12 +5,15 @@ import { admin, username } from "better-auth/plugins";
 import { and, asc, eq, like, ne } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { sendEmail } from "@/lib/email";
+import { revokeAllGrants } from "@/lib/oauth";
 import { resetPasswordEmail, verificationEmail } from "@/lib/emails";
 import { dedupeUsername, slugifyUsername, USERNAME_MAX, USERNAME_MIN, USERNAME_RE } from "@/lib/username";
 
 // __Secure- prefixed cookies (see useSecureCookies below) are rejected by browsers
 // unless actually served over HTTPS — NODE_ENV alone doesn't tell us that (e.g. a
 // production build served over plain HTTP behind no TLS-terminating proxy yet).
+export const googleAuthEnabled = Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
+
 const isHttps = (process.env.BETTER_AUTH_URL ?? "").startsWith("https://");
 
 /**
@@ -69,8 +72,24 @@ export const auth = betterAuth({
     async sendResetPassword({ user, url }) {
       await sendEmail({ to: user.email, ...resetPasswordEmail(user.name, url) });
     },
+    // A reset is what someone does when their account may be compromised: end every
+    // app connection (Claude, via src/lib/oauth.ts) along with the old password.
+    async onPasswordReset({ user }) {
+      await revokeAllGrants(user.id);
+    },
     requireEmailVerification: true,
+    // A reset signs out every browser and extension key too, not just app connections
+    // (see onPasswordReset above): someone resetting a compromised account needs the
+    // attacker's sessions gone, not only the old password.
+    revokeSessionsOnPasswordReset: true,
   },
+  // Google sign-in/up. Only registered when credentials are configured, so local dev
+  // without them keeps working (the buttons are hidden too — see googleAuthEnabled).
+  // Accounts with the same verified email are linked automatically by Better Auth.
+  socialProviders:
+    googleAuthEnabled
+      ? { google: { clientId: process.env.GOOGLE_CLIENT_ID!, clientSecret: process.env.GOOGLE_CLIENT_SECRET! } }
+      : {},
   emailVerification: {
     async sendVerificationEmail({ user, url }) {
       await sendEmail({ to: user.email, ...verificationEmail(user.name, url) });
@@ -90,6 +109,7 @@ export const auth = betterAuth({
       // the no-login unsubscribe link (src/app/api/unsubscribe/route.ts) flips it off
       // directly with a `db.update` instead, since that flow has no session at all.
       emailNotifications: { type: "boolean", required: false, defaultValue: true, input: true },
+      streakGraceEnabled: { type: "boolean", required: false, defaultValue: true, input: true },
       showAdultCovers: { type: "boolean", required: false, defaultValue: false, input: true },
     },
     deleteUser: {

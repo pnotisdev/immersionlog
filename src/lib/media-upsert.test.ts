@@ -88,7 +88,7 @@ describe("upsertExternalItem", () => {
   });
 
   it("accepts every new source enum value", async () => {
-    for (const source of ["imdb", "jiten", "bookmeter", "bookwalker", "cmoa", "shonenjumpplus", "backloggd", "dmm", "jpdb"] as const) {
+    for (const source of ["imdb", "jiten", "bookmeter", "bookwalker", "cmoa", "shonenjumpplus", "backloggd", "dmm", "jpdb", "syosetu", "jikan"] as const) {
       await expect(upsertExternalItem(db, vn({ source, sourceId: `x-${source}` }), "u1")).resolves.toHaveProperty("id");
     }
   });

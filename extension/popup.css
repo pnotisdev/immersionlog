@@ -1,0 +1,350 @@
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --surface: #f5f5f7;
+  --text: #17171f;
+  --muted: #62626c;
+  --border: #e6e6eb;
+  --input: #dadae0;
+  --primary: #c6491f;
+  --primary-hover: #d96a3e;
+  --on-primary: #ffffff;
+  --live: #c6491f;
+  --danger: #c6283d;
+  --ok: #1e8a4c;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #131319;
+    --surface: #1b1b23;
+    --text: #ededf2;
+    --muted: #a0a0ae;
+    --border: #26262f;
+    --input: #34343f;
+    --primary: #e0552e;
+    --primary-hover: #f0704d;
+    --on-primary: #1f0d08;
+    --live: #e0552e;
+    --danger: #e8506e;
+    --ok: #5bc98a;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+}
+body {
+  width: 340px;
+  padding: 12px 14px 10px;
+  background: var(--bg);
+  color: var(--text);
+  font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+[hidden] {
+  display: none !important;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.dim,
+.muted {
+  color: var(--muted);
+}
+.today {
+  font-size: 12px;
+  color: var(--muted);
+}
+.today strong {
+  color: var(--text);
+}
+h1 {
+  font-size: 15px;
+  margin: 0 0 6px;
+}
+p {
+  margin: 0;
+}
+.small {
+  font-size: 12px;
+}
+.center {
+  text-align: center;
+  padding: 24px 0;
+}
+.label {
+  display: block;
+  font-weight: 500;
+  margin: 10px 0 4px;
+}
+
+section {
+  display: grid;
+  gap: 10px;
+}
+.row {
+  display: flex;
+  align-items: center;
+}
+.gap {
+  gap: 6px;
+}
+.grow {
+  flex: 1 1 auto;
+}
+.min0 {
+  min-width: 0;
+}
+.truncate,
+.title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.title {
+  font-weight: 600;
+  font-size: 14px;
+}
+
+input,
+select {
+  height: 32px;
+  min-width: 0;
+  padding: 0 8px;
+  border: 1px solid var(--input);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+input:focus,
+select:focus,
+button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--primary) 55%, transparent);
+  outline-offset: 1px;
+}
+#key-input {
+  width: 100%;
+  font-family: ui-monospace, monospace;
+}
+.amount {
+  width: 78px;
+}
+
+button {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.primary {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.primary:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+.secondary {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+}
+.secondary:hover:not(:disabled) {
+  border-color: var(--input);
+}
+.ghost {
+  background: transparent;
+  color: var(--muted);
+}
+.ghost:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--surface);
+}
+.tiny {
+  height: 24px;
+  padding: 0 6px;
+}
+.wide {
+  width: 100%;
+  margin-top: 8px;
+}
+.link {
+  height: auto;
+  padding: 0;
+  background: none;
+  color: var(--muted);
+  font-weight: 400;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.link:hover {
+  color: var(--text);
+}
+
+.running-card {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--primary) 50%, transparent);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.row > .dot {
+  margin-right: 10px;
+}
+.dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--muted);
+  flex: none;
+}
+.dot.live {
+  background: var(--live);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dot.live {
+    animation: none;
+  }
+}
+.clock {
+  font: 600 30px/1 ui-monospace, "SF Mono", Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+.stop-form {
+  display: grid;
+  gap: 8px;
+}
+
+.what {
+  position: relative;
+  display: grid;
+  gap: 6px;
+}
+#what-input {
+  width: 100%;
+  height: 36px;
+  font-size: 14px;
+}
+.picked {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 4px 4px 10px;
+  border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-weight: 500;
+}
+/* Floats over what's below rather than pushing it down: hiding the list on blur must
+   never move the button that was just pressed out from under the pointer. */
+.suggestions {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 10;
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+  max-height: 190px;
+  overflow-y: auto;
+}
+.suggestions li button {
+  display: flex;
+  width: 100%;
+  height: auto;
+  min-height: 30px;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  font-weight: 400;
+}
+.suggestions li button:hover,
+.suggestions li button:focus-visible {
+  background: var(--surface);
+}
+.suggestions .hint {
+  margin-left: auto;
+  flex: none;
+  font-size: 11px;
+  color: var(--muted);
+}
+.suggestions .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.divider::before,
+.divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+.message {
+  margin-top: 10px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 12px;
+}
+.message.error {
+  color: var(--danger);
+}
+.message.ok {
+  color: var(--ok);
+}
+.bottom {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+}

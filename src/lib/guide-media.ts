@@ -1,3 +1,5 @@
+import type { MediaType } from "@/db/schema";
+
 /**
  * Media recommendations for the learning guide's "What to watch and read" chapter.
  *
@@ -32,7 +34,7 @@ export interface GuideVisualNovel extends GuideMedia {
 
 export const GUIDE_ANIME: GuideMedia[] = [
   { ja: "からかい上手の高木さん", en: "Teasing Master Takagi-san", difficulty: 0.6, chars: 47_148, jiten: 34772, note: "Two classmates, short everyday scenes, very repetitive vocabulary." },
-  { ja: "しろくまカフェ", en: "Polar Bear Café", difficulty: 0.76, chars: 177_681, jiten: 10382, note: "Dry humour at an animal-run café. Slow, clear dialogue." },
+  { ja: "しろくまカフェ", en: "Polar Bear Café", difficulty: 0.76, chars: 177_681, jiten: 10382, note: "Dry humor at an animal-run café. Slow, clear dialogue." },
   { ja: "のんのんびより", en: "Non Non Biyori", difficulty: 1.01, chars: 46_788, jiten: 16685, note: "Country slice of life. Some rural speech, very little plot to follow." },
   { ja: "クレヨンしんちゃん", en: "Crayon Shin-chan", difficulty: 1.04, chars: 2_720_858, jiten: 9594, note: "Family comedy; Shin-chan's own speech is deliberately rude, the adults' isn't." },
   { ja: "けいおん!", en: "K-On!", difficulty: 1.48, chars: 50_855, jiten: 10305, note: "High-school band club. Casual girls' speech." },
@@ -460,6 +462,21 @@ export const ADVANCED_MEDIA: Pick<LevelMedia, "anime" | "books"> = {
 
 export type FinderMedium = "Anime" | "Film" | "Drama" | "Manga" | "Book" | "Visual novel" | "Game";
 
+const FINDER_MEDIUM_TO_TYPE: Record<FinderMedium, MediaType> = {
+  Anime: "anime",
+  Film: "movie",
+  Drama: "series",
+  Manga: "manga",
+  Book: "book",
+  "Visual novel": "visual_novel",
+  Game: "game",
+};
+
+/** Maps a guide finder medium label to the app's MediaType enum. */
+export function finderMediaType(medium: FinderMedium): MediaType {
+  return FINDER_MEDIUM_TO_TYPE[medium];
+}
+
 /** One title in the "What to watch and read" finder, with the chapter that recommends it. */
 export interface FinderItem extends GuideMedia {
   medium: FinderMedium;
@@ -467,6 +484,7 @@ export interface FinderItem extends GuideMedia {
   audio: boolean;
   level: "Beginner" | "Intermediate" | "Upper intermediate" | "Advanced";
   href: string;
+  vndb?: string;
 }
 
 /**
@@ -482,20 +500,32 @@ export function guideFinderItems(): FinderItem[] {
       if (seen.has(m.jiten)) continue;
       seen.add(m.jiten);
       const audio = medium === "Anime" || medium === "Film" || medium === "Drama" || ("voiced" in m && m.voiced !== "None");
-      out.push({ ja: m.ja, en: m.en, difficulty: m.difficulty, chars: m.chars, jiten: m.jiten, note: m.note, medium, audio, level, href });
+      out.push({
+        ja: m.ja,
+        en: m.en,
+        difficulty: m.difficulty,
+        chars: m.chars,
+        jiten: m.jiten,
+        note: m.note,
+        medium,
+        audio,
+        level,
+        href,
+        ...("vndb" in m ? { vndb: m.vndb } : {}),
+      });
     }
   };
-  const beginner = "/guide/what-to-watch-and-read";
-  add(GUIDE_ANIME, "Anime", "Beginner", `${beginner}#anime`);
-  add(GUIDE_FILMS, "Film", "Beginner", `${beginner}#anime`);
-  add(GUIDE_MANGA, "Manga", "Beginner", `${beginner}#manga`);
-  add(GUIDE_VISUAL_NOVELS, "Visual novel", "Beginner", `${beginner}#visual-novels`);
-  add(GUIDE_GAMES, "Game", "Beginner", `${beginner}#games`);
-  add(GUIDE_BOOKS, "Book", "Beginner", `${beginner}#books`);
+  const anchor = "/guide#find";
+  add(GUIDE_ANIME, "Anime", "Beginner", anchor);
+  add(GUIDE_FILMS, "Film", "Beginner", anchor);
+  add(GUIDE_MANGA, "Manga", "Beginner", anchor);
+  add(GUIDE_VISUAL_NOVELS, "Visual novel", "Beginner", anchor);
+  add(GUIDE_GAMES, "Game", "Beginner", anchor);
+  add(GUIDE_BOOKS, "Book", "Beginner", anchor);
   const levels: [Partial<LevelMedia>, FinderItem["level"], string][] = [
-    [INTERMEDIATE_MEDIA, "Intermediate", "/guide/intermediate#recommendations"],
-    [UPPER_INTERMEDIATE_MEDIA, "Upper intermediate", "/guide/upper-intermediate#recommendations"],
-    [ADVANCED_MEDIA, "Advanced", "/guide/advanced#recommendations"],
+    [INTERMEDIATE_MEDIA, "Intermediate", anchor],
+    [UPPER_INTERMEDIATE_MEDIA, "Upper intermediate", anchor],
+    [ADVANCED_MEDIA, "Advanced", anchor],
   ];
   for (const [media, level, href] of levels) {
     add(media.anime ?? [], "Anime", level, href);

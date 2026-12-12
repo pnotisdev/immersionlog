@@ -68,10 +68,10 @@ export default function KanaQuizPage() {
         <p className="mt-3 max-w-prose text-sm leading-relaxed text-muted-foreground">
           Pick the rows you&apos;re learning, then name each kana as it comes up. Anything you miss comes back a few cards later. Start
           with the basic hiragana, add rows as they stick, then do the same with katakana. No account needed. New to kana? The{" "}
-          <Link href="/guide/kana" className="text-primary hover:underline">
-            guide&apos;s kana chapter
+          <Link href="/guide#start" className="text-primary hover:underline">
+            learning guide
           </Link>{" "}
-          has the charts and how to learn them.
+          links to kana charts and beginner guides.
         </p>
       </header>
 

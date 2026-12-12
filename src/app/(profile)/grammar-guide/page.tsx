@@ -51,10 +51,10 @@ export default function GrammarGuideIndex() {
         </p>
         <p className="text-[0.9375rem] text-muted-foreground">
           Start with lesson 1 and go in order. You should know hiragana and katakana first (the{" "}
-          <Link className="text-primary underline underline-offset-3" href="/guide/kana">
-            kana chapter
+          <Link className="text-primary underline underline-offset-3" href="/guide#start">
+            quickstart
           </Link>{" "}
-          gets you there in days) and be learning vocabulary alongside. You will not memorise a lesson in one pass, and you are not
+          links to kana resources) and be learning vocabulary alongside. You will not memorise a lesson in one pass, and you are not
           meant to: read it, go and meet the pattern in real Japanese, and come back when something puzzles you.
         </p>
       </div>

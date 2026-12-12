@@ -1,0 +1,53 @@
+# immersionlog browser extension
+
+Track Japanese immersion from the browser toolbar: start, pause and stop the timer, log time you already spent, or log the tab you're on (a YouTube video, a Spotify episode, an AniList/BOOK☆WALKER/Bookmeter page… is turned into its real title by the server).
+
+Works in Firefox (128+) and Chromium browsers (Chrome, Edge, Brave, Vivaldi). Manifest V3, no build step, no dependencies.
+
+## Install
+
+**Chrome / Edge / Brave**
+
+1. Download `immersionlog-extension.zip` from Settings → Browser extension on immersionlog.com (or use this folder) and unzip it.
+2. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and pick the unzipped folder.
+3. Pin it to the toolbar.
+
+**Firefox**
+
+Release Firefox only installs signed add-ons. Either:
+
+- **Try it now:** open `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** → pick `manifest.json`. It stays until Firefox restarts.
+- **Install for good:** sign it once as an unlisted add-on with your AMO account (free, automatic review):
+  ```bash
+  npx web-ext sign --channel=unlisted --api-key=$AMO_JWT_ISSUER --api-secret=$AMO_JWT_SECRET
+  ```
+  then open the `.xpi` it produces in Firefox. Keys: <https://addons.mozilla.org/developers/addon/api/key/>.
+
+## Connect
+
+On immersionlog.com go to **Settings → Browser extension**, click **Create a connection key**, copy it, and paste it into the extension. Disconnect from the extension's footer, or revoke every key at once from the same Settings section.
+
+## Security
+
+- **One origin.** The extension talks only to `https://immersionlog.com`: it's the only host permission and the only `connect-src` in its content security policy. No content scripts, no `<all_urls>`, no remote code, no `eval`.
+- **Minimal permissions.** `storage` (to keep the key) and `activeTab` (to read the current tab's URL and title, and only while you have the popup open from the toolbar).
+- **A narrow key.** The connection key is not your password or your site session. It only works on the extension API (`/api/ext/*`) — start/stop/log time and read what the popup shows — and is refused everywhere else, including data export and settings. It's sent only in an `Authorization` header with cookies omitted, so websites can't make use of it. The server stores only a SHA-256 hash of it. Keys expire after 180 days without use and can be revoked any time.
+- **No HTML from outside.** Everything from the server or the tab reaches the popup as text (`textContent` / form values), never parsed as HTML.
+- **Server-side checks.** Every action goes through the same validation and rate limits as the website.
+
+## Development
+
+The API base is the `API_BASE` constant in `popup.js`. To point the extension at a local server, change it, the `host_permissions` entry and the `connect-src` in `manifest.json` together (all three must name the same origin).
+
+Package it with:
+
+```bash
+cd extension && zip -r ../public/downloads/immersionlog-extension.zip . -x README.md "dist/*"
+```
+
+## Store publishing
+
+Pre-built store packages live in `extension/dist/`:
+
+- **Chrome Web Store** (`extension/dist/chrome-web-store.zip`): identical to the extension without `browser_specific_settings` in `manifest.json`. Upload at <https://chrome.google.com/webstore/devconsole> (\$5 one-time developer registration). Permissions justification: `storage` stores the user's connection key locally; `activeTab` reads the current tab URL/title only when the user clicks "Use this tab".
+- **Firefox Add-ons (AMO)** (`extension/dist/firefox-amo.zip`): includes `browser_specific_settings.gecko`. Upload at <https://addons.mozilla.org/developers/> (free). No remote code, no content scripts, no analytics.

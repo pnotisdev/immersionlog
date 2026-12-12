@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono, Noto_Sans_JP } from "next/font/google";
+import { IBM_Plex_Mono, IBM_Plex_Sans, Noto_Sans_JP } from "next/font/google";
+import Script from "next/script";
 import { ThemeProvider } from "next-themes";
 import { getSiteUrl } from "@/lib/site";
 import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
-const geistSans = Geist({ variable: "--font-sans", subsets: ["latin"] });
-const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
+// Plex reads calmly at body sizes and sits well beside Japanese text. Three weights:
+// 400 for text, 500 for controls, 600 for headings and numbers.
+const plexSans = IBM_Plex_Sans({ variable: "--font-sans", subsets: ["latin"], weight: ["400", "500", "600"] });
+const plexMono = IBM_Plex_Mono({ variable: "--font-geist-mono", subsets: ["latin"], weight: ["400", "500"] });
 // Japanese titles must render in a designed JP face, not the Latin font's fallback
 // (redesign.md §2.2, defect #14) — applied via [lang="ja"] in globals.css.
 const notoSansJP = Noto_Sans_JP({ variable: "--font-jp", weight: ["400", "500", "700"], preload: false });
@@ -29,13 +32,17 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
+  const umamiWebsiteId = process.env.NEXT_PUBLIC_UMAMI_WEBSITE_ID;
   return (
-    <html lang="en" suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} ${notoSansJP.variable} h-full antialiased`}>
+    <html lang="en" suppressHydrationWarning className={`${plexSans.variable} ${plexMono.variable} ${notoSansJP.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col">
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
           {children}
           <Toaster richColors position="bottom-right" />
         </ThemeProvider>
+        {umamiWebsiteId ? (
+          <Script src="/umami/script.js" data-website-id={umamiWebsiteId} strategy="afterInteractive" />
+        ) : null}
       </body>
     </html>
   );

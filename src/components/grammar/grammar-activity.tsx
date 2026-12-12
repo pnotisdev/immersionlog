@@ -49,26 +49,38 @@ export function GrammarActivity({
         stats={[
           { label: "Grammar reviews", value: formatNumber(reviews30), hint: "last 30 days" },
           { label: "Accuracy", value: reviews30 ? `${Math.round((correct30 / reviews30) * 100)}%` : "—", hint: "last 30 days" },
-          { label: "Reviews per day", value: active30 ? formatNumber(Math.round(reviews30 / active30)) : "—", hint: `on ${pluralize(active30, "active day")}` },
+          {
+            label: "Reviews per day",
+            value: active30 ? formatNumber(Math.round(reviews30 / active30)) : "—",
+            hint: `on ${pluralize(active30, "active day")}`,
+          },
           { label: "Points learned", value: formatNumber(learned), hint: `${formatNumber(burned)} burned` },
         ]}
       />
-      <Panel
-        className="mt-6"
-        title="Grammar reviews"
-        description={
-          <>
-            <span className="font-medium text-foreground tabular-nums">{formatNumber(yearTotal)}</span> in the past 12 months ·
-            study time, not immersion
-          </>
-        }
-        action={<PanelLink href="/grammar">Grammar</PanelLink>}
-      >
-        <Heatmap days={days} highlightKey={activity.today} unit={{ one: "review", many: "reviews", detail: "right" }} label="Daily grammar reviews heatmap" />
-        <div className="mt-3 flex justify-end">
-          <HeatmapLegend />
-        </div>
-      </Panel>
+      {/* A year of empty squares says nothing the zero above doesn't. */}
+      {yearTotal > 0 && (
+        <Panel
+          className="mt-6"
+          title="Grammar reviews"
+          description={
+            <>
+              <span className="font-medium text-foreground tabular-nums">{formatNumber(yearTotal)}</span> in the past 12 months · study time, not
+              immersion
+            </>
+          }
+          action={<PanelLink href="/grammar">Grammar</PanelLink>}
+        >
+          <Heatmap
+            days={days}
+            highlightKey={activity.today}
+            unit={{ one: "review", many: "reviews", detail: "right" }}
+            label="Daily grammar reviews heatmap"
+          />
+          <div className="mt-3 flex justify-end">
+            <HeatmapLegend />
+          </div>
+        </Panel>
+      )}
     </section>
   );
 }

@@ -4,20 +4,16 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { History, Pause, Play, Square, Timer, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { discardTimer, pauseTimer, resumeTimer, startTimer, stopTimer } from "@/actions/sessions";
+import { discardTimer, pauseTimer, resumeTimer, startTimer } from "@/actions/sessions";
 import type { MediaType, Unit } from "@/db/schema";
-import { formatClock, formatDuration } from "@/lib/format";
+import { formatClock } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { MEDIA_TYPE_META, activityVerb } from "@/lib/media";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { ItemPicker, type PickerValue } from "@/components/library/item-picker";
 import type { LibraryPick } from "@/components/library/types";
-import { AmountInput } from "@/components/sessions/amount-input";
-import { DurationInput } from "@/components/sessions/duration-input";
 import { SessionDialog } from "@/components/sessions/session-dialog";
+import { StopTimerDialog } from "@/components/tracker/stop-timer-dialog";
 import { useElapsed } from "./use-elapsed";
 
 export interface ActiveTimerView {
@@ -196,53 +192,18 @@ function IdleTimer({ entries, tz }: { entries: LibraryPick[]; tz: string }) {
   );
 }
 
-// Past this, a timer was probably left running; the stop dialog asks before saving it all.
-const LONG_TIMER_SECONDS = 3 * 3600;
-
 function RunningTimer({ timer }: { timer: ActiveTimerView }) {
   const router = useRouter();
   const elapsed = useElapsed(timer);
   const paused = timer.pausedAt !== null;
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
-  const [amount, setAmount] = useState("");
-  const [unit, setUnit] = useState<Unit | null>(timer.progressUnit ?? MEDIA_TYPE_META[timer.mediaType].defaultUnit);
-  const [notes, setNotes] = useState("");
-  // Only sent when the user edits it: otherwise the server's own to-the-second count is saved.
-  const [trim, setTrim] = useState<{ hours: string; minutes: string } | null>(null);
-
   const what = timer.title ?? timer.label ?? MEDIA_TYPE_META[timer.mediaType].label;
-  const long = elapsed >= LONG_TIMER_SECONDS;
-  const shown = trim ?? { hours: String(Math.floor(elapsed / 3600)), minutes: String(Math.floor((elapsed % 3600) / 60)) };
-
-  function openStop() {
-    setTrim(null);
-    setOpen(true);
-  }
 
   function togglePause() {
     startTransition(async () => {
       const res = paused ? await resumeTimer() : await pauseTimer();
       if (!res.ok) toast.error(res.error);
-      router.refresh();
-    });
-  }
-
-  function stop() {
-    const durationSeconds = trim ? (Number(trim.hours) || 0) * 3600 + (Number(trim.minutes) || 0) * 60 : undefined;
-    startTransition(async () => {
-      const res = await stopTimer({
-        durationSeconds,
-        amount: amount === "" ? null : Number(amount),
-        amountUnit: amount === "" ? null : unit,
-        notes,
-      });
-      if (!res.ok) {
-        toast.error(res.error);
-        return;
-      }
-      toast.success(res.data.id ? "Session saved" : "Timer was under 30s, nothing saved");
-      setOpen(false);
       router.refresh();
     });
   }
@@ -280,7 +241,7 @@ function RunningTimer({ timer }: { timer: ActiveTimerView }) {
           <Button variant="outline" onClick={togglePause} disabled={pending} className="flex-1 sm:flex-none">
             {paused ? <Play /> : <Pause />} {paused ? "Resume" : "Pause"}
           </Button>
-          <Button onClick={openStop} className="flex-1 sm:flex-none">
+          <Button onClick={() => setOpen(true)} className="flex-1 sm:flex-none">
             <Square /> Stop
           </Button>
           <Button variant="ghost" size="icon" aria-label="Discard timer" onClick={discard} disabled={pending}>
@@ -288,45 +249,12 @@ function RunningTimer({ timer }: { timer: ActiveTimerView }) {
           </Button>
         </div>
       </div>
-
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Finish session</DialogTitle>
-            <DialogDescription>
-              {what} · {formatClock(elapsed)}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-4">
-            {long && !trim && (
-              <p className="rounded-md border border-primary/40 bg-accent/50 p-3 text-sm">
-                The timer has been running for {formatDuration(elapsed)}. If you stopped earlier and forgot about it, set how
-                long you actually went for below.
-              </p>
-            )}
-            <DurationInput
-              label="Time to save"
-              showPresets={false}
-              hours={shown.hours}
-              minutes={shown.minutes}
-              onChange={setTrim}
-            />
-            <AmountInput amount={amount} unit={unit} onChange={(v) => { setAmount(v.amount); setUnit(v.unit); }} idPrefix="stop-amount" />
-            <div className="grid gap-1.5">
-              <Label htmlFor="stop-notes">Notes (optional)</Label>
-              <Textarea id="stop-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setOpen(false)} disabled={pending}>
-              Keep going
-            </Button>
-            <Button onClick={stop} disabled={pending}>
-              {pending ? "Saving…" : "Save session"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <StopTimerDialog
+        timer={{ mediaType: timer.mediaType, progressUnit: timer.progressUnit, what }}
+        elapsed={elapsed}
+        open={open}
+        onOpenChange={setOpen}
+      />
     </TimerShell>
   );
 }

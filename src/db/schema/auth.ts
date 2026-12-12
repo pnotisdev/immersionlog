@@ -33,6 +33,10 @@ export const user = pgTable("user", {
   // password-reset/verification emails always send regardless. See
   // src/app/api/unsubscribe/route.ts for the no-login unsubscribe link.
   emailNotifications: boolean("email_notifications").notNull().default(true),
+  lastRecapSentAt: timestamp("last_recap_sent_at", { withTimezone: true }),
+  firstLogNudgeSentAt: timestamp("first_log_nudge_sent_at", { withTimezone: true }),
+  notificationsReadAt: timestamp("notifications_read_at", { withTimezone: true }),
+  streakGraceEnabled: boolean("streak_grace_enabled").notNull().default(true),
   // Opt-in: covers of adult-flagged items render blurred unless this is on
   // (src/lib/adult-cover.ts). Off for everyone by default, including logged-out visitors.
   showAdultCovers: boolean("show_adult_covers").notNull().default(false),

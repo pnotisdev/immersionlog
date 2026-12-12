@@ -17,6 +17,14 @@ function revalidateProfile(username: string | null | undefined) {
 }
 
 /**
+ * A small file can still decode to an enormous bitmap (a "decompression bomb": a 2MB
+ * PNG of 16000×16000 is ~1GB of pixels). sharp's default ceiling is ~268M pixels, far
+ * more than this server can hold in memory, so cap it at a large phone photo (~48MP)
+ * plus headroom — the same order as post images (src/actions/posts.ts).
+ */
+const MAX_INPUT_PIXELS = 50_000_000;
+
+/**
  * Stores an uploaded image as the user's avatar: capped at MAX_AVATAR_UPLOAD_BYTES
  * before any processing (so a huge file can't burn CPU on the resize step just to be
  * rejected afterward), then resized/re-encoded server-side to a small fixed-size square
@@ -37,7 +45,7 @@ export async function uploadAvatar(formData: FormData): Promise<ActionResult<{ i
   let resized: Buffer;
   try {
     const inputBuffer = Buffer.from(await file.arrayBuffer());
-    resized = await sharp(inputBuffer)
+    resized = await sharp(inputBuffer, { limitInputPixels: MAX_INPUT_PIXELS })
       .rotate() // apply EXIF orientation before the crop, or sideways photos crop wrong
       .resize(AVATAR_SIZE, AVATAR_SIZE, { fit: "cover", position: "attention" })
       .webp({ quality: 82 })
@@ -91,7 +99,7 @@ export async function uploadBanner(formData: FormData): Promise<ActionResult<nul
 
   let resized: Buffer;
   try {
-    resized = await sharp(Buffer.from(await file.arrayBuffer()))
+    resized = await sharp(Buffer.from(await file.arrayBuffer()), { limitInputPixels: MAX_INPUT_PIXELS })
       .rotate()
       .resize(BANNER_WIDTH, BANNER_HEIGHT, { fit: "cover", position: "attention", withoutEnlargement: false })
       .webp({ quality: 80 })

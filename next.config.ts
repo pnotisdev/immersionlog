@@ -1,5 +1,35 @@
 import type { NextConfig } from "next";
 
+const isDev = process.env.NODE_ENV !== "production";
+
+/**
+ * What a page may load. Scripts and styles only from this origin: inline is still
+ * allowed because Next streams its RSC payload in inline <script> tags (a nonce would
+ * force every page dynamic), but no third-party script can be pulled in. Images may come
+ * from any https host (covers are hot-linked from many sources and arbitrary YouTube/
+ * store thumbnails). connect-src allows ws:/wss: for the texthooker, which talks to a
+ * WebSocket on the user's own machine (LunaTranslator, Textractor, or a custom URL).
+ * Dev additionally needs eval for React Refresh.
+ */
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https:",
+  "font-src 'self' data:",
+  "connect-src 'self' ws: wss: http://127.0.0.1:8765 http://localhost:8765",
+  "media-src 'self' blob:",
+  "worker-src 'self' blob:",
+  "manifest-src 'self'",
+  "frame-src 'none'",
+  "frame-ancestors 'none'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  // Violations are logged server-side (src/app/api/client-error).
+  "report-uri /api/client-error",
+].join("; ");
+
 const nextConfig: NextConfig = {
   // Don't advertise the framework in responses.
   poweredByHeader: false,
@@ -11,7 +41,7 @@ const nextConfig: NextConfig = {
       // src/lib/avatar.ts) and would reject most banner photos (4MB, src/lib/banner.ts).
       // Both actions still enforce their own, smaller caps before decoding anything;
       // this leaves headroom over the larger of them for multipart overhead.
-      bodySizeLimit: "5mb",
+      bodySizeLimit: "12mb",
     },
   },
   async headers() {
@@ -26,6 +56,14 @@ const nextConfig: NextConfig = {
           // No legitimate reason for this app to be framed by another origin.
           { key: "X-Frame-Options", value: "DENY" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          // Report-only for now: browsers report what this policy would block, without
+          // blocking it. Browser extensions inject scripts and frames that a strict
+          // policy can trip over, and a blocked one can break the page for that visitor;
+          // switch to enforcing once the reports show nothing legitimate is caught.
+          { key: "Content-Security-Policy-Report-Only", value: CONTENT_SECURITY_POLICY },
+          // Nothing here uses these; deny them so an injected script couldn't either.
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()" },
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
         ],
       },
     ];
@@ -39,6 +77,7 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "t.vndb.org" },
       { protocol: "https", hostname: "image.tmdb.org" },
       { protocol: "https", hostname: "books.google.com" },
+      { protocol: "https", hostname: "cover.openbd.jp" }, // NDL Search books (covers via openBD)
       { protocol: "https", hostname: "api.dicebear.com" },
       // Paste-a-link importers (src/lib/sources/*.ts). Each host was checked against real
       // cover URLs on 2026-09-23; importers drop covers on any other host.
@@ -53,6 +92,7 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "cdn-ak-img.shonenjumpplus.com" },
       { protocol: "https", hostname: "i.ytimg.com" }, // YouTube thumbnails
       { protocol: "https", hostname: "i.scdn.co" }, // Spotify podcast covers
+      { protocol: "https", hostname: "cdn.myanimelist.net" }, // Jikan / MyAnimeList covers
     ],
   },
 };

@@ -1,12 +1,18 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { user as userTable } from "@/db/schema";
+import { account as accountTable, user as userTable } from "@/db/schema";
 import { autoBanner, getBannerChoice, listBannerOptions, resolveBanner } from "@/lib/banner-queries";
 import { getTopItems } from "@/lib/queries";
 import { requireUser } from "@/lib/session";
 import { BannerField } from "@/components/auth/banner-field";
 import { CsvExportButtons, DeleteAccountDialog, ExportDataButton } from "@/components/auth/account-actions";
+import { ExtensionKeys } from "@/components/auth/extension-keys";
 import { SettingsForm } from "@/components/auth/settings-form";
+import { ConnectedApps } from "@/components/auth/connected-apps";
+import { AnkiConnectCard } from "@/components/anki/anki-connect-card";
+import { BulkImportDialog } from "@/components/library/bulk-import-dialog";
+import { countExtensionKeys } from "@/lib/extension-keys";
+import { listGrants, mcpResource } from "@/lib/oauth";
 import { PageHeader, SectionHeader } from "@/components/layout/page-header";
 
 export const metadata = { title: "Settings" };
@@ -15,7 +21,7 @@ export default async function SettingsPage() {
   const user = await requireUser();
   // profileLinks (and, defensively, bio) aren't part of better-auth's session shape —
   // only additionalFields are — so they're read straight from the row.
-  const [row, bannerChoice, bannerOptions, top] = await Promise.all([
+  const [row, bannerChoice, bannerOptions, top, credential, extensionKeys, grants] = await Promise.all([
     db.query.user.findFirst({
       where: eq(userTable.id, user.id),
       columns: { bio: true, profileLinks: true },
@@ -23,6 +29,12 @@ export default async function SettingsPage() {
     getBannerChoice(user.id),
     listBannerOptions(user.id),
     getTopItems(user.id, new Date(0), new Date(), 5),
+    db.query.account.findFirst({
+      where: and(eq(accountTable.userId, user.id), eq(accountTable.providerId, "credential")),
+      columns: { id: true },
+    }),
+    countExtensionKeys(user.id),
+    listGrants(user.id),
   ]);
   return (
     <div>
@@ -42,30 +54,68 @@ export default async function SettingsPage() {
           publicProfile: user.publicProfile ?? true,
           username: user.username ?? "",
           emailNotifications: user.emailNotifications ?? true,
+          streakGraceEnabled: user.streakGraceEnabled ?? true,
           showAdultCovers: user.showAdultCovers ?? false,
           bio: row?.bio ?? "",
           profileLinks: row?.profileLinks ?? [],
         }}
       />
 
-      <div className="mt-10 max-w-md">
-        <SectionHeader title="Your data" />
+      <section id="data" className="mt-10 max-w-md scroll-mt-24">
+        <SectionHeader title="Your data & backups" />
         <p className="mb-3 text-sm text-muted-foreground">
-          Download everything tied to your account (profile, sessions, library, goals, follows, club activity and grammar reviews)
-          as one JSON file, or as separate CSVs per category.
+          Your logs are plain, portable JSON and CSV files. Download a full backup anytime, restore it back into an account, or import history from AniList, MyAnimeList, and Toggl/CSV.
         </p>
         <div className="grid gap-2">
           <ExportDataButton />
+          <BulkImportDialog label="Restore backup or import" />
           <CsvExportButtons />
         </div>
-      </div>
+      </section>
+
+      <section id="extension" className="mt-10 max-w-xl scroll-mt-24">
+        <SectionHeader title="Browser extension" />
+        <p className="mb-3 text-sm text-muted-foreground">
+          Start, stop and log immersion from your browser&apos;s toolbar, and log the tab you&apos;re on (a YouTube video
+          becomes the real title). Install it, then connect it with a key from here.
+        </p>
+        <p className="mb-3 text-sm">
+          <a href="/downloads/immersionlog-extension.zip" download className="font-medium text-primary underline underline-offset-4">
+            Download the extension
+          </a>{" "}
+          <span className="text-muted-foreground">
+            · Chrome/Edge/Brave: unzip, then Load unpacked in chrome://extensions with Developer mode on. Firefox: Load Temporary Add-on in
+            about:debugging, or sign it once for a permanent install (see README in the zip).
+          </span>
+        </p>
+        <ExtensionKeys connected={extensionKeys} />
+      </section>
+
+      <section id="anki" className="mt-10 max-w-2xl scroll-mt-24">
+        <SectionHeader title="AnkiConnect" />
+        <p className="mb-3 text-sm text-muted-foreground">
+          View your daily Anki reviews, mature card count, and study time directly from Anki Desktop, and log them to your timeline in one click.
+        </p>
+        <AnkiConnectCard variant="full" />
+      </section>
+
+      <section id="mcp" className="mt-10 max-w-xl scroll-mt-24">
+        <SectionHeader title="MCP connector (optional)" />
+        <p className="mb-3 text-sm text-muted-foreground">
+          Connect an external MCP client using this URL to query your hours or control your timer.
+        </p>
+        <ConnectedApps
+          mcpUrl={mcpResource()}
+          apps={grants.map((g) => ({ id: g.id, clientName: g.clientName, createdAt: g.createdAt.toISOString(), lastUsedAt: g.lastUsedAt.toISOString() }))}
+        />
+      </section>
 
       <div className="mt-10 max-w-md">
         <SectionHeader title="Danger zone" />
         <p className="mb-3 text-sm text-muted-foreground">
           Permanently delete your account and everything associated with it. This cannot be undone.
         </p>
-        <DeleteAccountDialog />
+        <DeleteAccountDialog hasPassword={Boolean(credential)} />
       </div>
     </div>
   );

@@ -389,8 +389,8 @@ function Result({ round, onAgain, onMisses, onSettings }: { round: Round; onAgai
       </div>
       <p className="max-w-prose text-sm text-muted-foreground">
         Speed matters as much as accuracy: once you can name every kana in under a second, move on to reading. The{" "}
-        <Link href="/guide/kana" className="text-primary hover:underline">
-          kana chapter of the guide
+        <Link href="/guide#start" className="text-primary hover:underline">
+          learning guide
         </Link>{" "}
         covers what to read first.
       </p>

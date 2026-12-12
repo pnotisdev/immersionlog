@@ -71,6 +71,9 @@ export const MEDIA_SOURCES = [
   "jpdb",
   "youtube",
   "spotify",
+  "ndl",
+  "syosetu",
+  "jikan",
 ] as const;
 export type MediaSource = (typeof MEDIA_SOURCES)[number];
 export const mediaSourceEnum = pgEnum("media_source", MEDIA_SOURCES);

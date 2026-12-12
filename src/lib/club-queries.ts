@@ -1,7 +1,7 @@
 import "server-only";
 import { and, desc, eq, gte, ilike, inArray, lt, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { clubMembers, clubPickVotes, clubPicks, clubs, immersionSessions, user } from "@/db/schema";
+import { clubMembers, clubPickVotes, clubPicks, clubs, immersionSessions, mediaItems, user } from "@/db/schema";
 import { levelFromSeconds } from "./progression";
 
 const memberCount = sql<number>`(select count(*) from ${clubMembers} where ${clubMembers.clubId} = ${clubs.id})::int`.mapWith(Number);
@@ -158,4 +158,48 @@ export async function getMyClubStandings(userId: string, from: Date, to: Date) {
       return { club: c, rank: me?.rank ?? null, total: board.length, seconds: me?.seconds ?? 0, leader: board[0] ?? null };
     }),
   );
+}
+
+/** Public-safe club summary for /clubs/join/[code] invite pages. */
+export async function getClubInviteByCode(code: string) {
+  const normalized = code.trim().toUpperCase();
+  if (!/^[A-Z0-9]{4,16}$/.test(normalized)) return null;
+  const club = await db.query.clubs.findFirst({
+    where: and(eq(clubs.joinCode, normalized), eq(clubs.hidden, false)),
+    columns: {
+      id: true,
+      name: true,
+      description: true,
+      visibility: true,
+      tags: true,
+      coverUrl: true,
+      joinCode: true,
+      createdAt: true,
+    },
+  });
+  if (!club) return null;
+
+  const [[countRow], picks] = await Promise.all([
+    db.select({ n: sql<number>`count(*)::int`.mapWith(Number) }).from(clubMembers).where(eq(clubMembers.clubId, club.id)),
+    db
+      .select({
+        id: clubPicks.id,
+        status: clubPicks.status,
+        title: mediaItems.title,
+        titleNative: mediaItems.titleNative,
+        coverUrl: mediaItems.coverUrl,
+        type: mediaItems.type,
+      })
+      .from(clubPicks)
+      .innerJoin(mediaItems, eq(clubPicks.mediaItemId, mediaItems.id))
+      .where(eq(clubPicks.clubId, club.id))
+      .orderBy(desc(clubPicks.createdAt))
+      .limit(6),
+  ]);
+
+  return {
+    ...club,
+    members: countRow?.n ?? 0,
+    picks,
+  };
 }

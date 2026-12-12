@@ -50,6 +50,11 @@ export function siteJsonLd() {
       "@type": "WebSite",
       name: "immersionlog",
       url,
+      potentialAction: {
+        "@type": "SearchAction",
+        target: `${url}/titles?q={search_term_string}`,
+        "query-input": "required name=search_term_string",
+      },
     },
     {
       "@context": "https://schema.org",
@@ -65,8 +70,18 @@ export function siteJsonLd() {
       url,
       applicationCategory: "EducationalApplication",
       operatingSystem: "Any",
+      isAccessibleForFree: true,
+      screenshot: `${url}/opengraph-image`,
+      featureList: [
+        "Immersion timer and manual logging across 14 Japanese media types",
+        "Reading speed analytics in characters per hour",
+        "Auto-import from AniList, MyAnimeList, Syosetu, VNDB, TMDB, Jiten.moe, YouTube, NDL, Google Books, and Spotify",
+        "Local AnkiConnect daily review and study-time sync",
+        "Built-in JLPT N5-N1 grammar and kanji spaced repetition",
+        "Browser extension, visual novel texthooker, and Claude MCP connector",
+      ],
       description:
-        "A tracker for Japanese immersion: time anime, manga, visual novels, books, YouTube and podcasts, and see your hours, characters read, streaks and goals.",
+        "A free tracker for Japanese immersion: time anime, manga, visual novels, books, web novels, YouTube and podcasts, and track your hours, characters read, reading speed, streaks and goals.",
       offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
       inLanguage: "en",
     },

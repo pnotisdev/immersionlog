@@ -28,14 +28,28 @@ const DISALLOWED_APP_ROUTES = [
   "/admin",
 ];
 
+const DISALLOW = [...DISALLOWED_APP_ROUTES, "/forgot-password", "/reset-password", "/api/", "/umami"];
+
+const AI_CRAWLERS = [
+  "OAI-SearchBot",
+  "ChatGPT-User",
+  "PerplexityBot",
+  "ClaudeBot",
+  "Applebot-Extended",
+  "Google-Extended",
+];
+
 export default function robots(): MetadataRoute.Robots {
   const base = getSiteUrl();
   return {
-    rules: {
-      userAgent: "*",
-      allow: "/",
-      disallow: [...DISALLOWED_APP_ROUTES, "/forgot-password", "/reset-password", "/api/"],
-    },
+    rules: [
+      { userAgent: "*", allow: "/", disallow: DISALLOW },
+      ...AI_CRAWLERS.map((userAgent) => ({
+        userAgent,
+        allow: "/",
+        disallow: DISALLOW,
+      })),
+    ],
     sitemap: `${base}/sitemap.xml`,
   };
 }

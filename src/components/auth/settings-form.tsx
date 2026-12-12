@@ -38,6 +38,7 @@ export interface SettingsUser {
   publicProfile: boolean;
   username: string;
   emailNotifications: boolean;
+  streakGraceEnabled: boolean;
   showAdultCovers: boolean;
   bio: string;
   profileLinks: ProfileLink[];
@@ -184,6 +185,7 @@ export function SettingsForm({ user }: { user: SettingsUser }) {
   const [tz, setTz] = useState(user.timezone);
   const [publicProfile, setPublicProfile] = useState(user.publicProfile);
   const [emailNotifications, setEmailNotifications] = useState(user.emailNotifications);
+  const [streakGraceEnabled, setStreakGraceEnabled] = useState(user.streakGraceEnabled);
   const [showAdultCovers, setShowAdultCovers] = useState(user.showAdultCovers);
   const [username, setUsername] = useState(user.username);
   const [bio, setBio] = useState(user.bio);
@@ -224,6 +226,7 @@ export function SettingsForm({ user }: { user: SettingsUser }) {
           timezone: tz,
           publicProfile,
           emailNotifications,
+          streakGraceEnabled,
           showAdultCovers,
           bio: bio.trim(),
           // Only sent when actually changed and non-empty — an empty field never clears an
@@ -334,6 +337,20 @@ export function SettingsForm({ user }: { user: SettingsUser }) {
         <span className="grid gap-0.5 text-sm">
           <span className="font-medium">Email notifications</span>
           <span className="text-xs text-muted-foreground">Get an email when someone new follows you. You can also turn this off from the link in that email.</span>
+        </span>
+      </label>
+      <label className="flex items-start gap-3 rounded-lg border p-3">
+        <input
+          type="checkbox"
+          className="mt-1 size-4 accent-[var(--viz-series)]"
+          checked={streakGraceEnabled}
+          onChange={(e) => setStreakGraceEnabled(e.target.checked)}
+        />
+        <span className="grid gap-0.5 text-sm">
+          <span className="font-medium">Streak grace</span>
+          <span className="text-xs text-muted-foreground">
+            Allow 1 rest day per week without breaking your immersion streak (2 missed days in a row still resets it).
+          </span>
         </span>
       </label>
       <label className="flex items-start gap-3">

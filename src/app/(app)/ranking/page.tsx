@@ -42,7 +42,7 @@ export default async function RankingPage(props: PageProps<"/ranking">) {
             </Link>
             .
           </span>
-        ) : mine.rank && mine.total >= 20 ? (
+        ) : mine.rank ? (
           <>
             <span className="flex items-baseline gap-1.5">
               <span className="text-muted-foreground">Your rank</span>
@@ -57,18 +57,13 @@ export default async function RankingPage(props: PageProps<"/ranking">) {
               </span>
             )}
           </>
-        ) : mine.rank ? (
-          <span className="text-muted-foreground">Not enough public activity yet for a rank to mean much.</span>
         ) : (
           <span className="text-muted-foreground">Log some time in this range to get ranked.</span>
         )}
       </div>
 
-      {/* A 3-row table is worse than no table (redesign.md §7): rendered only at ≥10 rows. */}
-      {rows.length >= 10 ? (
+      {rows.length > 0 ? (
         <Leaderboard rows={rows} currentUserId={user.id} />
-      ) : rows.length > 0 ? (
-        <p className="py-10 text-center text-sm text-muted-foreground">Not enough activity yet to rank this range.</p>
       ) : (
         <Leaderboard
           rows={rows}

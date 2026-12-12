@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { and, desc, eq, gte, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
@@ -11,17 +12,16 @@ import {
   type MediaType,
   type Unit,
 } from "@/db/schema";
-import { addDays } from "date-fns";
 import { dayEnd, dayKey, dayStart, eachDayKey } from "./dates";
 
 // --- Timer ---
 
-export async function getActiveTimer(userId: string) {
+export const getActiveTimer = cache(async (userId: string) => {
   return db.query.activeTimers.findFirst({
     where: eq(activeTimers.userId, userId),
     with: { mediaItem: true },
   });
-}
+});
 
 // --- Sessions ---
 
@@ -105,6 +105,21 @@ export function buildHeatmapDays(daily: Map<string, { seconds: number; count: nu
   }));
 }
 
+function nextDayKey(key: string): string {
+  const d = new Date(`${key}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Per-request memoized all-time daily totals up to (excluding) `toDayKey` in `tz`.
+ * Shared between getProgression, getHeatmapActivity, and the dashboard so a page load
+ * never runs multiple full-history daily aggregations.
+ */
+export const getAllTimeDailyTotals = cache(async (userId: string, tz: string, toDayKey: string) => {
+  return getDailyTotals(userId, new Date(0), dayStart(toDayKey, tz), tz);
+});
+
 /**
  * Every active day a user has, in their timezone, as compact `[key, seconds, sessions]`
  * tuples for the client-side ActivityHeatmap, which slices whatever span the viewer picks
@@ -112,9 +127,10 @@ export function buildHeatmapDays(daily: Map<string, { seconds: number; count: nu
  * so even years of history stay a small payload.
  */
 export async function getHeatmapActivity(userId: string, tz: string, now = new Date()): Promise<HeatmapActivity> {
-  const daily = await getDailyTotals(userId, new Date(0), addDays(now, 1), tz);
+  const today = dayKey(now, tz);
+  const daily = await getAllTimeDailyTotals(userId, tz, nextDayKey(today));
   return {
-    today: dayKey(now, tz),
+    today,
     days: [...daily.entries()].map(([key, d]) => [key, d.seconds, d.count] as [string, number, number]),
   };
 }
@@ -183,37 +199,69 @@ export async function getLifetimeStats(userId: string) {
   return row ?? { seconds: 0, count: 0, firstSession: null };
 }
 
-/** Number of consecutive days ending today (or yesterday) with at least one session. */
-export function computeStreak(dailyTotals: Map<string, { seconds: number }>, todayKey: string, yesterdayKey: string) {
+/**
+ * Number of consecutive active days ending today (or yesterday). When `grace` is true,
+ * allows at most 1 missed rest day per 7-calendar-day window (2 consecutive missed days
+ * still break the streak, and rest days bridge without inflating the day count).
+ */
+export function computeStreak(dailyTotals: Map<string, { seconds: number }>, todayKey: string, yesterdayKey: string, grace = false) {
   const keys = [...dailyTotals.keys()].filter((k) => dailyTotals.get(k)!.seconds > 0).sort();
   if (keys.length === 0) return 0;
+  const earliest = keys[0];
   const set = new Set(keys);
-  // Streak is alive if there's activity today or yesterday.
-  const start = set.has(todayKey) ? todayKey : set.has(yesterdayKey) ? yesterdayKey : null;
+  const twoDaysAgo = shiftDateKey(yesterdayKey, -1);
+
+  const start = set.has(todayKey)
+    ? todayKey
+    : set.has(yesterdayKey)
+      ? yesterdayKey
+      : grace && set.has(twoDaysAgo)
+        ? twoDaysAgo
+        : null;
   if (!start) return 0;
-  let cursor: string = start;
+
+  let cursor = start;
   let streak = 0;
-  while (set.has(cursor)) {
-    streak++;
-    const d = new Date(cursor + "T00:00:00Z");
-    d.setUTCDate(d.getUTCDate() - 1);
-    cursor = d.toISOString().slice(0, 10);
+  let idx = 0;
+  let consecutiveMisses = 0;
+  // If yesterday was missed (started from twoDaysAgo), it sits at idx = -1 in this walk.
+  let lastMissIdx = start === twoDaysAgo ? -1 : -100;
+
+  while (cursor >= earliest) {
+    if (set.has(cursor)) {
+      streak++;
+      consecutiveMisses = 0;
+    } else {
+      if (!grace || consecutiveMisses >= 1 || idx - lastMissIdx < 7) break;
+      consecutiveMisses++;
+      lastMissIdx = idx;
+    }
+    idx++;
+    cursor = shiftDateKey(cursor, -1);
   }
   return streak;
 }
 
+function shiftDateKey(key: string, days: number): string {
+  const d = new Date(`${key}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
 // --- Library ---
 
-export async function getLibrary(userId: string, status?: EntryStatus, type?: MediaType) {
-  const rows = await db.query.libraryEntries.findMany({
-    where: and(
-      eq(libraryEntries.userId, userId),
-      status ? eq(libraryEntries.status, status) : undefined,
-    ),
+const getAllLibraryEntries = cache(async (userId: string) => {
+  return db.query.libraryEntries.findMany({
+    where: eq(libraryEntries.userId, userId),
     with: { mediaItem: true },
     orderBy: [desc(libraryEntries.updatedAt)],
   });
-  return type ? rows.filter((r) => r.mediaItem.type === type) : rows;
+});
+
+export async function getLibrary(userId: string, status?: EntryStatus, type?: MediaType) {
+  const rows = await getAllLibraryEntries(userId);
+  if (!status && !type) return rows;
+  return rows.filter((r) => (!status || r.status === status) && (!type || r.mediaItem.type === type));
 }
 
 export async function getLibraryEntry(userId: string, mediaItemId: string) {
@@ -222,9 +270,9 @@ export async function getLibraryEntry(userId: string, mediaItemId: string) {
   });
 }
 
-export async function getMediaItem(id: string) {
+export const getMediaItem = cache(async (id: string) => {
   return db.query.mediaItems.findFirst({ where: eq(mediaItems.id, id) });
-}
+});
 
 export async function getSessionsForItem(userId: string, mediaItemId: string) {
   return db.query.immersionSessions.findMany({

@@ -87,59 +87,54 @@
 }
 
 /*
- * Palette: white canvas, near-black "carbon" text, a single accent that does all the
- * CTA/focus/selected-state work. Structural chrome (borders, secondary fills) stays
- * grayscale; colour elsewhere (streak/reading/listening tones, the --viz-* data ramp)
- * is reserved for what the user did, not decoration. Modelled on a reference
- * "white engineering blueprint" style (Linear/Vercel/Plausible-adjacent).
+ * Palette: paper and ink. A warm off-white page with white cards (light) or a soft
+ * graphite with one-step-up cards (dark), charcoal text rather than near-black, and a
+ * single accent that does all the CTA/focus/selected-state work. Pure black on pure
+ * white, and pure white on near-black, are what make a page glare; both themes stay a
+ * step inside those ends while keeping body text at AA. Structural chrome (borders,
+ * secondary fills) stays neutral; colour elsewhere (the --d-* media categories, the
+ * --viz-* data ramp) is reserved for what the user did, not decoration.
  *
- * Dark mode follows redesign.md v1 (see repo root), except the accent: v1 specified a
- * lavender (#A99BFF), which turned out to sit squarely in the "vibecode purple" family
- * (ai-slop.md #2) — replaced with shu-iro, a Japanese vermillion (#E0552E), keeping the
- * same structural rules (one accent, everywhere) with a color that isn't the default
- * every AI design tool converges on. Light mode is intentionally left as-is
- * (redesign.md §2.3.6: out of scope for v1, ship dark properly rather than two
- * half-finished themes).
+ * The accent is ai-iro (藍色), Japanese indigo (#2F5A8C light, #93B4DC dark): calm to
+ * read against for long sessions, and well clear of the violet "vibecode purple"
+ * family (ai-slop.md #2). The vermillion brand mark (components/layout/mark.tsx) is
+ * kept as it is, the way a red seal sits on a page written in indigo.
  */
 :root {
-  --background: #ffffff;
-  --foreground: #181925;
+  /*
+   * Light mode is a soft grey canvas with white cards on it (Toggl/Linear-style),
+   * rather than white-on-white: --background is the page plane, --surface/--card the
+   * panels that sit on it. --muted/--secondary/--surface-2 are one step darker than
+   * the canvas so fills still read when they land directly on it.
+   */
+  --background: #fbfaf7;
+  --foreground: #272a2e;
   --card: #ffffff;
   --card-foreground: var(--foreground);
-  --surface: #fafafa;
-  --surface-2: #f0f0f2;
-  --line-strong: #d4d4d8;
-  --text-3: #767676;
-  /*
-   * Vermillion (shu-iro), same family as dark mode's --primary below, not the
-   * lavender this used to be — that lavender was the exact "vibecode purple" the
-   * dark redesign moved away from (see the .dark accent comment), and with
-   * defaultTheme="system" every light-OS visitor was still getting it. Values are
-   * a light-appropriate step of the same hue, not a copy-paste of the dark hex:
-   * dark's #E0552E only clears 3.8:1 against white, short of the 4.5:1 AA text/
-   * button-label target, so this is darkened until --primary itself (#C6491F)
-   * and --accent-foreground (#8A3417) both clear 4.5:1 against white AND against
-   * --primary-foreground/--accent-tint respectively.
-   */
-  --accent-hover: #d96a3e;
-  --accent-tint: #fbeee7;
+  --surface: #ffffff;
+  --surface-2: #f3f1ec;
+  --line-strong: #d6d2ca;
+  --text-3: #858990;
+  --mark-empty: #e4e0d8;
+  --accent-hover: #264b76;
+  --accent-tint: #eaf0f7;
   --on-accent: #ffffff;
   --popover: #ffffff;
   --popover-foreground: var(--foreground);
-  --primary: #c6491f;
+  --primary: #2f5a8c;
   --primary-foreground: #ffffff;
-  --secondary: #f5f5f5;
-  --secondary-foreground: #181925;
-  --muted: #f5f5f5;
-  --muted-foreground: #666666;
-  --accent: #fbeee7;
-  --accent-foreground: #8a3417;
-  --destructive: oklch(0.577 0.245 27.325);
-  --success: #1e8a4c;
+  --secondary: #f3f1ec;
+  --secondary-foreground: #272a2e;
+  --muted: #f3f1ec;
+  --muted-foreground: #5d6168;
+  --accent: #eaf0f7;
+  --accent-foreground: #264b76;
+  --destructive: #c23b3b;
+  --success: #2e7d4f;
   --danger: var(--destructive);
-  --border: #e8e8e8;
-  --input: #e8e8e8;
-  --ring: #c6491f;
+  --border: #e8e5df;
+  --input: #dcd8d0;
+  --ring: #2f5a8c;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -183,61 +178,63 @@
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: var(--ring);
 
-  /* Data — categorical, fixed per medium. Never reorder: the order is the
-     colorblind-safety mechanism (redesign.md §2.3.2), not decoration. Shared
-     across themes; these are brand-medium colors, not UI chrome. */
-  --d-anime: #9085e9;
-  --d-manga: #d95926;
-  --d-vn: #199e70;
-  --d-ln: #c98500;
-  --d-book: #d55181;
-  --d-video: #008300;
-  --d-audio: #3987e5;
-  --d-other: #e66767;
-  --d-reading: #d95926;
-  --d-listening: #199e70;
+  /* Data — categorical, one fixed colour per media category (src/lib/categories.ts).
+     The slot order (audio, manga, vn, ln, book, video, anime, other) is the
+     colorblind-safety mechanism for stacked charts, not decoration: it is the
+     validated 8-slot order, checked with the dataviz validator against this
+     theme's white card surface (adjacent CVD ΔE ≥ 8.8; dark: ≥ 9.3 on #1c1f23), softened
+     from the first set so charts sit quietly beside the indigo UI. Light mode takes the light
+     steps; .dark below re-steps the same hues for the dark surface. Two light
+     steps (ln, book) sit under 3:1 on white, so every chart that uses them also lists the
+     values in a legend table. */
+  --d-audio: #3a7cc8;
+  --d-manga: #e2733f;
+  --d-vn: #23a57a;
+  --d-ln: #dc9a17;
+  --d-book: #de7fa3;
+  --d-video: #2f8f37;
+  --d-anime: #6a5fc9;
+  --d-other: #d65452;
+  --d-reading: #e2733f;
+  --d-listening: #23a57a;
+
+  /* App shell: the sidebar is a white column with a hairline in light mode, and one
+     step below the page in dark mode so it still reads as its own column. */
+  --shell-sidebar: #ffffff;
+  --shell-sidebar-border: #e8e5df;
 }
 
 .dark {
-  --background: #0b0b0f;
-  --foreground: #ededf2;
-  --card: #121218;
+  --background: #16181b;
+  --foreground: #e2e1dd;
+  --card: #1c1f23;
   --card-foreground: var(--foreground);
-  --surface: #121218;
-  --surface-2: #1a1a22;
-  --line-strong: #34343f;
-  --text-3: #7a7a88;
-  --popover: #1a1a22;
+  --surface: #1c1f23;
+  --surface-2: #23272c;
+  --line-strong: #3a3f46;
+  --text-3: #7c8085;
+  --mark-empty: #252a30;
+  --popover: #22262b;
   --popover-foreground: var(--foreground);
-  /*
-   * Accent: shu-iro (朱色), a traditional Japanese vermillion — chosen deliberately
-   * away from the "vibecode purple" family (violet/indigo #6366f1-#A855F7) that the
-   * previous lavender accent sat in (see ai-slop.md). Contrast-checked against --bg
-   * and --surface (≥4.5:1) and against --on-accent as button text (≥4.5:1). It sits
-   * close in hue to the Manga/Reading (#D95926) and Other (#E66767) categorical data
-   * colors — an unavoidable consequence of picking a warm red-orange in a palette
-   * that already uses that band for two data categories — separated from them by
-   * lightness/weight instead: this is a deeper, richer tone than either. --destructive
-   * is shifted to a cooler crimson (348° hue vs the accent's 13°) so "primary action"
-   * and "danger" don't collide now that the brand color itself is a red.
-   */
-  --primary: #e0552e;
-  --primary-foreground: #1f0d08;
-  --accent-hover: #f0704d;
-  --accent-tint: rgba(224, 85, 46, 0.14);
-  --on-accent: #1f0d08;
-  --secondary: #1a1a22;
-  --secondary-foreground: #ededf2;
-  --muted: #1a1a22;
-  --muted-foreground: #a0a0ae;
-  --accent: rgba(224, 85, 46, 0.14);
-  --accent-foreground: #e0552e;
-  --destructive: #e8506e;
-  --success: #5bc98a;
-  --danger: #e8506e;
-  --border: #26262f;
-  --input: #26262f;
-  --ring: #e0552e;
+  /* Accent: a lighter step of the same indigo, so it holds 4.5:1 on --background and
+     --surface; buttons put dark ink (--on-accent) on it rather than white. */
+  --primary: #93b4dc;
+  --primary-foreground: #102033;
+  --accent-hover: #abc5e6;
+  --accent-tint: rgba(147, 180, 220, 0.12);
+  --on-accent: #102033;
+  --secondary: #23272c;
+  --secondary-foreground: #e2e1dd;
+  --muted: #23272c;
+  --muted-foreground: #a2a5a9;
+  --accent: rgba(147, 180, 220, 0.12);
+  --accent-foreground: #abc5e6;
+  --destructive: #e57373;
+  --success: #6cc08d;
+  --danger: #e57373;
+  --border: #2b2f35;
+  --input: #2f343a;
+  --ring: #93b4dc;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -251,6 +248,23 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: var(--ring);
+
+  --d-audio: #5b97dc;
+  --d-manga: #dc6f3c;
+  --d-vn: #24a57c;
+  --d-ln: #c08a1a;
+  --d-book: #d86893;
+  --d-video: #36a43c;
+  --d-anime: #8e85e0;
+  --d-other: #e06b69;
+  --d-reading: #dc6f3c;
+  --d-listening: #24a57c;
+}
+
+/* Matched on <html> only, so a `.dark` island elsewhere never repaints the shell. */
+:root.dark {
+  --shell-sidebar: #131518;
+  --shell-sidebar-border: #25292e;
 }
 
 @layer base {
@@ -260,6 +274,9 @@
   body {
     @apply bg-background text-foreground;
     -webkit-tap-highlight-color: transparent;
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--primary) 20%, transparent);
   }
   html {
     @apply font-sans;
@@ -394,57 +411,53 @@
 
 /* --- Data-viz tokens. Both themes ramp the site's own accent (redesign.md §1.6: the
    heatmap and the activity chart are part of the identity system), so they follow
-   --primary rather than a colour of their own. Light used to keep a blue ramp from
-   before the accent change, which left every chart on a white page blue while the
-   rest of the product was vermillion. --- */
+   --primary rather than a colour of their own. --- */
 :root {
   --viz-series: var(--primary);
-  --viz-series-track: #f6e3da;
+  --viz-series-track: #e3eaf2;
   /* Empty cells stay neutral grey, not a tint of the ramp, so "nothing" never reads as "a little". */
-  --viz-seq-0: #eceef1;
-  --viz-seq-1: #f7cfbd;
-  --viz-seq-2: #efa283;
-  --viz-seq-3: #e0714a;
-  --viz-seq-4: #c6491f;
-  --viz-seq-5: #8a3417;
-  --viz-grid: #e3e5e9;
-  --viz-axis: #c3c5cb;
-  --viz-muted: #86888f;
-  --viz-good: #006300;
+  --viz-seq-0: #eeefef;
+  --viz-seq-1: #d3dfec;
+  --viz-seq-2: #a7bfda;
+  --viz-seq-3: #6f94c0;
+  --viz-seq-4: #4a74a5;
+  --viz-seq-5: #315782;
+  --viz-grid: #e8e5df;
+  --viz-axis: #d0ccc4;
+  --viz-muted: #878b91;
+  --viz-good: #2e7d4f;
 }
 .dark {
   /* A monochrome ramp of the site's own accent, not an arbitrary medium's color — the
    * heatmap and the all-media activity chart are part of the identity system (redesign.md
-   * §1.6), so they follow whatever --primary is rather than staying violet after the
-   * accent moved to vermillion. Re-derived from --primary's hue; empty cell is
+   * §1.6), so they follow whatever --primary is. Re-derived from --primary's hue; empty cell is
    * --surface-2, not part of the ramp; dimmest step still clears 2:1 against surface. */
   --viz-series: var(--primary);
   --viz-series-track: var(--surface-2);
   --viz-seq-0: var(--surface-2);
-  --viz-seq-1: #893a24;
-  --viz-seq-2: #ae4529;
-  --viz-seq-3: #d85531;
-  --viz-seq-4: #e57a5d;
-  --viz-seq-5: #ebaa98;
+  --viz-seq-1: #263a52;
+  --viz-seq-2: #335379;
+  --viz-seq-3: #4a73a2;
+  --viz-seq-4: #7198c6;
+  --viz-seq-5: #a9c4e4;
   --viz-grid: var(--border);
   --viz-axis: var(--line-strong);
   --viz-muted: var(--text-3);
   --viz-good: var(--success);
 }
 
-/*
- * --- Landing page ---
- *
- * The marketing page ships dark only. Light mode is explicitly a half-finished theme
- * here (see the palette comment above), and the product previews embedded on the page
- * force `dark` on themselves regardless of the visitor's theme — so a light-OS visitor
- * used to get a white page wrapped around dark screenshots. `:has()` rather than a
- * class on <body>, because <body>'s classes come from the shared root layout and this
- * applies to one route.
- */
-body:has([data-landing]) {
-  background-color: #0b0b0f;
-  color-scheme: dark;
+
+/* Furigana: small, quiet, and never selected along with the word it reads. Centred
+   over the word rather than stretching it, so 復習 stays one word, not two. */
+ruby {
+  ruby-align: center;
+}
+rt {
+  font-size: 0.5em;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  color: var(--text-3);
+  user-select: none;
 }
 
 /*

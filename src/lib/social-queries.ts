@@ -414,7 +414,7 @@ export async function listFollowConnections(userId: string, kind: "followers" | 
 
 async function communityPulseBase(sinceMs: number) {
   const since = new Date(sinceMs);
-  const [[members], [active], [sessions]] = await Promise.all([
+  const [[members], [active], [sessions], [allTime]] = await Promise.all([
     db.select({ n: sql<number>`count(*)::int`.mapWith(Number) }).from(user).where(eq(user.publicProfile, true)),
     db
       .select({ n: sql<number>`count(distinct ${immersionSessions.userId})::int`.mapWith(Number) })
@@ -424,16 +424,19 @@ async function communityPulseBase(sinceMs: number) {
       .select({ n: sql<number>`count(*)::int`.mapWith(Number), seconds: sumSeconds })
       .from(immersionSessions)
       .where(gte(immersionSessions.startedAt, since)),
+    db.select({ n: sql<number>`count(*)::int`.mapWith(Number), seconds: sumSeconds }).from(immersionSessions),
   ]);
   return {
     members: members?.n ?? 0,
     activeThisWeek: active?.n ?? 0,
     sessionsThisWeek: sessions?.n ?? 0,
     secondsThisWeek: sessions?.seconds ?? 0,
+    totalSessions: allTime?.n ?? 0,
+    totalSeconds: allTime?.seconds ?? 0,
   };
 }
 
-const cachedCommunityPulseBase = unstable_cache(communityPulseBase, ["social", "community-pulse"], {
+const cachedCommunityPulseBase = unstable_cache(communityPulseBase, ["social", "community-pulse", "v2"], {
   revalidate: PULSE_TTL_SECONDS,
 });
 

@@ -1,44 +1,97 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { MEDIA_TYPES } from "@/db/schema";
 import { GUIDE_CHAPTERS } from "./guide";
-import { GUIDE_ANIME, GUIDE_BOOKS, GUIDE_FILMS, GUIDE_GAMES, GUIDE_MANGA, GUIDE_VISUAL_NOVELS } from "./guide-media";
+import {
+  finderMediaType,
+  GUIDE_ANIME,
+  GUIDE_BOOKS,
+  GUIDE_FILMS,
+  GUIDE_GAMES,
+  GUIDE_MANGA,
+  GUIDE_VISUAL_NOVELS,
+  guideFinderItems,
+  type FinderMedium,
+} from "./guide-media";
 
-const pageFile = (slug: string) => join(process.cwd(), "src/app/(profile)/guide", slug, "page.tsx");
+const GUIDE_DIR = join(process.cwd(), "src/app/(profile)/guide");
 
-describe("learning guide", () => {
+const LEGACY_SUBCHAPTERS = [
+  "kana",
+  "vocabulary",
+  "kanji",
+  "grammar",
+  "what-to-watch-and-read",
+  "immersion",
+  "routine",
+  "natural-japanese",
+  "speaking",
+  "traps",
+  "intermediate",
+  "upper-intermediate",
+  "advanced",
+];
+
+describe("guide structure", () => {
   it("has a page for every chapter, with an anchor for every listed section", () => {
-    expect(new Set(GUIDE_CHAPTERS.map((c) => c.slug)).size).toBe(GUIDE_CHAPTERS.length);
-    for (const c of GUIDE_CHAPTERS) {
-      const file = pageFile(c.slug);
-      expect(existsSync(file), file).toBe(true);
-      const source = readFileSync(file, "utf8");
-      expect(source).toContain(`chapterMetadata("${c.slug}")`);
-      for (const s of c.sections) expect(source, `${c.slug}#${s.id}`).toContain(`id="${s.id}"`);
-    }
-  });
-
-  it("links only to chapters that exist", () => {
-    const paths = new Set(GUIDE_CHAPTERS.map((c) => (c.slug ? `/guide/${c.slug}` : "/guide")));
-    const anchors = new Map(GUIDE_CHAPTERS.map((c) => [c.slug ? `/guide/${c.slug}` : "/guide", new Set(c.sections.map((s) => s.id))]));
-    for (const c of GUIDE_CHAPTERS) {
-      const source = readFileSync(pageFile(c.slug), "utf8");
-      for (const m of source.matchAll(/href="(\/guide[^"#]*)(?:#([^"]+))?"/g)) {
-        expect(paths.has(m[1]), `${c.slug} links to ${m[1]}`).toBe(true);
-        if (m[2]) expect(anchors.get(m[1])?.has(m[2]), `${c.slug} links to ${m[1]}#${m[2]}`).toBe(true);
+    for (const ch of GUIDE_CHAPTERS) {
+      const pagePath = join(GUIDE_DIR, ch.slug, "page.tsx");
+      expect(existsSync(pagePath), `missing page for ${ch.slug}`).toBe(true);
+      const src = readFileSync(pagePath, "utf8");
+      for (const s of ch.sections) {
+        expect(src, `${ch.slug} missing section id="${s.id}"`).toContain(`id="${s.id}"`);
       }
     }
   });
 
-  it("has sane recommendation data", () => {
-    for (const list of [GUIDE_ANIME, GUIDE_FILMS, GUIDE_MANGA, GUIDE_VISUAL_NOVELS, GUIDE_GAMES, GUIDE_BOOKS]) {
-      expect(new Set(list.map((m) => m.jiten)).size).toBe(list.length);
-      for (const m of list) {
-        expect(m.difficulty).toBeGreaterThanOrEqual(0);
-        expect(m.difficulty).toBeLessThanOrEqual(5);
-        expect(m.chars).toBeGreaterThan(0);
+  it("links only to /guide sections that exist", () => {
+    const validAnchors = new Set(GUIDE_CHAPTERS[0]?.sections.map((s) => s.id) ?? []);
+    const src = readFileSync(join(GUIDE_DIR, "page.tsx"), "utf8");
+    const matches = src.matchAll(/href="\/guide(?:#([a-z0-9-]+))?"/g);
+    for (const m of matches) {
+      if (m[1]) {
+        expect(validAnchors.has(m[1]), `broken /guide#${m[1]} link in guide/page.tsx`).toBe(true);
       }
     }
-    for (const vn of GUIDE_VISUAL_NOVELS) expect(vn.vndb).toMatch(/^v\d+$/);
+  });
+
+  it("permanently redirects all legacy guide subchapters to /guide", () => {
+    for (const slug of LEGACY_SUBCHAPTERS) {
+      const pagePath = join(GUIDE_DIR, slug, "page.tsx");
+      expect(existsSync(pagePath), `missing redirect page for ${slug}`).toBe(true);
+      const src = readFileSync(pagePath, "utf8");
+      expect(src, `${slug} should call permanentRedirect("/guide")`).toMatch(/permanentRedirect\("\/guide(?:#[a-z0-9-]+)?"\)/);
+    }
+  });
+});
+
+describe("guide media recommendations", () => {
+  it("keeps finder recommendations cleanly shaped and pointing to /guide#find", () => {
+    const lists = [GUIDE_ANIME, GUIDE_MANGA, GUIDE_VISUAL_NOVELS, GUIDE_BOOKS, GUIDE_GAMES, GUIDE_FILMS];
+    for (const list of lists) {
+      expect(list.length).toBeGreaterThan(0);
+      for (const item of list) {
+        expect(item.ja.length).toBeGreaterThan(0);
+        expect(item.en.length).toBeGreaterThan(0);
+        expect(item.note.length).toBeGreaterThan(0);
+        expect(item.note).not.toContain("—");
+      }
+    }
+    const finder = guideFinderItems();
+    expect(finder.length).toBeGreaterThan(0);
+    for (const m of finder) {
+      expect(m.href).toBe("/guide#find");
+      if (m.medium === "Visual novel") {
+        expect(m.vndb).toMatch(/^v\d+$/);
+      }
+    }
+  });
+
+  it("maps every finder medium to a valid schema MediaType", () => {
+    const mediums: FinderMedium[] = ["Anime", "Film", "Drama", "Manga", "Book", "Visual novel", "Game"];
+    for (const medium of mediums) {
+      expect(MEDIA_TYPES).toContain(finderMediaType(medium));
+    }
   });
 });

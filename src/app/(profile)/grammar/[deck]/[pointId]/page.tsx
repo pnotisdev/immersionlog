@@ -70,9 +70,13 @@ export default async function PointPage(props: Props) {
             description: summary(point),
             url: absoluteUrl(path),
             learningResourceType: "Grammar explanation",
+            teaches: `Japanese grammar: ${point.title} (${point.meaning})`,
             educationalLevel: `JLPT ${deck.level}`,
             inLanguage: ["en", "ja"],
             isAccessibleForFree: true,
+            dateModified: "2026-10-08",
+            author: { "@type": "Organization", name: "immersionlog", url: absoluteUrl("/") },
+            publisher: { "@type": "Organization", name: "immersionlog", url: absoluteUrl("/") },
             isPartOf: { "@type": "ItemList", name: `JLPT ${deck.level} grammar list`, url: absoluteUrl(deckPath(deck)) },
           },
           breadcrumbs([

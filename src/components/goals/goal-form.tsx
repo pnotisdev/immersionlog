@@ -5,6 +5,16 @@ import { useState, useTransition, type FormEvent } from "react";
 import { toast } from "sonner";
 import { createGoal, updateGoal, type GoalInput } from "@/actions/goals";
 import { GOAL_METRICS, type GoalMetric, type MediaType } from "@/db/schema";
+import { formatNumber } from "@/lib/format";
+import {
+  GOAL_PRESET_KEYS,
+  GOAL_PRESET_LABELS,
+  GOAL_TEMPLATES,
+  computeGoalPreset,
+  detectGoalPreset,
+  inclusiveDays,
+  type GoalTemplate,
+} from "@/lib/goal-helpers";
 import { GOAL_METRIC_LABELS, MEDIA_TYPE_META, PICKABLE_MEDIA_TYPES } from "@/lib/media";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,61 +23,69 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 
 const ALL = "__all__";
 const METRIC_ITEMS: Record<string, string> = { ...GOAL_METRIC_LABELS };
-const TYPE_ITEMS: Record<string, string> = { [ALL]: "All media", ...Object.fromEntries(PICKABLE_MEDIA_TYPES.map((t) => [t, MEDIA_TYPE_META[t].label])) };
+const TYPE_ITEMS: Record<string, string> = {
+  [ALL]: "All media",
+  ...Object.fromEntries(PICKABLE_MEDIA_TYPES.map((t) => [t, MEDIA_TYPE_META[t].label])),
+};
 
-function pad(n: number) {
-  return String(n).padStart(2, "0");
-}
-function iso(d: Date) {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
-/** Period presets computed in the browser's local time — fine for whole-day boundaries. */
-function preset(kind: "year" | "month" | "week" | "30d"): [string, string] {
-  const now = new Date();
-  if (kind === "year") return [`${now.getFullYear()}-01-01`, `${now.getFullYear()}-12-31`];
-  if (kind === "month") {
-    const end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-    return [iso(new Date(now.getFullYear(), now.getMonth(), 1)), iso(end)];
+function formatDailyPace(target: number, days: number, metric: GoalMetric): string {
+  const perDay = target / days;
+  const unit = GOAL_METRIC_LABELS[metric];
+  if (metric === "time") {
+    const rounded = Math.round(perDay * 10) / 10;
+    return `~${rounded.toLocaleString("en")} ${unit}/day`;
   }
-  if (kind === "week") {
-    const dow = (now.getDay() + 6) % 7;
-    const mon = new Date(now);
-    mon.setDate(now.getDate() - dow);
-    const sun = new Date(mon);
-    sun.setDate(mon.getDate() + 6);
-    return [iso(mon), iso(sun)];
-  }
-  const end = new Date(now);
-  end.setDate(now.getDate() + 29);
-  return [iso(now), iso(end)];
+  if (perDay >= 10) return `~${formatNumber(Math.round(perDay))} ${unit}/day`;
+  return `~${(Math.round(perDay * 10) / 10).toLocaleString("en")} ${unit}/day`;
 }
 
 export function GoalForm({
   goalId,
   initial,
   onDone,
+  onRequestDelete,
+  showTemplates = !goalId && !initial,
 }: {
   goalId?: string;
   initial?: Partial<GoalInput>;
   onDone?: () => void;
+  onRequestDelete?: () => void;
+  showTemplates?: boolean;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  const [year0, year1] = computeGoalPreset("year");
+
+  const [title, setTitle] = useState(initial?.title ?? "");
+  const [target, setTarget] = useState(initial?.target ? String(initial.target) : "365");
   const [metric, setMetric] = useState<GoalMetric>(initial?.metric ?? "time");
   const [mediaType, setMediaType] = useState<string>(initial?.mediaType || ALL);
-  const [year0, year1] = preset("year");
   const [start, setStart] = useState(initial?.startDate ?? year0);
   const [end, setEnd] = useState(initial?.endDate ?? year1);
 
+  const activePreset = detectGoalPreset(start, end);
+  const days = inclusiveDays(start, end);
+  const targetNum = Number(target);
+  const invalidDates = Boolean(start && end && end < start);
+
+  function applyTemplate(t: GoalTemplate) {
+    const [s, e] = computeGoalPreset(t.preset);
+    setTitle(t.title);
+    setTarget(String(t.target));
+    setMetric(t.metric);
+    setMediaType(t.mediaType ?? ALL);
+    setStart(s);
+    setEnd(e);
+  }
+
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const f = new FormData(e.currentTarget);
+    if (invalidDates) return;
     const payload: GoalInput = {
-      title: String(f.get("title") ?? ""),
+      title,
       metric,
       mediaType: mediaType === ALL ? null : (mediaType as MediaType),
-      target: Number(f.get("target")),
+      target: targetNum,
       startDate: start,
       endDate: end,
     };
@@ -85,15 +103,52 @@ export function GoalForm({
 
   return (
     <form onSubmit={submit} className="grid gap-4">
+      {showTemplates && (
+        <div className="grid gap-1.5">
+          <Label className="text-xs text-muted-foreground">Quick start</Label>
+          <div className="flex flex-wrap gap-1.5">
+            {GOAL_TEMPLATES.map((t) => (
+              <Button
+                key={t.id}
+                type="button"
+                variant="outline"
+                size="xs"
+                title={t.hint}
+                onClick={() => applyTemplate(t)}
+              >
+                {t.label}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="grid gap-1.5">
         <Label htmlFor="g-title">Name</Label>
-        <Input id="g-title" name="title" required maxLength={200} defaultValue={initial?.title ?? ""} placeholder="1000 hours in 2026" />
+        <Input
+          id="g-title"
+          name="title"
+          required
+          maxLength={200}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="365 hours this year"
+        />
       </div>
 
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.3fr)] gap-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.3fr)]">
         <div className="grid gap-1.5">
           <Label htmlFor="g-target">Target</Label>
-          <Input id="g-target" name="target" type="number" min={1} required defaultValue={initial?.target ?? 1000} />
+          <Input
+            id="g-target"
+            name="target"
+            type="number"
+            min={1}
+            step={1}
+            required
+            value={target}
+            onChange={(e) => setTarget(e.target.value)}
+          />
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="g-metric">Unit</Label>
@@ -110,7 +165,7 @@ export function GoalForm({
             </SelectContent>
           </Select>
         </div>
-        <div className="grid gap-1.5">
+        <div className="col-span-2 grid gap-1.5 sm:col-span-1">
           <Label htmlFor="g-type">Counting</Label>
           <Select items={TYPE_ITEMS} value={mediaType} onValueChange={(v) => setMediaType(v ?? ALL)}>
             <SelectTrigger id="g-type" className="w-full">
@@ -131,19 +186,19 @@ export function GoalForm({
       <div className="grid gap-1.5">
         <Label>Period</Label>
         <div className="flex flex-wrap gap-1.5">
-          {(["year", "month", "week", "30d"] as const).map((k) => (
+          {GOAL_PRESET_KEYS.map((k) => (
             <Button
               key={k}
               type="button"
-              variant="outline"
+              variant={activePreset === k ? "secondary" : "outline"}
               size="sm"
               onClick={() => {
-                const [s, e] = preset(k);
+                const [s, e] = computeGoalPreset(k);
                 setStart(s);
                 setEnd(e);
               }}
             >
-              {k === "year" ? "This year" : k === "month" ? "This month" : k === "week" ? "This week" : "Next 30 days"}
+              {GOAL_PRESET_LABELS[k]}
             </Button>
           ))}
         </div>
@@ -151,15 +206,33 @@ export function GoalForm({
           <Input type="date" value={start} onChange={(e) => setStart(e.target.value)} required aria-label="Start date" />
           <Input type="date" value={end} onChange={(e) => setEnd(e.target.value)} required aria-label="End date" />
         </div>
+        {invalidDates ? (
+          <p className="text-xs text-destructive">End date must be on or after start date.</p>
+        ) : days > 0 && Number.isFinite(targetNum) && targetNum > 0 ? (
+          <p className="text-xs text-muted-foreground">
+            That&apos;s {formatDailyPace(targetNum, days, metric)} over {days} day{days === 1 ? "" : "s"}.
+          </p>
+        ) : null}
       </div>
 
-      <div className="flex justify-end gap-2">
+      <div className="flex items-center justify-end gap-2">
+        {goalId && onRequestDelete && (
+          <Button
+            type="button"
+            variant="ghost"
+            className="mr-auto text-destructive hover:bg-destructive/10 hover:text-destructive"
+            onClick={onRequestDelete}
+            disabled={pending}
+          >
+            Delete
+          </Button>
+        )}
         {onDone && (
           <Button type="button" variant="ghost" onClick={onDone} disabled={pending}>
             Cancel
           </Button>
         )}
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" disabled={pending || invalidDates}>
           {pending ? "Saving…" : goalId ? "Save changes" : "Create goal"}
         </Button>
       </div>

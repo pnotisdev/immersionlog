@@ -1,370 +1,276 @@
-import Link from "next/link";
-import { GUIDE_CHAPTERS, guidePath, A_YEAR_TO_LEARN_JAPANESE, MORG, REFOLD_ROADMAP } from "@/lib/guide";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
+import { db } from "@/db";
+import { mediaItems } from "@/db/schema";
+import { artForJiten } from "@/lib/guide-art";
+import { A_YEAR_TO_LEARN_JAPANESE, MORG, REFOLD_ROADMAP } from "@/lib/guide";
+import { finderMediaType, guideFinderItems } from "@/lib/guide-media";
+import { getSession } from "@/lib/session";
+import { titlePath } from "@/lib/title-path";
 import { ChapterShell, chapterMetadata } from "@/components/guide/chapter-shell";
-import { CoverShelf } from "@/components/guide/anime-art";
-import { ImageCredits, Photo, SentenceDiagram } from "@/components/guide/figures";
-import { Callout, Ext, GuideSection, H3, In, List, Table } from "@/components/guide/guide-parts";
-
-/**
- * The learning guide's overview. Written from the community guides it links (TheMoeWay,
- * VN Club, Donkuri, Tofugu, Tae Kim, wotaku.wiki, morg.systems, Refold, "A Year to Learn
- * Japanese") and each tool's own documentation, checked 2026-09-27. Facts that go stale
- * (tool names, Anki defaults, links, JLPT data) are the ones to recheck when editing;
- * GUIDE_UPDATED in src/lib/guide.ts is the date shown to readers.
- */
+import { Ext, GuideSection, H3, In, List, Table } from "@/components/guide/guide-parts";
+import { MediaFinder, type FinderLookupTarget, type FinderRowItem } from "@/components/guide/media-finder";
 
 export const metadata = chapterMetadata("");
 
 const FAQ = [
   {
-    q: "How long does it take to learn Japanese?",
-    a: "Longer than most languages for an English speaker. The US Foreign Service Institute puts Japanese in its hardest group, at around 2,200 classroom hours to professional working proficiency, and marks it as harder than the other languages in that group. A survey of learners in Japan put the top JLPT level (N1) at 3,000–4,800 hours for people without a kanji background. The good news: with daily input you can follow easy manga and slice-of-life anime with a dictionary within months, and comfortable novel reading usually comes within a year or two.",
+    q: "Why is this guide so short now?",
+    a: "There are already great community guides maintained by dedicated learners (linked below). immersionlog is a tracker first, so this page gives you the quickstart, tools, goal sizing, and media finder without duplicating a textbook.",
   },
   {
-    q: "Should I learn hiragana or katakana first?",
-    a: "Hiragana first, then katakana straight after. Both have 46 basic characters for the same sounds. Hiragana is everywhere in grammar, katakana mostly in loanwords and names. Together they take days to a week or two, not months.",
+    q: "How many hours does Japanese take?",
+    a: "The US Foreign Service Institute estimates roughly 2,200 classroom hours for English speakers to reach professional proficiency. Survey data for the JLPT puts N3 around 950 to 1,700 hours and N1 around 3,000 to 4,800 hours without a Chinese-character background. In calendar time, daily hours decide everything.",
   },
   {
-    q: "Do I need to study kanji separately?",
-    a: "Not necessarily. Most immersion guides recommend learning kanji through the words they appear in, with a vocabulary deck and then reading. Studying all 2,136 jōyō kanji in isolation before reading delays the part that actually teaches you Japanese, though some learners like a short component course first.",
+    q: "Should grammar or kanji reviews count toward immersion hours?",
+    a: "Keep them separate. Mixing flashcard or drill time into your immersion log makes your hours harder to interpret later. immersionlog keeps grammar and kanji SRS reviews separate from logged reading and listening hours.",
   },
   {
-    q: "Do I need Anki?",
-    a: "Not strictly, but it's the fastest way to get the first 1,500 words to stick, and those words are what make native content understandable at all. Ten to twenty new cards a day with a starter deck like Kaishi 1.5k, then cards from what you read.",
-  },
-  {
-    q: "Should I watch anime with English subtitles?",
-    a: "Not for immersion time. With English subtitles you're practising English, which you're already quite good at. Use Japanese subtitles, or none, and keep English for things you're watching purely for fun.",
-  },
-  {
-    q: "What is the JLPT, and do I need it?",
-    a: "The Japanese-Language Proficiency Test certifies reading and listening at five levels, from N5 to N1. It's held twice a year, in July and December, and doesn't test speaking or writing. You only need it if a school, visa or employer asks for it.",
-  },
-  {
-    q: "What should I watch or read first?",
-    a: "Something you actually want to finish, with everyday language. By measured difficulty, Teasing Master Takagi-san, Polar Bear Café and Non Non Biyori are among the easiest anime, and Yotsuba&! is the classic first manga. The 'What to watch and read' chapter ranks around sixty titles.",
+    q: "What is the JLPT CEFR scale?",
+    a: "Starting with the December 2025 test, passing JLPT score reports include an official CEFR reference level for reading and listening: N5 is A1, N4 is A2, N3 is A2 (95 to 103) or B1 (104 to 180), N2 is B1 (90 to 111) or B2 (112 to 180), and N1 is B2 (100 to 141) or C1 (142 to 180).",
   },
 ];
 
-export default function GuideOverviewPage() {
-  const chapters = GUIDE_CHAPTERS.slice(1);
+async function loadFinderItems(): Promise<FinderRowItem[]> {
+  const rawItems = guideFinderItems();
+  const [session] = await Promise.all([getSession()]);
+  const signedIn = Boolean(session?.user);
+
+  const targets = rawItems.map((m): FinderLookupTarget => {
+    const a = artForJiten(m.jiten);
+    if (a) {
+      return {
+        source: "anilist",
+        sourceId: String(a.id),
+        mediaType: a.kind === "anime" ? "anime" : finderMediaType(m.medium),
+      };
+    }
+    if (m.vndb) {
+      return {
+        source: "vndb",
+        sourceId: m.vndb,
+        mediaType: "visual_novel",
+      };
+    }
+    return {
+      source: "jiten",
+      sourceId: String(m.jiten),
+      mediaType: finderMediaType(m.medium),
+    };
+  });
+
+  const anilistIds = Array.from(new Set(targets.filter((t) => t.source === "anilist").map((t) => t.sourceId)));
+  const vndbIds = Array.from(new Set(targets.filter((t) => t.source === "vndb").map((t) => t.sourceId)));
+  const jitenIds = Array.from(new Set(rawItems.map((m) => String(m.jiten))));
+
+  const conds = [
+    ...(anilistIds.length > 0 ? [and(eq(mediaItems.source, "anilist"), inArray(mediaItems.sourceId, anilistIds))] : []),
+    ...(vndbIds.length > 0 ? [and(eq(mediaItems.source, "vndb"), inArray(mediaItems.sourceId, vndbIds))] : []),
+    ...(jitenIds.length > 0
+      ? [
+          and(eq(mediaItems.source, "jiten"), inArray(mediaItems.sourceId, jitenIds)),
+          inArray(sql`${mediaItems.metadata}->'jiten'->>'deckId'`, jitenIds),
+        ]
+      : []),
+  ];
+
+  const rows =
+    conds.length > 0
+      ? await db
+          .select({
+            id: mediaItems.id,
+            title: mediaItems.title,
+            metadata: mediaItems.metadata,
+            source: mediaItems.source,
+            sourceId: mediaItems.sourceId,
+            jitenDeckId: sql<string | null>`${mediaItems.metadata}->'jiten'->>'deckId'`,
+          })
+          .from(mediaItems)
+          .where(or(...conds))
+      : [];
+
+  const bySource = new Map<string, (typeof rows)[number]>();
+  const byJiten = new Map<string, (typeof rows)[number]>();
+  for (const row of rows) {
+    if (row.source && row.sourceId) bySource.set(`${row.source}:${row.sourceId}`, row);
+    if (row.jitenDeckId) byJiten.set(row.jitenDeckId, row);
+    if (row.source === "jiten" && row.sourceId) byJiten.set(row.sourceId, row);
+  }
+
+  return rawItems.map((m, i) => {
+    const target = targets[i];
+    const match = bySource.get(`${target.source}:${target.sourceId}`) ?? byJiten.get(String(m.jiten));
+    return {
+      ...m,
+      internalHref: match ? (signedIn ? `/media/${match.id}` : titlePath(match)) : null,
+      lookup: match ? null : signedIn ? target : null,
+    };
+  });
+}
+
+export default async function GuideOverviewPage() {
+  const finderItems = await loadFinderItems();
   return (
-    <ChapterShell
-      slug=""
-      faq={FAQ}
-      art={{
-        name: "frieren",
-        caption: "Frieren's journeys take decades. Yours takes a few thousand hours, most of them spent watching and reading things you like.",
-      }}
-    >
-      <GuideSection id="short-version" title="The short version">
-        <List ordered>
-          <li>
-            <strong>Learn hiragana and katakana.</strong> A few days to a week each. Reading them, not writing them. The{" "}
-            <In href="/tools/kana">kana quiz</In> will get them into your head.
-          </li>
-          <li>
-            <strong>Install Anki and start Kaishi 1.5k,</strong> a free deck of the 1,500 most useful words, at 10–20 new words
-            a day.
-          </li>
-          <li>
-            <strong>Read one short grammar explanation a day</strong> from a single beginner guide. Don&apos;t try to memorise it.
-            Just nod along.
-          </li>
-          <li>
-            <strong>Start watching and reading real Japanese now, not later.</strong> An hour or two a day of anime, manga,
-            YouTube, visual novels or graded readers, with Japanese subtitles or a pop-up dictionary. You won&apos;t understand
-            much. That&apos;s fine, and it&apos;s supposed to be like that.
-          </li>
-          <li>
-            <strong>When Kaishi runs out, make your own cards</strong> from words you keep meeting in what you read and watch.
-          </li>
-          <li>
-            <strong>Keep going every day.</strong> Hours of Japanese you understood are what make you better. Everything else in
-            this guide exists to make those hours possible, and ideally fun.
-          </li>
-        </List>
-        <Callout title="Why all at once?">
-          <p>
-            The classic mistake is doing it like a video game with locked levels: all the kana, then all the words, then all the
-            grammar, and only then touching real Japanese. Real Japanese isn&apos;t the final boss, it&apos;s the whole game.
-            Words from Anki make sense when you hear them in a show; grammar clicks when you meet it in a sentence you care about.
-            Even guides built around textbooks, like{" "}
-            <Ext href={A_YEAR_TO_LEARN_JAPANESE}>
-              <em>A Year to Learn Japanese</em>
-            </Ext>
-            , tell you to check in with real content regularly so you notice the day it becomes bearable.
-          </p>
-        </Callout>
+    <ChapterShell slug="" faq={FAQ}>
+      <GuideSection id="start" title="Quickstart">
         <p>
-          Short on time, or learning for one thing in particular? The routine chapter has a plan for{" "}
-          <In href="/guide/routine#short-on-time">30–45 minutes a day</In> and notes on what to emphasise if your goal is{" "}
-          <In href="/guide/routine#goals">anime, novels, travel or work</In>. And before you buy anything, skim the{" "}
-          <In href="/guide/traps">traps chapter</In>. It&apos;ll save you some money and a few months.
-        </p>
-      </GuideSection>
-
-      <GuideSection id="loop" title="The loop">
-        <p>
-          Strip away the tools and the jargon, and learning Japanese this way is one loop, repeated for a very long time. morg
-          calls it the{" "}
-          <Ext href={`${MORG}/58465ab9`}>Japanese learning loop</Ext>:
+          If you are starting from zero, keep the setup simple and start reading and listening to real Japanese within your first week.
         </p>
         <List ordered>
           <li>
-            <strong>Find</strong> something you can mostly follow and actually want to watch or read.
+            <strong>Learn hiragana and katakana for reading.</strong> Use{" "}
+            <Ext href="https://www.tofugu.com/japanese/learn-hiragana/">Tofugu&apos;s mnemonics</Ext> and drill recognition with our{" "}
+            <In href="/tools/kana">kana quiz</In> for a few days each. Drop romaji as soon as you can sound out kana.
           </li>
           <li>
-            <strong>Enjoy</strong> it, every day. Not &ldquo;study&rdquo; it. Enjoy it.
+            <strong>Start a starter Anki deck.</strong> Install <Ext href="https://apps.ankiweb.net/">Anki</Ext>, enable{" "}
+            <strong>FSRS</strong> in Deck Options, keep learning steps under a day (like <code>10m</code>), and import{" "}
+            <Ext href="https://github.com/donkuri/Kaishi/releases">Kaishi 1.5k</Ext> at 10 to 20 new cards a day.
           </li>
           <li>
-            <strong>Grab</strong> the words and grammar that keep turning up, and make them stick.
+            <strong>Skim one grammar guide.</strong> Pick one free guide like <Ext href="https://yoku.bi/">Yokubi</Ext> or{" "}
+            <Ext href="https://guidetojapanese.org/learn/grammar">Tae Kim</Ext> (or our{" "}
+            <In href="/grammar-guide">grammar course</In>) and read a short point or two a day to recognize patterns, not memorize rules upfront.
           </li>
           <li>
-            <strong>Repeat,</strong> with something a bit harder each time the old stuff gets comfortable.
+            <strong>Install a pop-up dictionary.</strong> Add <Ext href="https://yomitan.wiki/">Yomitan</Ext> with{" "}
+            <Ext href="https://jitendex.org/">Jitendex</Ext> to your browser so you can hover over Japanese text and check meanings instantly.
+          </li>
+          <li>
+            <strong>Immerse daily and mine later.</strong> Watch shows with Japanese subtitles and read easy manga or graded readers from week one. Once Kaishi finishes, start making Anki cards from words you keep meeting.
           </li>
         </List>
+      </GuideSection>
+
+      <GuideSection id="guides" title="Full community guides">
         <p>
-          The &ldquo;enjoy&rdquo; part isn&apos;t a nice extra. Stephen Krashen&apos;s <em>affective filter</em> idea is that
-          stress and boredom get in the way of acquiring a language, and relaxed, interested attention lets it in. You don&apos;t
-          need to believe every word of the theory to notice that you remember the line from the anime you love and forget the
-          textbook dialogue about Mr. Tanaka&apos;s umbrella.
-        </p>
-        <CoverShelf
-          names={["takagi", "polar-bear", "non-non", "yotsuba", "chiikawa", "totoro"]}
-          caption="Some of the easiest real Japanese there is, by measured difficulty. More in what to watch and read."
-        />
-        <H3>The stages, if you like a map</H3>
-        <p>
-          <Ext href={REFOLD_ROADMAP}>Refold&apos;s roadmap</Ext> splits the same journey into phases. It&apos;s a nice way to see
-          where you are and where each chapter of this guide fits:
+          Dedicated community guides go much deeper into setup, pitch accent, grammar, and intermediate plateaus than a tracker needs to. Start with one of these:
         </p>
         <Table
-          head={["Stage", "What you're doing", "In this guide"]}
+          head={["Guide", "Best for"]}
+          rows={[
+            [<Ext key="tmw" href="https://learnjapanese.moe/guide/">TheMoeWay</Ext>, "Complete 30-day starter routine, immersion milestones, and media setup."],
+            [<Ext key="dk" href="https://donkuri.github.io/learn-japanese/">Donkuri&apos;s guide</Ext>, "Clean Anki, FSRS, Kaishi 1.5k, and Lapis sentence-mining setup."],
+            [<Ext key="yk" href="https://yoku.bi/">Yokubi</Ext>, "Modern, 63-lesson free grammar guide designed to get you reading quickly."],
+            [<Ext key="tk" href="https://guidetojapanese.org/learn/grammar">Tae Kim&apos;s Guide</Ext>, "Classic free grammar reference covering both polite and casual forms."],
+            [<Ext key="vn" href="https://vnclub.org/guide/">VN Club</Ext>, "Reading visual novels in Japanese, including texthooker and OCR walkthroughs."],
+            [<Ext key="tf" href="https://www.tofugu.com/learn-japanese/">Tofugu</Ext>, "Hiragana/katakana mnemonics, pronunciation fundamentals, and structured beginner articles."],
+            [<Ext key="morg" href={MORG}>morg.systems</Ext>, "Essays on tolerating ambiguity, narrow reading, output, and common study traps."],
+            [<Ext key="rf" href={REFOLD_ROADMAP}>Refold</Ext>, "Stage-by-stage immersion roadmap applicable from beginner through fluency."],
+            [<Ext key="yr" href={A_YEAR_TO_LEARN_JAPANESE}>A Year to Learn Japanese</Ext>, "Long-form writeup on study thresholds, graded ladders, and expectations."],
+          ]}
+        />
+      </GuideSection>
+
+      <GuideSection id="tools" title="Core tools">
+        <p>Only install what you need for the medium you are using right now.</p>
+        <Table
+          head={["Goal", "Recommended tools"]}
           rows={[
             [
-              "Foundations",
-              "Kana, a starter vocabulary, a first pass through grammar, setting up tools.",
+              "Browser lookups",
               <>
-                <In href="/guide/kana">Kana</In>, <In href="/guide/vocabulary">vocabulary</In>,{" "}
-                <In href="/guide/kanji">kanji</In>, <In href="/guide/grammar">grammar</In>
+                <Ext key="ym" href="https://yomitan.wiki/">Yomitan</Ext> with <Ext key="jx" href="https://jitendex.org/">Jitendex</Ext> on Chrome, Firefox, or Edge. On iOS Safari, use{" "}
+                <Ext key="10" href="https://github.com/birchill/10ten-ja-reader">10ten Japanese Reader</Ext> or <strong>Yomikiri</strong>.
               </>,
             ],
             [
-              "Comprehension",
-              "Lots of reading and watching with help (subtitles, a pop-up dictionary) until native content is bearable.",
+              "Anime & video",
               <>
-                <In href="/guide/immersion">Immersion</In>, <In href="/guide/what-to-watch-and-read">what to watch</In>
+                <Ext key="asb" href="https://github.com/killergerbah/asbplayer">asbplayer</Ext> for Japanese subtitles over Netflix or YouTube, with subtitle files from{" "}
+                <Ext key="jm" href="https://jimaku.cc/">Jimaku</Ext>.
               </>,
             ],
-            ["Listening", "Closing the gap between what you can read and what you can follow by ear.", <In key="l" href="/guide/immersion#listening">Listening</In>],
-            ["Speaking", "Turning all that input into things you can say.", <In key="s" href="/guide/speaking">Speaking</In>],
             [
-              "Accuracy and fluency",
-              "Sounding natural rather than merely correct, and saying it without having to think.",
+              "Manga",
               <>
-                <In href="/guide/natural-japanese">Sounding natural</In>, <In href="/guide/upper-intermediate">upper intermediate</In>
+                <Ext key="mk" href="https://github.com/kha-white/mokuro">mokuro</Ext> + <Ext key="mkr" href="https://reader.mokuro.app/">reader.mokuro.app</Ext> on desktop;{" "}
+                <Ext key="mh" href="https://mihon.app/">Mihon</Ext> on Android.
               </>,
             ],
-            ["And beyond", "Literature, keigo, dialects: the stuff natives also spend their lives on.", <In key="a" href="/guide/advanced">Advanced</In>],
+            [
+              "Novels & EPUBs",
+              <>
+                <Ext key="tt" href="https://reader.ttsu.app/">ッツ Ebook Reader</Ext> in desktop or Android Firefox with Yomitan, or Kindle/Kobo built-in dictionaries.
+              </>,
+            ],
+            [
+              "Visual novels & games",
+              <>
+                <Ext key="gsm" href="https://github.com/bpwhelan/GameSentenceMiner">GameSentenceMiner (GSM)</Ext> with{" "}
+                <Ext key="ag" href="https://github.com/0xDC00/agent">Agent</Ext> or{" "}
+                <Ext key="lt" href="https://github.com/HIllya51/LunaTranslator">LunaTranslator</Ext>, plus immersionlog&apos;s{" "}
+                <In href="/texthooker">texthooker</In>.
+              </>,
+            ],
+            [
+              "Mobile Anki",
+              <>
+                AnkiDroid + <Ext key="aca" href="https://github.com/KamWithK/AnkiconnectAndroid">AnkiConnectAndroid</Ext> on Android; AnkiMobile on iOS.
+              </>,
+            ],
           ]}
         />
-        <p>
-          The stages overlap a lot in practice. Nobody finishes &ldquo;comprehension&rdquo; and gets a certificate. But it helps
-          to know that the listening gap and the can&apos;t-speak-yet feeling are normal parts of the route, not signs
-          you&apos;re doing it wrong.
-        </p>
       </GuideSection>
 
-      <GuideSection id="chapters" title="The chapters">
+      <GuideSection id="find" title="What to watch and read">
         <p>
-          Read them in order the first time; after that, jump to whatever you&apos;re stuck on. Links with an arrow go to other
-          sites and open in a new tab, so you won&apos;t lose your place.
+          For your first weeks, start with <Ext href="https://tadoku.org/japanese/en/free-books-en/">Tadoku graded readers</Ext>,{" "}
+          <Ext href="https://news.web.nhk/news/easy/">NHK NEWS WEB EASY</Ext> (or{" "}
+          <Ext href="https://nhkeasier.com/">NHK Easier</Ext>),{" "}
+          <Ext href="https://www.youtube.com/@nihongo-no-jikan">にほんごのじかん (Nihongo no Jikan)</Ext>,{" "}
+          <Ext href="https://www.youtube.com/@nijapanese">Natural Japanese</Ext>, and{" "}
+          <Ext href="https://nihongoconteppei.com/">Nihongo con Teppei</Ext>.
         </p>
-        <ol className="grid gap-3 sm:grid-cols-2">
-          {chapters.map((c, i) => (
-            <li key={c.slug}>
-              <Link
-                href={guidePath(c.slug)}
-                className="group block h-full rounded-lg border border-border bg-surface px-4 py-3.5 transition-colors hover:border-foreground/30"
-              >
-                <span className="text-meta text-dim">Chapter {i + 1}</span>
-                <span className="mt-0.5 block font-semibold group-hover:underline">{c.nav}</span>
-                <span className="mt-1 line-clamp-3 block text-sm leading-relaxed text-muted-foreground">{c.description}</span>
-              </Link>
-            </li>
-          ))}
-        </ol>
+        <p>
+          Once you are ready for native media, the finder below filters beginner through advanced titles scored by{" "}
+          <Ext href="https://jiten.moe/">Jiten.moe</Ext> difficulty (0 to 5) and character count. Every visual novel listed has an official all-ages or teen-rated Japanese edition verified on VNDB.
+        </p>
+        <MediaFinder items={finderItems} />
       </GuideSection>
 
-      <GuideSection id="expectations" title="What to expect">
+      <GuideSection id="realistic-goals" title="Sizing goals">
         <p>
-          Let&apos;s get the scary number out of the way. The US Foreign Service Institute puts Japanese in its hardest group
-          for English speakers, at around <strong>2,200 classroom hours</strong> to professional working proficiency, and flags
-          it as harder than the other languages in that group. Three writing systems, a word order that runs the other way, and
-          almost no shared vocabulary all add up.
-        </p>
-        <p>
-          Now the less scary part: those are <em>classroom</em> hours, and you&apos;re not going to spend them in a classroom.
-          You&apos;re going to spend them watching anime, reading manga and playing games, which you might have done anyway.
-        </p>
-        <H3>The JLPT, and how many hours</H3>
-        <p>
-          The <Ext href="https://www.jlpt.jp/e/about/levelsummary.html">Japanese-Language Proficiency Test</Ext> is the standard
-          certificate: five levels, sat in July and December. It tests reading and listening only, and its organisers no longer
-          publish word or kanji lists for each level. The Japanese Language Education Center&apos;s survey of learners
-          (2010–2015, as cited on Wikipedia) gives a feel for the hours involved:
+          Set goals around hours logged or characters read rather than vague fluency targets. Here is what steady daily paces add up to:
         </p>
         <Table
-          head={["Level", "What it certifies", "Hours, no kanji background"]}
+          head={["Horizon", "30 min/day", "1 hr/day", "2 hrs/day"]}
           rows={[
-            ["N5", "Some basic Japanese: kana, basic kanji, slow short conversations", "325–600"],
-            ["N4", "Basic Japanese on familiar daily topics", "575–1,000"],
-            ["N3", "Everyday Japanese to a certain degree; newspaper headlines", "950–1,700"],
-            ["N2", "Everyday situations and newspaper articles; near-natural-speed speech", "1,600–2,800"],
-            ["N1", "Japanese in a wide range of situations, including abstract and complex texts", "3,000–4,800"],
+            ["Weekly", "3.5 hrs (7 to 10 anime eps)", "7 hrs (~1 manga vol)", "14 hrs (2 to 3 manga vols)"],
+            ["Monthly", "15 hrs (~100k chars)", "30 hrs (1 short novel or ~250k chars)", "60 hrs (2 novels or ~600k chars)"],
+            ["Quarter (90 days)", "45 hrs", "90 hrs (~750k chars)", "180 hrs (1 medium VN or ~1.8M chars)"],
+            ["1 year", "180 hrs (easy manga + podcasts)", "365 hrs (JP-subbed anime + first novel)", "730 hrs (novels, dramas, solid intermediate)"],
           ]}
         />
-        <p>
-          Learners who already read Chinese characters need less: about half as long for N1. The exact numbers matter less than
-          the scale: the path is measured in thousands of hours, and daily immersion is how people fit thousands of hours into a
-          life without noticing.
-        </p>
-        <H3>Milestones people report</H3>
-        <Table
-          head={["Around", "What it feels like"]}
-          rows={[
-            ["Week 1–2", "You can read kana, slowly. Signs and song titles start to look like words instead of squiggles."],
-            ["Month 1–3", "Anki words start turning up in shows, and you point at the screen like you've seen a celebrity."],
-            ["Month 3–6", "You finish something real: a manga volume, a short visual novel, a season of slice-of-life anime."],
-            ["Year 1+", "Reading turns into entertainment rather than study. You pick things because you want to, not because they're easy."],
-          ]}
-        />
-        <p>
-          Those assume an hour or two a day. TheMoeWay puts it in terms of volume instead: after about ten anime series watched
-          raw you start to get the hang of listening; after your first novel you leave the beginner stage. <em>A Year to Learn
-          Japanese</em> calls the first big turning point the &ldquo;nope threshold&rdquo;: the day native content stops being
-          unbearable and becomes merely hard. Everything before it is about getting there sooner.
-        </p>
-        <Callout title="If it feels like nothing is happening">
-          <p>
-            Months three to six are when most people feel stuck: the quick early wins are over and native content is still hard.
-            That&apos;s usually the stretch just before or after the nope threshold, not a sign the method is failing. The
-            routine chapter covers <In href="/guide/routine#plateaus">how to tell you&apos;re still improving</In> and{" "}
-            <In href="/guide/routine#consistency">how to keep going through bad weeks</In>.
-          </p>
-        </Callout>
-        <Callout title="Measure what matters">
-          <p>
-            Hours are the one number every method agrees on. <In href="/">immersionlog</In> exists to count them: time per title,
-            characters read, streaks and goals. Take the <In href="/tools/reading-speed">reading speed test</In> now and again in
-            three months. The <In href="/tools/kana">kana quiz</In> and <In href="/tools/conjugation">conjugation drill</In> are
-            there for the stages where drilling helps.
-          </p>
-        </Callout>
-      </GuideSection>
-
-      <GuideSection id="how-japanese-works" title="How Japanese works, in five minutes">
-        <p>A little orientation makes everything after it less mysterious.</p>
-        <Photo
-          src="/guide/station-sign.webp"
-          alt="A train station sign reading 坂本 in kanji, さかもと in hiragana and SAKAMOTO in romaji"
-          width={1200}
-          height={896}
-          caption="One sign, three scripts: the station name 坂本 in kanji, its reading さかもと in hiragana, and SAKAMOTO in romaji for visitors. Photo: トレインファン, CC BY 4.0."
-        />
+        <H3>Typical lengths</H3>
         <List>
           <li>
-            <strong>Three scripts, mixed in every sentence.</strong> Kanji carry the meaning of most nouns and the stems of verbs
-            and adjectives; hiragana writes grammar, endings and particles; katakana writes loanwords, names and emphasis. Romaji
-            is for foreigners and isn&apos;t used in normal writing.
+            <strong>24-minute anime episode:</strong> roughly 3,000 to 5,000 spoken characters.
           </li>
           <li>
-            <strong>No spaces.</strong> Words run together, and the switch between kanji and kana is what shows you where they
-            begin and end. That&apos;s why text written only in kana is harder to read than it looks.
+            <strong>Manga volume:</strong> roughly 8,000 to 15,000 characters.
           </li>
           <li>
-            <strong>Five vowels, few sounds.</strong> a, i, u, e, o, and every kana is one equal beat. Pronunciation is the easy
-            part of Japanese for most English speakers. Enjoy it, it&apos;s the last easy part for a while.
+            <strong>Light novel or short paperback:</strong> roughly 90,000 to 130,000 characters.
           </li>
           <li>
-            <strong>The verb comes last.</strong> The basic order is subject, object, verb, and small words called particles after
-            each piece mark its role. Japanese sentences make you wait for the punchline.
-          </li>
-          <li>
-            <strong>Less grammar than you&apos;d fear in some places.</strong> Nouns have no gender, no articles and usually no
-            plural. Subjects are dropped whenever context makes them obvious: 日本に行きました is simply &ldquo;(I) went to
-            Japan.&rdquo;
-          </li>
-          <li>
-            <strong>Politeness is built into verbs.</strong> 食べます and 食べる both mean &ldquo;eat&rdquo;; the first is polite,
-            the second plain. Textbooks start polite; anime and manga are mostly plain.
+            <strong>Medium visual novel:</strong> roughly 400,000 to 700,000 characters.
           </li>
         </List>
-        <SentenceDiagram />
         <p>
-          The <In href="/guide/grammar">grammar chapter</In> goes further, including the particle everyone argues about, は
-          versus が.
+          For reference, classroom survey data puts JLPT N3 (A2/B1) around 950 to 1,700 hours and N1 (B2/C1) around 3,000 to 4,800 hours without prior kanji knowledge. You can turn any of these into a tracked target on{" "}
+          <In href="/goals">Goals</In>.
         </p>
       </GuideSection>
 
-      <GuideSection id="faq" title="Questions">
-        {FAQ.map((f) => (
-          <div key={f.q}>
-            <H3>{f.q}</H3>
-            <p className="mt-1.5">{f.a}</p>
-          </div>
-        ))}
-      </GuideSection>
-
-      <section className="rounded-lg border border-border bg-surface px-6 py-6">
-        <h2 className="text-h2 font-semibold">Where this guide comes from</h2>
-        <p className="mt-2 text-[0.9375rem] leading-relaxed text-muted-foreground">
-          It&apos;s a remix of the community guides below and each tool&apos;s own documentation, with the numbers checked
-          against their sources. The originals go deeper on their own approaches, and they&apos;re all worth a read:
+      <GuideSection id="how-it-fits" title="Using immersionlog">
+        <p>
+          Log reading, watching, and listening sessions manually or with the timer, browser extension, or texthooker. Grammar and kanji SRS reviews live in their own section and never inflate your immersion hours.
         </p>
-        <ul className="mt-3 grid gap-2 text-[0.9375rem]">
-          <li>
-            <Ext href="https://learnjapanese.moe/guide/">TheMoeWay</Ext>: the full immersion routine, milestones and a large
-            resource list.
-          </li>
-          <li>
-            <Ext href="https://vnclub.org/guide/">VN Club</Ext>: learning through visual novels, with setup guides for every tool.
-          </li>
-          <li>
-            <Ext href="https://donkuri.github.io/learn-japanese/">Donkuri&apos;s guide</Ext>: by the author of Kaishi, with
-            detailed Anki and mining setup.
-          </li>
-          <li>
-            <Ext href={MORG}>morg.systems</Ext>: opinionated, practical notes on the learning loop, output, reading and the
-            weird Japanese textbooks skip.
-          </li>
-          <li>
-            <Ext href={REFOLD_ROADMAP}>Refold</Ext>: a stage-by-stage roadmap for learning any language through immersion.
-          </li>
-          <li>
-            <Ext href="https://www.tofugu.com/learn-japanese/">Tofugu</Ext>: a structured beginner path with strong pronunciation
-            and kanji material.
-          </li>
-          <li>
-            <Ext href="https://guidetojapanese.org/learn/grammar">Tae Kim</Ext>: the classic free grammar guide.
-          </li>
-          <li>
-            <Ext href={A_YEAR_TO_LEARN_JAPANESE}>
-              <em>A Year to Learn Japanese</em>
-            </Ext>{" "}
-            by u/SuikaCider: a long reflection on learning, with graded reading and listening ladders.
-          </li>
-          <li>
-            <Ext href="https://wotaku.wiki/japan/language">Wotaku</Ext> and{" "}
-            <Ext href="https://github.com/donkuri/japanese-resources">Donkuri&apos;s resource list</Ext>: directories of tools
-            and resources.
-          </li>
-        </ul>
-        <p className="mt-3 text-meta text-dim">Anime and manga art throughout the guide is from AniList and links back to it.</p>
-      </section>
-
-      <ImageCredits srcs={["/guide/station-sign.webp"]} />
+        <p>
+          All of your history can be downloaded anytime from <In href="/settings#data">Settings</In> as portable JSON or CSV, and restored back into an account whenever needed.
+        </p>
+      </GuideSection>
     </ChapterShell>
   );
 }

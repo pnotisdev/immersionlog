@@ -1,30 +1,25 @@
 import "server-only";
-import { subDays, subHours, subMinutes } from "date-fns";
-import { eachDayKey, presetRange } from "@/lib/dates";
-import type { GoalWithProgress } from "@/lib/queries";
-import type { Column } from "@/components/stats/column-chart";
+import { addDays } from "date-fns";
+import type { MediaType, Unit } from "@/db/schema";
+import { dayStart, eachDayKey, presetRange } from "@/lib/dates";
+import { buildReport, type Report, type ReportSession } from "@/lib/report";
 import { getShelves, type ShelfKey } from "@/lib/sources/browse";
 import type { SearchResult } from "@/lib/sources/types";
-import type { ActiveTimerView } from "@/components/timer/timer-card";
 import type { HeatmapDay } from "@/components/stats/heatmap";
-import type { HeatmapActivity } from "@/lib/queries";
-import type { QuickLogItem } from "@/components/sessions/quick-log-grid";
-import type { TypeRow } from "@/components/stats/type-bars";
-import type { MediaCardData } from "@/components/library/media-card";
-import type { SessionView } from "@/components/sessions/types";
 
-/** Cheap deterministic noise in [0, 1) — reproducible, no Math.random SSR/CSR drift. */
+/**
+ * Sample data for the landing page's product previews. The cover art and titles are
+ * real (the same public AniList/VNDB shelves Discover uses); every number — sessions,
+ * hours, streaks — is fabricated, deterministically, so server and client render the
+ * same thing and the page doesn't reshuffle on every visit.
+ */
+
+/** Cheap deterministic noise in [0, 1). */
 function noise(seed: number): number {
   const x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
   return x - Math.floor(x);
 }
 
-/**
- * Real cover art and titles for the landing page's product previews, pulled from the
- * same public AniList/VNDB shelves the (logged-out-safe) Discover rails already use —
- * see getShelves() in src/app/page.tsx. Everything else on the preview pages (stats,
- * streaks, session history) is fabricated; only the artwork and titles are real.
- */
 export async function getPreviewShelves() {
   return getShelves(["anime", "manga", "light_novel", "visual_novel"] as const satisfies readonly ShelfKey[]);
 }
@@ -33,171 +28,183 @@ export function pickPool(shelves: Awaited<ReturnType<typeof getPreviewShelves>>)
   return shelves.flatMap((s) => s.items).filter((i) => i.coverUrl);
 }
 
-// --- Dashboard ---
+/** One of each medium where the pool has it, so a preview shows the range of the app. */
+function cast(pool: SearchResult[]) {
+  const of = (t: MediaType, n = 0) => pool.filter((i) => i.mediaType === t)[n] ?? pool[n % Math.max(1, pool.length)];
+  return { anime: of("anime"), anime2: of("anime", 1), manga: of("manga"), vn: of("visual_novel"), ln: of("light_novel") };
+}
 
-export function buildTimer(pool: SearchResult[]): ActiveTimerView {
-  const item = pool.find((i) => i.mediaType === "anime") ?? pool[0];
-  return {
-    mediaItemId: item?.sourceId ?? null,
-    mediaType: item?.mediaType ?? "anime",
+export interface DemoEntry {
+  id: string;
+  title: string;
+  mediaType: MediaType;
+  coverUrl: string | null;
+  /** "19:30 – 20:15" */
+  range: string;
+  seconds: number;
+  amount: string | null;
+}
+
+export interface DemoDay {
+  label: string;
+  seconds: number;
+  entries: DemoEntry[];
+}
+
+const UNIT_FOR: Partial<Record<MediaType, Unit>> = { anime: "episodes", manga: "chapters", light_novel: "pages", visual_novel: "characters" };
+
+/** The fixed cast of a fortnight: what was watched/read/heard, roughly when, and for how long. */
+function fortnight(pool: SearchResult[]): ReportSession[] {
+  const c = cast(pool);
+  const item = (r: SearchResult | undefined, fallback: MediaType) => ({
+    mediaType: (r?.mediaType ?? fallback) as MediaType,
+    mediaItemId: r ? `${r.source}-${r.sourceId}` : null,
+    title: r?.title ?? null,
     label: null,
-    startedAt: subMinutes(subMinutes(new Date(), 27), 0).toISOString(),
-    pausedAt: null,
-    pausedSeconds: 0,
-    title: item?.title ?? null,
-    progressUnit: "episodes",
-  };
-}
-
-export function buildDashboardColumns(): Column[] {
-  const today = presetRange("today", "UTC");
-  const keys = eachDayKey(subDays(today.from, 29), today.to, "UTC");
-  const todayKey = keys[keys.length - 1];
-  return keys.map((key, i) => {
-    const dow = new Date(key + "T00:00:00Z").getUTCDay();
-    const weekendBoost = dow === 0 || dow === 6 ? 1.35 : 1;
-    const base = 1600 + i * 80;
-    const seconds = Math.round((base + noise(i) * 3200) * weekendBoost);
-    return { label: key.slice(8), title: key, seconds, emphasized: key === todayKey };
+    coverUrl: r?.coverUrl ?? null,
   });
-}
-
-export function buildGoals(): GoalWithProgress[] {
-  const now = new Date();
-  return [
-    {
-      id: "preview-goal-1",
-      userId: "preview",
-      title: "Read 1,000 pages this month",
-      metric: "pages",
-      mediaType: "manga",
-      target: 1000,
-      startDate: "2026-09-01",
-      endDate: "2026-09-30",
-      createdAt: now,
-      current: 780,
-      percent: 78,
-      expectedPercent: 70,
-      daysTotal: 30,
-      daysLeft: 9,
-      remaining: 220,
-      perDayNeeded: 220 / 9,
-      isActive: true,
-      isPast: false,
-    },
-    {
-      id: "preview-goal-2",
-      userId: "preview",
-      title: "50 hours of anime this season",
-      metric: "time",
-      mediaType: "anime",
-      target: 50,
-      startDate: "2026-07-01",
-      endDate: "2026-09-30",
-      createdAt: now,
-      current: 34.5,
-      percent: 69,
-      expectedPercent: 60,
-      daysTotal: 92,
-      daysLeft: 9,
-      remaining: 15.5,
-      perDayNeeded: 15.5 / 9,
-      isActive: true,
-      isPast: false,
-    },
-  ] as GoalWithProgress[];
-}
-
-export function buildSessions(pool: SearchResult[], count: number): SessionView[] {
-  const offsets = [
-    subHours(new Date(), 2),
-    subHours(new Date(), 6),
-    subHours(subMinutes(new Date(), 30), 22),
-    subDays(new Date(), 1),
-    subDays(new Date(), 2),
-    subDays(new Date(), 3),
+  const label = (text: string, mediaType: MediaType) => ({ mediaType, mediaItemId: null, title: null, label: text, coverUrl: null });
+  const habits = [
+    { what: item(c.anime, "anime"), hour: 20, minutes: 48, chance: 0.75, amount: 2 },
+    { what: item(c.vn, "visual_novel"), hour: 22, minutes: 75, chance: 0.55, amount: 18000 },
+    { what: item(c.manga, "manga"), hour: 13, minutes: 32, chance: 0.5, amount: 6 },
+    { what: label("Nihongo con Teppei", "podcast"), hour: 8, minutes: 22, chance: 0.65, amount: 0 },
+    { what: item(c.ln, "light_novel"), hour: 17, minutes: 40, chance: 0.35, amount: 24 },
+    { what: label("NHK News Web Easy", "news"), hour: 7, minutes: 15, chance: 0.4, amount: 0 },
+    { what: item(c.anime2, "anime"), hour: 19, minutes: 24, chance: 0.3, amount: 1 },
   ];
-  const durations = [2760, 1500, 5100, 3300, 1980, 4200];
-  return Array.from({ length: count }).map((_, i) => {
-    const item = pool[i % pool.length];
-    return {
-      id: `preview-session-${i}`,
-      mediaItemId: item.sourceId,
-      mediaType: item.mediaType,
-      label: null,
-      startedAt: offsets[i % offsets.length].toISOString(),
-      durationSeconds: durations[i % durations.length],
-      amount: item.mediaType === "manga" ? 24 : null,
-      amountUnit: item.mediaType === "manga" ? "chapters" : null,
-      notes: null,
-      title: item.title,
-      coverUrl: item.coverUrl,
-    };
-  });
+  const today = presetRange("today", "UTC").from;
+  const out: ReportSession[] = [];
+  for (let d = 13; d >= 0; d--) {
+    const day = addDays(today, -d);
+    habits.forEach((h, i) => {
+      const r = noise(d * 7 + i);
+      if (r > h.chance) return;
+      // Today only has what's already happened by the evening timer.
+      if (d === 0 && h.hour > 18) return;
+      const minutes = Math.round(h.minutes * (0.6 + noise(d * 13 + i) * 0.9));
+      const unit = UNIT_FOR[h.what.mediaType] ?? null;
+      out.push({
+        ...h.what,
+        startedAt: new Date(day.getTime() + (h.hour * 60 + Math.round(noise(d + i * 3) * 40)) * 60_000),
+        durationSeconds: minutes * 60,
+        amount: unit && h.amount ? Math.max(1, Math.round(h.amount * (minutes / h.minutes))) : null,
+        amountUnit: unit && h.amount ? unit : null,
+      });
+    });
+  }
+  return out.sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime());
 }
 
-/** The "Continue" rail: the most recent titles, as the real dashboard lists them. */
-export function buildContinueItems(pool: SearchResult[], count: number): QuickLogItem[] {
-  const labels = ["2h ago", "6h ago", "yesterday", "yesterday", "2 days ago", "3 days ago", "4 days ago", "5 days ago", "6 days ago", "1 week ago"];
-  return pool.slice(0, count).map((item, i) => ({
-    mediaItemId: `preview-${item.source}-${item.sourceId}`,
-    title: item.title,
-    titleNative: item.titleNative,
-    coverUrl: item.coverUrl,
-    type: item.mediaType,
-    lastLabel: labels[i % labels.length],
-    seconds: Math.round(3600 * (3 + noise(i + 11) * 40)),
-  }));
-}
+const hm = (d: Date) => `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
 
-/** The dashboard heatmap's input: the same fabricated year as the landing page's own heatmap. */
-export function buildHeatmapActivity(): HeatmapActivity {
-  const days = buildHeatmapDays();
+function toEntry(s: ReportSession, i: number): DemoEntry {
+  const end = new Date(s.startedAt.getTime() + s.durationSeconds * 1000);
+  const unit = s.amountUnit;
   return {
-    today: days[days.length - 1].key,
-    days: days.filter((d) => d.seconds > 0).map((d) => [d.key, d.seconds, d.sessions ?? 1]),
+    id: `demo-${i}`,
+    title: s.title ?? s.label ?? "",
+    mediaType: s.mediaType,
+    coverUrl: s.coverUrl,
+    range: `${hm(s.startedAt)} – ${hm(end)}`,
+    seconds: s.durationSeconds,
+    amount:
+      s.amount && unit
+        ? `${s.amount >= 1000 ? `${(s.amount / 1000).toFixed(1)}k` : s.amount} ${s.amount === 1 ? unit.replace(/s$/, "") : unit}`
+        : null,
   };
 }
 
-export function buildTypeBreakdown(): TypeRow[] {
-  return [
-    { mediaType: "anime", seconds: 231 * 3600 },
-    { mediaType: "visual_novel", seconds: 164 * 3600 },
-    { mediaType: "manga", seconds: 118 * 3600 },
-    { mediaType: "light_novel", seconds: 57 * 3600 },
-    { mediaType: "youtube", seconds: 29 * 3600 },
-    { mediaType: "podcast", seconds: 13 * 3600 },
-  ];
+export interface LandingDemo {
+  /** The running timer in the hero. */
+  timer: { title: string; mediaType: MediaType; coverUrl: string | null; startedAt: string };
+  days: DemoDay[];
+  week: { key: string; seconds: number; current: boolean; future: boolean }[];
+  report: Report;
+  /** Last-14-days sessions as calendar blocks for the week view (Mon–Sun of this week). */
+  calendar: { day: number; start: number; end: number; title: string; mediaType: MediaType }[];
+  calendarDays: string[];
 }
 
-// --- Library ---
+export function buildLandingDemo(pool: SearchResult[], now = new Date()): LandingDemo {
+  const sessions = fortnight(pool);
+  const c = cast(pool);
+  const todayKey = presetRange("today", "UTC", now).from.toISOString().slice(0, 10);
 
-const STATUS_CYCLE = ["active", "active", "finished", "planning", "active", "paused", "finished", "planning", "active"] as const;
-
-export function buildLibraryEntries(pool: SearchResult[], count: number): MediaCardData[] {
-  return Array.from({ length: count }).map((_, i) => {
-    const item = pool[i % pool.length];
-    const status = STATUS_CYCLE[i % STATUS_CYCLE.length];
-    const total = item.totalAmount ?? (item.mediaType === "anime" ? 24 : 180);
-    const progress = status === "finished" ? total : status === "planning" ? 0 : Math.round(total * (0.2 + noise(i) * 0.6));
+  // Today and yesterday, as the entry list groups them.
+  const byDay = new Map<string, ReportSession[]>();
+  for (const s of sessions) {
+    const k = s.startedAt.toISOString().slice(0, 10);
+    byDay.set(k, [...(byDay.get(k) ?? []), s]);
+  }
+  const keys = [...byDay.keys()].sort().reverse().slice(0, 2);
+  const yesterdayKey = addDays(new Date(`${todayKey}T00:00:00Z`), -1).toISOString().slice(0, 10);
+  const dayName = new Intl.DateTimeFormat("en", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" });
+  let n = 0;
+  const days = keys.map((k) => {
+    const list = byDay.get(k)!;
     return {
-      mediaItemId: `preview-${item.source}-${item.sourceId}`,
-      title: item.title,
-      titleNative: item.titleNative,
-      coverUrl: item.coverUrl,
-      type: item.mediaType,
-      status,
-      progress,
-      progressUnit: item.mediaType === "anime" ? "episodes" : item.mediaType === "manga" ? "chapters" : "pages",
-      totalAmount: total,
-      totalUnit: item.mediaType === "anime" ? "episodes" : item.mediaType === "manga" ? "chapters" : "pages",
-      rating: i % 3 === 0 ? 8 + (i % 2) : null,
+      label: k === todayKey ? "Today" : k === yesterdayKey ? "Yesterday" : dayName.format(new Date(`${k}T00:00:00Z`)),
+      seconds: list.reduce((a, s) => a + s.durationSeconds, 0),
+      entries: list.map((s) => toEntry(s, n++)),
     };
+  });
+
+  // This week, Monday first.
+  const monday = new Date(`${todayKey}T00:00:00Z`);
+  monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+  const weekKeys = eachDayKey(monday, addDays(monday, 7), "UTC");
+  const week = weekKeys.map((k) => ({
+    key: k,
+    seconds: (byDay.get(k) ?? []).reduce((a, s) => a + s.durationSeconds, 0),
+    current: k === todayKey,
+    future: k > todayKey,
+  }));
+
+  const report = buildReport({
+    sessions,
+    chartFrom: dayStart(eachDayKey(addDays(now, -13), addDays(now, 1), "UTC")[0], "UTC"),
+    chartTo: addDays(presetRange("today", "UTC", now).from, 1),
+    tz: "UTC",
+    now,
+  });
+
+  const calendar = sessions
+    .map((s) => {
+      const k = s.startedAt.toISOString().slice(0, 10);
+      const day = weekKeys.indexOf(k);
+      const start = s.startedAt.getUTCHours() * 60 + s.startedAt.getUTCMinutes();
+      return { day, start, end: Math.min(1440, start + s.durationSeconds / 60), title: s.title ?? s.label ?? "", mediaType: s.mediaType };
+    })
+    .filter((b) => b.day >= 0);
+
+  return {
+    timer: {
+      title: c.anime?.title ?? "Frieren: Beyond Journey's End",
+      mediaType: "anime",
+      coverUrl: c.anime?.coverUrl ?? null,
+      startedAt: new Date(now.getTime() - (38 * 60 + 12) * 1000).toISOString(),
+    },
+    days,
+    week,
+    report,
+    calendar,
+    calendarDays: weekKeys,
+  };
+}
+
+/** A shelf of real covers with fabricated progress, for the library section. */
+export function buildShelf(pool: SearchResult[], count: number) {
+  return pool.slice(0, count).map((item, i) => {
+    const total = item.totalAmount ?? (item.mediaType === "anime" ? 24 : 180);
+    const done = i % 4 === 2;
+    const progress = done ? total : Math.round(total * (0.15 + noise(i) * 0.7));
+    const unit = item.totalUnit ?? UNIT_FOR[item.mediaType] ?? "episodes";
+    return { key: `${item.source}-${item.sourceId}`, title: item.title, coverUrl: item.coverUrl, mediaType: item.mediaType, progress, total, unit, done };
   });
 }
 
-// --- Stats ---
-
+/** A year of fabricated activity for the heatmap: sparse a year ago, a habit by now. */
 export function buildHeatmapDays(): HeatmapDay[] {
   const range = presetRange("365d", "UTC");
   const keys = eachDayKey(range.from, range.to, "UTC");

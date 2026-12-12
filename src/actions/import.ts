@@ -6,6 +6,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { ENTRY_STATUSES, MEDIA_TYPES, mediaItems } from "@/db/schema";
 import { importRateLimit, jitenRateLimit } from "@/lib/import-rate-limit";
+import { isOthersManualItem } from "@/lib/item-access";
 import { MEDIA_TYPE_META } from "@/lib/media";
 import { applyJitenLink, ensureEntry, removeJitenLink, upsertExternalItem } from "@/lib/media-upsert";
 import { requireUser } from "@/lib/session";
@@ -100,7 +101,7 @@ export async function searchJitenForItem(mediaItemId: string, query?: string): P
   const tooMany = limited(user.id, jitenRateLimit);
   if (tooMany) return { ok: false, error: tooMany };
   const item = await db.query.mediaItems.findFirst({ where: eq(mediaItems.id, mediaItemId) });
-  if (!item) return { ok: false, error: "Not found" };
+  if (!item || isOthersManualItem(item, user.id)) return { ok: false, error: "Not found" };
 
   const q = (query?.trim() || item.titleNative || item.title).slice(0, 200);
   try {
@@ -138,7 +139,7 @@ export async function linkJitenDeck(mediaItemId: string, deckId: number): Promis
   const tooMany = limited(user.id, jitenRateLimit);
   if (tooMany) return { ok: false, error: tooMany };
   const item = await db.query.mediaItems.findFirst({ where: eq(mediaItems.id, mediaItemId) });
-  if (!item) return { ok: false, error: "Not found" };
+  if (!item || isOthersManualItem(item, user.id)) return { ok: false, error: "Not found" };
 
   let jiten: JitenStats;
   try {
@@ -159,7 +160,7 @@ export async function unlinkJitenDeck(mediaItemId: string): Promise<ActionResult
   const user = await requireUser();
   if (!UUID.safeParse(mediaItemId).success) return { ok: false, error: "Not found" };
   const item = await db.query.mediaItems.findFirst({ where: eq(mediaItems.id, mediaItemId) });
-  if (!item) return { ok: false, error: "Not found" };
+  if (!item || isOthersManualItem(item, user.id)) return { ok: false, error: "Not found" };
 
   await removeJitenLink(db, item);
   console.info("[jiten] unlinked", { userId: user.id, mediaItemId });
@@ -176,6 +177,8 @@ export async function setJpdbLink(mediaItemId: string, url: string | null): Prom
   if (!UUID.safeParse(mediaItemId).success) return { ok: false, error: "Not found" };
   const canonical = url === null ? null : parseJpdbUrl(url);
   if (url !== null && !canonical) return { ok: false, error: "That isn't a jpdb.io media page link." };
+  const item = await db.query.mediaItems.findFirst({ where: eq(mediaItems.id, mediaItemId), columns: { source: true, createdBy: true } });
+  if (!item || isOthersManualItem(item, user.id)) return { ok: false, error: "Not found" };
 
   const links = canonical
     ? sql`coalesce(${mediaItems.metadata}->'links', '{}'::jsonb) || ${JSON.stringify({ jpdb: canonical })}::jsonb`

@@ -1,47 +1,61 @@
 import { Suspense } from "react";
-import { formatDuration } from "@/lib/format";
+import { Download } from "lucide-react";
+import { dayKey } from "@/lib/dates";
 import { getSessionsInRange } from "@/lib/queries";
+import { categoryOf, parseCategory } from "@/lib/categories";
 import { resolveRange } from "@/lib/range-params";
 import { requireUser } from "@/lib/session";
 import { getLibraryPicks } from "@/lib/view-models";
-import { PageHeader } from "@/components/layout/page-header";
-import { LogSessionButton } from "@/components/sessions/log-session-button";
-import { SessionList } from "@/components/sessions/session-list";
+import { RangeBar } from "@/components/reports/range-bar";
 import { toSessionView } from "@/components/sessions/types";
-import { RangePicker } from "@/components/stats/range-picker";
+import { DetailedList } from "@/components/tracker/detailed-list";
 
-export const metadata = { title: "Log" };
-
-export default async function LogPage(props: PageProps<"/log">) {
-  const user = await requireUser();
-  const tz = user.timezone ?? "UTC";
-  const sp = await props.searchParams;
-  const range = resolveRange(
-    { range: str(sp.range), from: str(sp.from), to: str(sp.to) },
-    tz,
-    "30d",
-  );
-
-  const [picks, sessions] = await Promise.all([getLibraryPicks(user.id), getSessionsInRange(user.id, range.from, range.to)]);
-  const total = sessions.reduce((a, s) => a + s.durationSeconds, 0);
-
-  return (
-    <div>
-      <PageHeader
-        title="Log"
-        description={`${range.label} · ${sessions.length} session${sessions.length === 1 ? "" : "s"} · ${formatDuration(total)}`}
-        actions={<LogSessionButton entries={picks} tz={tz} />}
-      />
-      <div className="mb-6">
-        <Suspense>
-          <RangePicker current={range.preset} from={range.fromKey} to={range.toKey} />
-        </Suspense>
-      </div>
-      <SessionList sessions={sessions.map(toSessionView)} entries={picks} tz={tz} emptyText="No sessions in this range." />
-    </div>
-  );
-}
+export const metadata = { title: "Detailed report" };
 
 function str(v: string | string[] | undefined) {
   return Array.isArray(v) ? v[0] : v;
+}
+
+/** Reports → Detailed: every entry in the chosen period, editable in place, with a CSV export. */
+export default async function DetailedReportPage(props: PageProps<"/log">) {
+  const user = await requireUser();
+  const tz = user.timezone ?? "UTC";
+  const sp = await props.searchParams;
+  const now = new Date();
+  const range = resolveRange({ range: str(sp.range), from: str(sp.from), to: str(sp.to), offset: str(sp.offset) }, tz, "week", now);
+
+  const [picks, sessions] = await Promise.all([getLibraryPicks(user.id), getSessionsInRange(user.id, range.from, range.to)]);
+  const category = parseCategory(str(sp.cat));
+  const filtered = category ? sessions.filter((s) => categoryOf(s.mediaType) === category) : sessions;
+
+  return (
+    <div className="grid gap-6">
+      <Suspense>
+        <RangeBar
+          view="detailed"
+          preset={range.preset}
+          offset={range.offset}
+          steppable={range.steppable}
+          label={range.label}
+          from={range.fromKey}
+          to={range.toKey}
+          category={category}
+        />
+      </Suspense>
+
+      <DetailedList
+        sessions={filtered.map(toSessionView)}
+        entries={picks}
+        tz={tz}
+        todayKey={dayKey(now, tz)}
+        groupByWeek={range.preset !== "today"}
+      />
+      <a
+        href="/api/account/export/sessions.csv"
+        className="inline-flex h-8 items-center gap-1.5 justify-self-start rounded-md border border-border bg-surface px-3 text-xs font-medium transition-colors hover:bg-muted"
+      >
+        <Download className="size-3.5" /> Export all entries as CSV
+      </a>
+    </div>
+  );
 }

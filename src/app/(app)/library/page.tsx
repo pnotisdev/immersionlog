@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/layout/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { AddMediaDialog } from "@/components/library/add-media-dialog";
+import { BulkImportDialog } from "@/components/library/bulk-import-dialog";
 import { LibraryBrowser } from "@/components/library/library-browser";
 
 export const metadata = { title: "Library" };
@@ -17,6 +18,7 @@ export default async function LibraryPage(props: PageProps<"/library">) {
   const sp = await props.searchParams;
   const statusParam = str(sp.status);
   const typeParam = str(sp.type);
+  const openImport = str(sp.import) === "1";
   const status = (ENTRY_STATUSES as readonly string[]).includes(statusParam ?? "") ? (statusParam as EntryStatus) : undefined;
   const type = (MEDIA_TYPES as readonly string[]).includes(typeParam ?? "") ? (typeParam as MediaType) : undefined;
 
@@ -36,6 +38,7 @@ export default async function LibraryPage(props: PageProps<"/library">) {
             <Button render={<Link href="/discover" />} nativeButton={false} variant="outline">
               <Compass /> Discover
             </Button>
+            <BulkImportDialog defaultOpen={openImport} />
             <AddMediaDialog />
           </>
         }

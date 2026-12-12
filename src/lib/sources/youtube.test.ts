@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { ImportError } from "./types";
-import { fromApi, fromOEmbed, parseYouTubeDuration } from "./youtube";
+import { fromApi, fromOEmbed, fromPlaylistApi, parseYouTubeDuration, parseYouTubeUrl, searchYouTube } from "./youtube";
 
 const parsed = { sourceId: "dQw4w9WgXcQ", canonicalUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" };
 
@@ -52,5 +52,42 @@ describe("YouTube", () => {
 
   it("refuses a video with no title", () => {
     expect(() => fromOEmbed({}, parsed)).toThrow(ImportError);
+  });
+
+  it("parses playlist URLs and builds playlist metadata", () => {
+    const p = parseYouTubeUrl(new URL("https://www.youtube.com/playlist?list=PL9o097f1ABCDEF1234"));
+    expect(p).toEqual({
+      sourceId: "playlist:PL9o097f1ABCDEF1234",
+      canonicalUrl: "https://www.youtube.com/playlist?list=PL9o097f1ABCDEF1234",
+    });
+    const { result } = fromPlaylistApi(
+      {
+        snippet: {
+          title: "Comprehensible Japanese — Complete Beginner",
+          channelTitle: "Comprehensible Japanese",
+          channelId: "UCabc",
+          publishedAt: "2022-03-10T00:00:00Z",
+          thumbnails: { high: { url: "https://i.ytimg.com/vi/x/hqdefault.jpg" } },
+        },
+        contentDetails: { itemCount: 42 },
+      },
+      p!,
+    );
+    expect(result.totalAmount).toBe(42);
+    expect(result.totalUnit).toBe("episodes");
+    expect(result.metadata?.details).toMatchObject({ Channel: "Comprehensible Japanese", Videos: "42" });
+  });
+
+  const prevKey = process.env.YOUTUBE_API_KEY;
+  afterEach(() => {
+    if (prevKey === undefined) delete process.env.YOUTUBE_API_KEY;
+    else process.env.YOUTUBE_API_KEY = prevKey;
+  });
+
+  it("returns a helpful warning for searchYouTube when YOUTUBE_API_KEY is unset", async () => {
+    delete process.env.YOUTUBE_API_KEY;
+    const res = await searchYouTube("Nihongo con Teppei");
+    expect(res.results).toEqual([]);
+    expect(res.warning).toContain("YOUTUBE_API_KEY");
   });
 });

@@ -4,6 +4,7 @@
 // bring its own <html>/<body> and re-import the styles/fonts the root layout
 // normally provides — see node_modules/next/dist/docs/.../error.md.
 import { useEffect } from "react";
+import { reportClientError } from "@/lib/report-client-error";
 import { Geist } from "next/font/google";
 import "./globals.css";
 
@@ -18,6 +19,7 @@ export default function GlobalError({
 }) {
   useEffect(() => {
     console.error(error);
+    reportClientError(error, "global");
   }, [error]);
 
   return (

@@ -1,15 +1,20 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import type { LibraryPick } from "@/components/library/types";
-import { SessionForm } from "./session-form";
+import { EntryBar } from "@/components/tracker/entry-bar";
+import type { TrackerData } from "@/components/tracker/types";
 
 /** Thin client wrapper so the /log/new page can stay a server component. */
-export function NewLogForm({ entries, tz }: { entries: LibraryPick[]; tz: string }) {
+export function NewLogForm({ data, timerRunning }: { data: TrackerData; timerRunning: boolean }) {
   const router = useRouter();
   return (
-    <div className="max-w-[560px]">
-      <SessionForm entries={entries} tz={tz} onDone={() => router.push("/log")} />
-    </div>
+    <EntryBar
+      data={data}
+      timer={null}
+      variant="stacked"
+      manualOnly={timerRunning}
+      autoFocus
+      onDone={() => router.push("/dashboard")}
+    />
   );
 }
