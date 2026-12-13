@@ -600,6 +600,22 @@ rt {
 }
 
 /*
+ * Title pages: a faint wash of the cover's own colour behind the header, and a shadow of
+ * it under the poster. --tint is one colour per cover (src/lib/cover-tint.ts), held to mid
+ * lightness, so the same mix works on paper and graphite; it only ever colours the
+ * background, never text, buttons or the accent.
+ */
+.cover-wash {
+  background: radial-gradient(ellipse 75% 100% at 50% 0%, color-mix(in oklab, var(--tint) 16%, transparent), transparent 72%);
+}
+.dark .cover-wash {
+  background: radial-gradient(ellipse 75% 100% at 50% 0%, color-mix(in oklab, var(--tint) 24%, transparent), transparent 72%);
+}
+.cover-glow {
+  box-shadow: 0 28px 56px -24px color-mix(in oklab, var(--tint, #000) 65%, transparent);
+}
+
+/*
  * Adult covers (src/lib/adult-cover.ts) carry a #adult fragment: raw in an <img src>,
  * percent-encoded inside a /_next/image URL. Blurred unless the viewer opted in
  * (Settings → "Show adult covers" sets data-adult-covers="show" on <html> and on the

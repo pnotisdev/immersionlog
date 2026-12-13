@@ -1,9 +1,10 @@
-import { cache } from "react";
+import { cache, type CSSProperties } from "react";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { ExternalLink } from "lucide-react";
+import { coverTint } from "@/lib/cover-tint";
 import { formatDuration, formatNumber } from "@/lib/format";
 import { MEDIA_TYPE_META, SOURCE_LABELS, UNIT_LABELS } from "@/lib/media";
 import { existingItemsFor, getTitleComparison, type TitleComparison } from "@/lib/learner-picks";
@@ -25,8 +26,10 @@ import { Panel } from "@/components/layout/panel";
 import { ExternalLinks, safeLinks } from "@/components/media/external-links";
 import { JitenCard } from "@/components/media/jiten-card";
 import { isVndbImage, Poster, shouldBypassImageOptimizer } from "@/components/media/poster";
+import { Rail } from "@/components/media/scroll-rail";
 import { TmdbLogo } from "@/components/media/tmdb-logo";
 import { StatStrip } from "@/components/stats/stat-strip";
+import { cn } from "@/lib/utils";
 
 // Community difficulty votes are 1-5 (src/components/media/difficulty-vote.tsx).
 const DIFFICULTY_LABELS = ["Very easy", "Easy", "Just right", "Hard", "Very hard"];
@@ -110,8 +113,15 @@ export default async function TitlePage(props: PageProps<"/titles/[slug]">) {
   // The source's own key art (AniList banners), when there is one. Adult covers are blurred
   // by their URL fragment and banners don't carry it, so those titles go without.
   const banner = item.bannerUrl && !isAdult(item) ? item.bannerUrl : null;
+  // Without key art, the cover itself fills the banner, blurred into a wash of its own
+  // colours (the way ArtBanner treats portrait covers on profiles).
+  const coverArt = !banner && item.coverUrl && !isAdult(item) ? item.coverUrl : null;
+  const art = banner ?? coverArt;
 
-  const comparison: TitleComparison | null = jiten ? await getTitleComparison(jiten, item.type) : null;
+  const [comparison, tint]: [TitleComparison | null, string | null] = await Promise.all([
+    jiten ? getTitleComparison(jiten, item.type) : null,
+    isAdult(item) ? null : coverTint(item.coverUrl),
+  ]);
   const easierItems = comparison ? await existingItemsFor(comparison.easier) : new Map();
   const speech = comparison?.slowerThan != null ? (jiten?.speechSpeed ?? null) : null;
 
@@ -119,7 +129,8 @@ export default async function TitlePage(props: PageProps<"/titles/[slug]">) {
 
   const stripStats = [
     ...(item.totalAmount && item.totalUnit ? [{ label: "Length", value: `${formatNumber(item.totalAmount)} ${UNIT_LABELS[item.totalUnit]}` }] : []),
-    ...(jiten?.characterCount ? [{ label: "Characters", value: formatNumber(jiten.characterCount) }] : []),
+    // The hero size only while it fits a phone's half-width cell: seven digits and up get cut off there.
+    ...(jiten?.characterCount ? [{ label: "Characters", value: formatNumber(jiten.characterCount), hero: jiten.characterCount < 1_000_000 }] : []),
     ...(jiten?.uniqueKanji ? [{ label: "Unique kanji", value: formatNumber(jiten.uniqueKanji) }] : []),
     { label: "Learners", value: formatNumber(stats.learners), hint: stats.learners ? `${formatDuration(stats.seconds)} logged` : "be the first" },
   ].slice(0, 4);
@@ -175,8 +186,12 @@ export default async function TitlePage(props: PageProps<"/titles/[slug]">) {
     ...(additionalProperty.length ? { additionalProperty } : {}),
   };
 
+  const showDifficulty = !!(communityDifficulty || jiten?.difficulty != null || speech != null || stats.avgSecondsToFinish != null || stats.finished > 0);
+
   return (
-    <div className="mx-auto grid max-w-4xl gap-8">
+    // isolate: the cover wash sits at z -10 inside this page, never behind the layout's own background.
+    <div className="relative isolate mx-auto grid max-w-5xl gap-10" style={tint ? ({ "--tint": tint } as CSSProperties) : undefined}>
+      {tint && <div aria-hidden className="cover-wash pointer-events-none absolute inset-x-0 -top-10 -z-10 h-[42rem]" />}
       <JsonLd
         data={[
           schema,
@@ -193,7 +208,7 @@ export default async function TitlePage(props: PageProps<"/titles/[slug]">) {
         ]}
       />
 
-      <nav aria-label="Breadcrumb" className="text-meta text-dim">
+      <nav aria-label="Breadcrumb" className="-mb-4 text-meta text-dim">
         <Link href="/titles" className="hover:text-foreground">
           Titles
         </Link>{" "}
@@ -201,30 +216,42 @@ export default async function TitlePage(props: PageProps<"/titles/[slug]">) {
       </nav>
 
       <div>
-        {/* The same key-art banner as /media/[id]: the art fades into the page under the title. */}
-        {banner && (
-          <div className="relative h-36 overflow-hidden rounded-2xl bg-muted sm:h-56">
-            <Image
-              src={banner}
-              alt=""
-              fill
-              priority
-              sizes="(min-width: 896px) 896px, 100vw"
-              unoptimized={shouldBypassImageOptimizer(banner)}
-              referrerPolicy={isVndbImage(banner) ? "no-referrer" : undefined}
-              className="object-cover"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-background via-background/55 via-35% to-transparent" />
+        {/* Key art (or the blurred cover) dissolving into the page, rather than a box with a
+            fade to a flat colour: with the cover wash behind it there is no seam. */}
+        {art && (
+          <div className="relative h-44 overflow-hidden rounded-2xl [mask-image:linear-gradient(to_bottom,black_45%,transparent)] sm:h-72">
+            {banner ? (
+              <Image
+                src={banner}
+                alt=""
+                fill
+                priority
+                sizes="(min-width: 1024px) 1024px, 100vw"
+                unoptimized={shouldBypassImageOptimizer(banner)}
+                referrerPolicy={isVndbImage(banner) ? "no-referrer" : undefined}
+                className="object-cover"
+              />
+            ) : (
+              <Image
+                src={coverArt!}
+                alt=""
+                fill
+                priority
+                sizes="240px"
+                unoptimized={shouldBypassImageOptimizer(coverArt!)}
+                referrerPolicy={isVndbImage(coverArt!) ? "no-referrer" : undefined}
+                className="scale-125 object-cover opacity-70 blur-2xl saturate-150 dark:opacity-35 dark:saturate-200"
+              />
+            )}
           </div>
         )}
 
-        {/* With a banner, the poster rises into it the way it does on /media/[id]; the text
-            column is pushed back down so it starts under the art. */}
-        <header className={banner ? "relative -mt-16 flex gap-5 sm:-mt-24 sm:px-6" : "flex gap-5"}>
-          <div className="w-28 shrink-0 sm:w-40">
-            <Poster src={item.coverUrl} title={item.title} type={item.type} sizes="160px" priority />
+        {/* With art, the poster rises into it; the text column is pushed back down so it starts under the art. */}
+        <header className={art ? "relative -mt-20 flex gap-5 sm:-mt-36 sm:gap-8 sm:px-8" : "flex gap-5 sm:gap-8"}>
+          <div className="w-32 shrink-0 sm:w-52">
+            <Poster src={item.coverUrl} title={item.title} type={item.type} sizes="208px" priority className="cover-glow" />
           </div>
-          <div className={banner ? "min-w-0 flex-1 pt-16 sm:pt-24" : "min-w-0 flex-1"}>
+          <div className={art ? "min-w-0 flex-1 pt-20 sm:pt-36" : "min-w-0 flex-1"}>
             <p className="text-meta text-dim">
               {meta.label}
               {item.year ? ` · ${item.year}` : ""}
@@ -270,148 +297,141 @@ export default async function TitlePage(props: PageProps<"/titles/[slug]">) {
 
       <StatStrip stats={stripStats} />
 
+      {(showDifficulty || chars) && (
+        <div className={cn("grid gap-10", showDifficulty && chars && "lg:grid-cols-2")}>
+          {showDifficulty && (
+            <Panel plain title="Difficulty and time to finish">
+              <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
+                {communityDifficulty && (
+                  <div>
+                    <dt className="text-meta text-dim">Learners rate it</dt>
+                    <dd className="mt-0.5 text-h2 font-semibold">{communityDifficulty}</dd>
+                    <dd className="text-meta text-dim">{stats.difficulty.count} votes</dd>
+                  </div>
+                )}
+                {jiten?.difficulty != null && (
+                  <div>
+                    <dt className="text-meta text-dim">Jiten.moe estimate</dt>
+                    <dd className="mt-0.5 text-h2 font-semibold tabular-nums">{jiten.difficulty.toFixed(1)} / 5</dd>
+                    {comparison?.easierThan != null && (
+                      <dd className="text-meta text-dim">{comparedLine(comparison.easierThan, "Easier", "Harder", comparison.typePlural)}</dd>
+                    )}
+                  </div>
+                )}
+                {speech != null && comparison?.slowerThan != null && (
+                  <div>
+                    <dt className="text-meta text-dim">Speech speed</dt>
+                    <dd className="mt-0.5 text-h2 font-semibold tabular-nums">{Math.round(speech)} mora/min</dd>
+                    <dd className="text-meta text-dim">{comparedLine(comparison.slowerThan, "Slower", "Faster", comparison.typePlural)}</dd>
+                  </div>
+                )}
+                {stats.avgSecondsToFinish != null && (
+                  <div>
+                    <dt className="text-meta text-dim">Average time to finish</dt>
+                    <dd className="mt-0.5 text-h2 font-semibold">{formatDuration(stats.avgSecondsToFinish)}</dd>
+                  </div>
+                )}
+                {stats.finished > 0 && (
+                  <div>
+                    <dt className="text-meta text-dim">Finished it</dt>
+                    <dd className="mt-0.5 text-h2 font-semibold">
+                      {stats.finished} {stats.finished === 1 ? "learner" : "learners"}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+              {stats.avgSecondsToFinish == null && stats.finished > 0 && (
+                <p className="mt-4 text-meta text-dim">An average time to finish appears once {MIN_FOR_AVERAGE} learners have finished it.</p>
+              )}
+            </Panel>
+          )}
+
+          {chars ? (
+            <Panel plain title="How long it takes to read" description={`${formatNumber(chars)} characters, by reading speed`}>
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-left text-meta text-dim">
+                    <th className="pb-2 font-normal">Reading speed</th>
+                    <th className="pb-2 font-normal">Characters an hour</th>
+                    <th className="pb-2 text-right font-normal">Time</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {SPEEDS.map((s) => (
+                    <tr key={s.cph} className="border-t border-border">
+                      <td className="py-2">{s.label}</td>
+                      <td className="py-2 tabular-nums">{formatNumber(s.cph)}</td>
+                      <td className="py-2 text-right font-medium tabular-nums">{hoursLabel(chars / s.cph)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="mt-3 text-meta text-dim">
+                Rough bands. Your own speed shows up in your stats once you log a few reading sessions with a character count.
+                Character count from{" "}
+                <a href="https://jiten.moe" target="_blank" rel="noreferrer" className="underline hover:text-foreground">
+                  Jiten.moe
+                </a>
+                .
+              </p>
+            </Panel>
+          ) : null}
+        </div>
+      )}
+
+      {comparison && comparison.easier.length >= 3 && (
+        <Rail title="Similar titles at an easier difficulty">
+          {comparison.easier.map((p) => {
+            const meta = p.difficulty != null ? `Difficulty ${p.difficulty.toFixed(1)}/5` : undefined;
+            const existing = easierItems.get(p.deckId);
+            // Its own public page when there is one; otherwise a signed-in visitor adds it the
+            // way Discover does, and anyone else gets Jiten's page for it.
+            if (!existing && signedIn) {
+              return <DiscoverTile key={p.deckId} item={p.result} meta={meta} className="w-[152px] shrink-0" />;
+            }
+            const tile = (
+              <>
+                <Poster src={p.result.coverUrl} title={p.result.title} type={p.result.mediaType} sizes="152px" />
+                <span className="mt-1.5 line-clamp-2 h-10 text-h3 leading-snug font-semibold group-hover:text-primary">{existing?.title ?? p.result.title}</span>
+                {meta && <span className="block truncate text-meta text-dim">{meta}</span>}
+              </>
+            );
+            return existing ? (
+              <Link key={p.deckId} href={titlePath(existing)} className="group block w-[152px] shrink-0">
+                {tile}
+              </Link>
+            ) : (
+              <a key={p.deckId} href={p.result.externalUrl ?? "#"} target="_blank" rel="noreferrer" className="group block w-[152px] shrink-0">
+                {tile}
+              </a>
+            );
+          })}
+        </Rail>
+      )}
+
       {/* The same Jiten.moe card as the media page, read-only: every stat Jiten has for it. */}
       {jiten && (
-        <Panel title="Jiten.moe">
+        <Panel plain title="Jiten.moe">
           <JitenCard mediaItemId={item.id} stats={jiten} deckUrl={jitenUrl} defaultQuery={item.titleNative ?? item.title} readOnly />
         </Panel>
       )}
 
-      {chars ? (
-        <Panel title="How long it takes to read" description={`${formatNumber(chars)} characters, by reading speed`}>
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-meta text-dim">
-                <th className="pb-2 font-normal">Reading speed</th>
-                <th className="pb-2 font-normal">Characters an hour</th>
-                <th className="pb-2 text-right font-normal">Time</th>
-              </tr>
-            </thead>
-            <tbody>
-              {SPEEDS.map((s) => (
-                <tr key={s.cph} className="border-t border-border">
-                  <td className="py-2">{s.label}</td>
-                  <td className="py-2 tabular-nums">{formatNumber(s.cph)}</td>
-                  <td className="py-2 text-right font-medium tabular-nums">{hoursLabel(chars / s.cph)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="mt-3 text-meta text-dim">
-            Rough bands. Your own speed shows up in your stats once you log a few reading sessions with a character count.
-            Character count from{" "}
-            <a href="https://jiten.moe" target="_blank" rel="noreferrer" className="underline hover:text-foreground">
-              Jiten.moe
-            </a>
-            .
-          </p>
-        </Panel>
-      ) : null}
-
-      {(communityDifficulty || jiten?.difficulty != null || speech != null || stats.avgSecondsToFinish != null || stats.finished > 0) && (
-        <Panel title="Difficulty and time to finish">
-          <dl className="grid gap-3 text-sm sm:grid-cols-2">
-            {communityDifficulty && (
-              <div>
-                <dt className="text-meta text-dim">Learners rate it</dt>
-                <dd className="font-medium">
-                  {communityDifficulty} <span className="text-dim">({stats.difficulty.count} votes)</span>
-                </dd>
-              </div>
-            )}
-            {jiten?.difficulty != null && (
-              <div>
-                <dt className="text-meta text-dim">Jiten.moe estimate</dt>
-                <dd className="font-medium tabular-nums">{jiten.difficulty.toFixed(1)} / 5</dd>
-                {comparison?.easierThan != null && (
-                  <dd className="text-meta text-dim">{comparedLine(comparison.easierThan, "Easier", "Harder", comparison.typePlural)}</dd>
-                )}
-              </div>
-            )}
-            {speech != null && comparison?.slowerThan != null && (
-              <div>
-                <dt className="text-meta text-dim">Speech speed</dt>
-                <dd className="font-medium tabular-nums">{Math.round(speech)} mora/min</dd>
-                <dd className="text-meta text-dim">{comparedLine(comparison.slowerThan, "Slower", "Faster", comparison.typePlural)}</dd>
-              </div>
-            )}
-            {stats.avgSecondsToFinish != null && (
-              <div>
-                <dt className="text-meta text-dim">Average time to finish</dt>
-                <dd className="font-medium">{formatDuration(stats.avgSecondsToFinish)}</dd>
-              </div>
-            )}
-            {stats.finished > 0 && (
-              <div>
-                <dt className="text-meta text-dim">Finished it</dt>
-                <dd className="font-medium">
-                  {stats.finished} {stats.finished === 1 ? "learner" : "learners"}
-                </dd>
-              </div>
-            )}
-          </dl>
-          {stats.avgSecondsToFinish == null && stats.finished > 0 && (
-            <p className="mt-3 text-meta text-dim">An average time to finish appears once {MIN_FOR_AVERAGE} learners have finished it.</p>
-          )}
-        </Panel>
-      )}
-
-      {comparison && comparison.easier.length >= 3 && (
-        <section>
-          <h2 className="text-h3 font-semibold">Similar titles at an easier difficulty</h2>
-          <ul className="mt-3 grid grid-cols-3 gap-4 sm:grid-cols-4 md:grid-cols-8">
-            {comparison.easier.map((p) => {
-              const meta = p.difficulty != null ? `Difficulty ${p.difficulty.toFixed(1)}/5` : undefined;
-              const existing = easierItems.get(p.deckId);
-              // Its own public page when there is one; otherwise a signed-in visitor adds it the
-              // way Discover does, and anyone else gets Jiten's page for it.
-              if (!existing && signedIn) {
-                return (
-                  <li key={p.deckId}>
-                    <DiscoverTile item={p.result} meta={meta} />
-                  </li>
-                );
-              }
-              const tile = (
-                <>
-                  <Poster src={p.result.coverUrl} title={p.result.title} type={p.result.mediaType} sizes="120px" />
-                  <span className="mt-1.5 line-clamp-2 h-10 text-h3 leading-snug font-semibold group-hover:text-primary">{existing?.title ?? p.result.title}</span>
-                  {meta && <span className="block truncate text-meta text-dim">{meta}</span>}
-                </>
-              );
-              return (
-                <li key={p.deckId}>
-                  {existing ? (
-                    <Link href={titlePath(existing)} className="group block">
-                      {tile}
-                    </Link>
-                  ) : (
-                    <a href={p.result.externalUrl ?? "#"} target="_blank" rel="noreferrer" className="group block">
-                      {tile}
-                    </a>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
-
       {item.description && (
-        <section>
-          <h2 className="text-h3 font-semibold">About</h2>
-          <p className="mt-2 max-w-prose text-sm leading-relaxed text-muted-foreground">{item.description}</p>
+        <Panel plain title="About">
+          <p className="max-w-prose text-sm leading-relaxed text-muted-foreground">{item.description}</p>
           {links.length > 0 && (
             <div className="mt-3">
               <ExternalLinks links={links} />
             </div>
           )}
-        </section>
+        </Panel>
       )}
 
       <section aria-labelledby="title-faq">
-        <h2 id="title-faq" className="text-h3 font-semibold">Quick answers</h2>
-        <dl className="mt-3 grid gap-4 rounded-lg border border-border bg-surface p-5 text-sm">
+        <h2 id="title-faq" className="section-title">
+          Quick answers
+        </h2>
+        <dl className="mt-3 grid gap-5 text-sm">
           {titleFaq.map((f) => (
             <div key={f.q}>
               <dt className="font-medium text-foreground">{f.q}</dt>
@@ -441,19 +461,14 @@ export default async function TitlePage(props: PageProps<"/titles/[slug]">) {
       )}
 
       {related.length > 0 && (
-        <section>
-          <h2 className="text-h3 font-semibold">More {meta.label.toLowerCase()} on immersionlog</h2>
-          <ul className="mt-3 grid grid-cols-3 gap-4 sm:grid-cols-4 md:grid-cols-8">
-            {related.map((r) => (
-              <li key={r.id}>
-                <Link href={titlePath(r)} className="group grid gap-1.5">
-                  <Poster src={r.coverUrl} title={r.title} type={r.type} sizes="120px" />
-                  <span className="line-clamp-2 text-xs group-hover:text-foreground">{r.title}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
+        <Rail title={`More ${meta.label.toLowerCase()} on immersionlog`}>
+          {related.map((r) => (
+            <Link key={r.id} href={titlePath(r)} className="group block w-[152px] shrink-0">
+              <Poster src={r.coverUrl} title={r.title} type={r.type} sizes="152px" />
+              <span className="mt-1.5 line-clamp-2 h-10 text-h3 leading-snug font-semibold group-hover:text-primary">{r.title}</span>
+            </Link>
+          ))}
+        </Rail>
       )}
     </div>
   );

@@ -10,6 +10,9 @@ import { cn } from "@/lib/utils";
  *
  * `flush` drops the body's side padding for lists whose rows run edge to edge with
  * their own dividers (sessions, feed items); their rows carry the padding instead.
+ *
+ * `plain` drops the box: a section heading at h2 size and the body under it, for pages
+ * where the artwork should carry the page rather than a stack of identical cards.
  */
 export function Panel({
   title,
@@ -19,6 +22,7 @@ export function Panel({
   className,
   bodyClassName,
   flush = false,
+  plain = false,
   id,
 }: {
   title?: ReactNode;
@@ -28,9 +32,26 @@ export function Panel({
   className?: string;
   bodyClassName?: string;
   flush?: boolean;
+  plain?: boolean;
   id?: string;
 }) {
   const hasHeader = title != null || action != null;
+  if (plain) {
+    return (
+      <section id={id} className={cn("min-w-0", className)}>
+        {hasHeader && (
+          <header className="mb-3 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+            <div className="min-w-0">
+              {title != null && <h2 className="section-title">{title}</h2>}
+              {description != null && <div className="mt-0.5 text-meta text-dim">{description}</div>}
+            </div>
+            {action != null && <div className="flex shrink-0 items-center gap-2">{action}</div>}
+          </header>
+        )}
+        <div className={bodyClassName}>{children}</div>
+      </section>
+    );
+  }
   return (
     <section id={id} className={cn("min-w-0 rounded-xl border border-border bg-surface shadow-xs dark:shadow-none", className)}>
       {hasHeader && (
