@@ -1,20 +1,20 @@
-import Image from "next/image";
+import type { CSSProperties } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { canEditItemTotal, isOthersManualItem } from "@/lib/item-access";
 import { ExternalLink } from "lucide-react";
+import { coverTint } from "@/lib/cover-tint";
 import { getDifficultyStats, getMyDifficultyVote } from "@/lib/difficulty-queries";
 import { formatDuration, formatNumber } from "@/lib/format";
 import { MEDIA_TYPE_META, SOURCE_LABELS, UNIT_LABELS } from "@/lib/media";
 import { listMilestonesForEntry } from "@/lib/milestones-queries";
 import { getLibraryEntry, getMediaItem, getSessionsForItem } from "@/lib/queries";
 import { getMediaCommunity } from "@/lib/social-queries";
-import { titlePath } from "@/lib/titles";
+import { isAdult, titlePath } from "@/lib/titles";
 import { requireUser } from "@/lib/session";
 import { jpdbEnabled } from "@/lib/sources/jpdb";
 import type { JitenStats } from "@/lib/sources/types";
 import { getActiveTimerView, getLibraryPicks } from "@/lib/view-models";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AddToLibraryButton } from "@/components/library/add-to-library-button";
 import { EntryEditor } from "@/components/library/entry-editor";
@@ -24,8 +24,9 @@ import { DifficultyVote } from "@/components/media/difficulty-vote";
 import { ExternalLinks, safeLinks } from "@/components/media/external-links";
 import { JitenCard } from "@/components/media/jiten-card";
 import { JpdbLinkControl } from "@/components/media/jpdb-link";
-import { isVndbImage, Poster, shouldBypassImageOptimizer } from "@/components/media/poster";
+import { TitleHeader } from "@/components/media/title-header";
 import { TmdbLogo } from "@/components/media/tmdb-logo";
+import { Panel } from "@/components/layout/panel";
 import { Avatar } from "@/components/ranking/avatar";
 import { LogSessionButton } from "@/components/sessions/log-session-button";
 import { SessionList } from "@/components/sessions/session-list";
@@ -50,7 +51,8 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
   const item = await getMediaItem(id);
   if (!item) notFound();
 
-  const [entry, sessions, picks, community, difficulty, myVote, rawTimer] = await Promise.all([
+  const adult = isAdult(item);
+  const [entry, sessions, picks, community, difficulty, myVote, rawTimer, tint] = await Promise.all([
     getLibraryEntry(user.id, id),
     getSessionsForItem(user.id, id),
     getLibraryPicks(user.id),
@@ -58,6 +60,7 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
     getDifficultyStats(id),
     getMyDifficultyVote(user.id, id),
     getActiveTimerView(user.id),
+    adult ? null : coverTint(item.coverUrl),
   ]);
   const timer =
     rawTimer && rawTimer.mediaItemId
@@ -87,7 +90,6 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
   }));
 
   const meta = MEDIA_TYPE_META[item.type];
-  const art = item.bannerUrl ?? item.coverUrl;
 
   // Written by the URL importers and the Jiten link (src/lib/sources/types.ts ImportMetadata).
   const md = item.metadata ?? {};
@@ -104,77 +106,39 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
   const showJpdb = jpdbEnabled();
 
   return (
-    <div className="grid gap-6">
-      {/* Key art header: banner when the source has one, otherwise a blurred cover. */}
-      <div className="-mx-4 -mt-5 sm:-mt-6">
-        <div className="relative h-36 overflow-hidden rounded-b-2xl bg-muted sm:h-56">
-          {art && (
-            <Image
-              src={art}
-              alt=""
-              fill
-              priority
-              sizes="100vw"
-              unoptimized={shouldBypassImageOptimizer(art)}
-              referrerPolicy={isVndbImage(art) ? "no-referrer" : undefined}
-              className={item.bannerUrl ? "object-cover" : "scale-110 object-cover blur-xl saturate-150"}
-            />
-          )}
-          {/* Real key art only needs enough scrim to keep the title legible; a blurred
-              cover stand-in needs more, or it competes with the page. */}
-          <div
-            className={
-              item.bannerUrl
-                ? "absolute inset-0 bg-gradient-to-t from-background via-background/55 via-35% to-transparent"
-                : "absolute inset-0 bg-gradient-to-t from-background via-background/75 via-30% to-background/25"
-            }
-          />
-        </div>
+    // isolate: the cover wash sits at z -10 inside this page, never behind the layout's own background.
+    <div className="relative isolate grid gap-8" style={tint ? ({ "--tint": tint } as CSSProperties) : undefined}>
+      {tint && <div aria-hidden className="cover-wash pointer-events-none absolute inset-x-0 -top-8 -z-10 h-[42rem]" />}
 
-        <div className="mx-auto -mt-16 flex max-w-6xl gap-4 px-4 sm:-mt-24 sm:gap-5">
-          <div className="w-24 shrink-0 sm:w-36">
-            <Poster src={item.coverUrl} title={item.title} type={item.type} sizes="144px" priority />
-          </div>
-          <div className="min-w-0 flex-1 pt-16 sm:pt-24">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-              <Badge variant="secondary" className="text-[10px]">
-                {meta.label}
-              </Badge>
-              {item.year && <span>{item.year}</span>}
-              {item.totalAmount && item.totalUnit && (
-                <span>
-                  {formatNumber(item.totalAmount)} {UNIT_LABELS[item.totalUnit]}
-                </span>
-              )}
-              {item.source !== "manual" && item.externalUrl && (
-                <a
-                  href={item.externalUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 hover:text-foreground"
-                >
-                  {/* TMDB's terms require visible attribution, not just a text mention
-                      — see src/components/media/tmdb-logo.tsx. */}
-                  {item.source === "tmdb" ? <TmdbLogo className="h-3.5 w-auto" /> : SOURCE_LABELS[item.source]}{" "}
-                  <ExternalLink className="size-3" />
-                </a>
-              )}
-              {/* The page to share: it works for people without an account. */}
-              {item.source !== "manual" && (
-                <Link href={titlePath(item)} className="hover:text-foreground">
-                  Public page
-                </Link>
-              )}
-            </div>
-            <h1 className="mt-1.5 text-xl font-semibold sm:text-3xl">{item.title}</h1>
-            {item.titleNative && (
-              <p className="text-sm text-muted-foreground sm:text-base" lang="ja">
-                {item.titleNative}
-              </p>
-            )}
-          </div>
+      {/* The same header as the public title page: key art, or the blurred cover, dissolving into the page. */}
+      <TitleHeader banner={item.bannerUrl} cover={item.coverUrl} noArt={adult} title={item.title} type={item.type}>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-dim">
+          <span>
+            {meta.label}
+            {item.year ? ` · ${item.year}` : ""}
+            {item.totalAmount && item.totalUnit ? ` · ${formatNumber(item.totalAmount)} ${UNIT_LABELS[item.totalUnit]}` : ""}
+          </span>
+          {item.source !== "manual" && item.externalUrl && (
+            <a href={item.externalUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:text-foreground">
+              {/* TMDB's terms require visible attribution, not just a text mention
+                  — see src/components/media/tmdb-logo.tsx. */}
+              {item.source === "tmdb" ? <TmdbLogo className="h-3.5 w-auto" /> : SOURCE_LABELS[item.source]} <ExternalLink className="size-3" />
+            </a>
+          )}
+          {/* The page to share: it works for people without an account. */}
+          {item.source !== "manual" && (
+            <Link href={titlePath(item)} className="hover:text-foreground">
+              Public page
+            </Link>
+          )}
         </div>
-      </div>
+        <h1 className="mt-1 text-2xl font-semibold sm:text-4xl">{item.title}</h1>
+        {item.titleNative && (
+          <p className="mt-1 text-base text-muted-foreground sm:text-lg" lang="ja">
+            {item.titleNative}
+          </p>
+        )}
+      </TitleHeader>
 
       {/* Once it's in the library, the timer/log card below is the one place to record
           time against it — a second button up here would just be the same action twice. */}
@@ -207,18 +171,13 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
           </div>
         )}
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Jiten.moe</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <JitenCard mediaItemId={item.id} stats={jiten} deckUrl={jitenUrl} defaultQuery={item.titleNative ?? item.title} readOnly={isOthersManualItem(item, user.id)} />
-          </CardContent>
-        </Card>
+        <Panel plain title="Jiten.moe">
+          <JitenCard mediaItemId={item.id} stats={jiten} deckUrl={jitenUrl} defaultQuery={item.titleNative ?? item.title} readOnly={isOthersManualItem(item, user.id)} />
+        </Panel>
       </div>
 
       {community.learners > 0 && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border bg-surface px-4 py-3">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <div className="flex -space-x-2">
             {community.recent.slice(0, 6).map((m) => (
               <Link key={m.userId} href={`/u/${m.username}`} title={m.name}>
@@ -300,30 +259,20 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <Card>
-          <CardHeader>
-            <CardTitle>Difficulty</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <DifficultyVote mediaItemId={item.id} initialAverage={difficulty.average} initialCount={difficulty.count} initialVote={myVote} />
-            {/* Jiten's own estimate, labelled as such and kept apart from the community vote. */}
-            {jiten?.difficulty != null && (
-              <p className="mt-3 text-xs text-muted-foreground">
-                Jiten.moe estimate: <span className="font-medium text-foreground tabular-nums">{jiten.difficulty.toFixed(2)} / 5</span>
-              </p>
-            )}
-          </CardContent>
-        </Card>
+        <Panel plain title="Difficulty">
+          <DifficultyVote mediaItemId={item.id} initialAverage={difficulty.average} initialCount={difficulty.count} initialVote={myVote} />
+          {/* Jiten's own estimate, labelled as such and kept apart from the community vote. */}
+          {jiten?.difficulty != null && (
+            <p className="mt-3 text-xs text-muted-foreground">
+              Jiten.moe estimate: <span className="font-medium text-foreground tabular-nums">{jiten.difficulty.toFixed(2)} / 5</span>
+            </p>
+          )}
+        </Panel>
 
         {entry && (
-          <Card>
-            <CardHeader>
-              <CardTitle>Milestones</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <Milestones libraryEntryId={entry.id} mediaItemId={item.id} items={milestones} />
-            </CardContent>
-          </Card>
+          <Panel plain title="Milestones">
+            <Milestones libraryEntryId={entry.id} mediaItemId={item.id} items={milestones} />
+          </Panel>
         )}
       </div>
     </div>
