@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
  */
 export function Rail({
   title,
+  description,
   action,
   label = title,
   children,
@@ -23,6 +24,8 @@ export function Rail({
   edgeToEdge = true,
 }: {
   title: string;
+  /** One quiet line under the title: why these titles are here. */
+  description?: string;
   action?: ReactNode;
   /** Accessible label for the scroller, if it should differ from the visible title. */
   label?: string;
@@ -107,7 +110,14 @@ export function Rail({
   return (
     <section className={className}>
       <div className="mb-3 flex items-baseline justify-between gap-3">
-        <h2 className="section-title">{title}</h2>
+        {description ? (
+          <div className="min-w-0">
+            <h2 className="section-title">{title}</h2>
+            <p className="mt-0.5 text-meta text-dim">{description}</p>
+          </div>
+        ) : (
+          <h2 className="section-title">{title}</h2>
+        )}
         <div className="flex shrink-0 items-center gap-3">
           {action}
           {isScroller && scrollable && (

@@ -14,7 +14,16 @@ import { Poster } from "@/components/media/poster";
  * A title from an external source. Tapping it puts it in your library (as "planning")
  * and takes you to its page — one gesture from "that looks good" to "it's tracked".
  */
-export function DiscoverTile({ item, className }: { item: SearchResult; className?: string }) {
+export function DiscoverTile({
+  item,
+  meta,
+  className,
+}: {
+  item: SearchResult;
+  /** Replaces the "type · year" line, e.g. with a difficulty. */
+  meta?: string;
+  className?: string;
+}) {
   const router = useRouter();
   const [added, setAdded] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -58,8 +67,7 @@ export function DiscoverTile({ item, className }: { item: SearchResult; classNam
           {item.title}
         </p>
         <p className="truncate text-meta text-dim">
-          {MEDIA_TYPE_META[item.mediaType].label}
-          {item.year ? ` · ${item.year}` : ""}
+          {meta ?? `${MEDIA_TYPE_META[item.mediaType].label}${item.year ? ` · ${item.year}` : ""}`}
         </p>
       </button>
     </div>

@@ -6,6 +6,7 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { ExternalLink } from "lucide-react";
 import { formatDuration, formatNumber } from "@/lib/format";
 import { MEDIA_TYPE_META, SOURCE_LABELS, UNIT_LABELS } from "@/lib/media";
+import { existingItemsFor, getTitleComparison, type TitleComparison } from "@/lib/learner-picks";
 import { getSession } from "@/lib/session";
 import { absoluteUrl, breadcrumbs, JsonLd, SCHEMA_TYPE } from "@/lib/seo";
 import {
@@ -19,6 +20,7 @@ import {
   parseTitleParam,
   titlePath,
 } from "@/lib/titles";
+import { DiscoverTile } from "@/components/discover/discover-tile";
 import { Panel } from "@/components/layout/panel";
 import { ExternalLinks, safeLinks } from "@/components/media/external-links";
 import { JitenCard } from "@/components/media/jiten-card";
@@ -28,6 +30,11 @@ import { StatStrip } from "@/components/stats/stat-strip";
 
 // Community difficulty votes are 1-5 (src/components/media/difficulty-vote.tsx).
 const DIFFICULTY_LABELS = ["Very easy", "Easy", "Just right", "Hard", "Very hard"];
+
+/** "Easier than 78% of anime", or the other way round when it's on the hard side. */
+function comparedLine(share: number, more: string, less: string, plural: string): string {
+  return share >= 50 ? `${more} than ${share}% of ${plural}` : `${less} than ${100 - share}% of ${plural}`;
+}
 
 // Characters per hour. Rough bands, labelled as such on the page.
 const SPEEDS = [
@@ -104,6 +111,10 @@ export default async function TitlePage(props: PageProps<"/titles/[slug]">) {
   // by their URL fragment and banners don't carry it, so those titles go without.
   const banner = item.bannerUrl && !isAdult(item) ? item.bannerUrl : null;
 
+  const comparison: TitleComparison | null = jiten ? await getTitleComparison(jiten, item.type) : null;
+  const easierItems = comparison ? await existingItemsFor(comparison.easier) : new Map();
+  const speech = comparison?.slowerThan != null ? (jiten?.speechSpeed ?? null) : null;
+
   const communityDifficulty = stats.difficulty.average != null ? DIFFICULTY_LABELS[Math.round(stats.difficulty.average) - 1] : null;
 
   const stripStats = [
@@ -137,6 +148,7 @@ export default async function TitlePage(props: PageProps<"/titles/[slug]">) {
           ? [
               communityDifficulty ? `Learners rate ${item.title} as ${communityDifficulty.toLowerCase()} (${stats.difficulty.count} votes).` : null,
               jiten?.difficulty != null ? `Jiten.moe estimates its difficulty at ${jiten.difficulty.toFixed(1)} out of 5.` : null,
+              comparison?.easierThan != null ? `That makes it ${comparedLine(comparison.easierThan, "easier", "harder", comparison.typePlural)} on Jiten.moe.` : null,
               jiten?.uniqueKanji ? `It uses about ${formatNumber(jiten.uniqueKanji)} unique kanji.` : null,
             ]
               .filter(Boolean)
@@ -296,7 +308,7 @@ export default async function TitlePage(props: PageProps<"/titles/[slug]">) {
         </Panel>
       ) : null}
 
-      {(communityDifficulty || jiten?.difficulty != null || stats.avgSecondsToFinish != null || stats.finished > 0) && (
+      {(communityDifficulty || jiten?.difficulty != null || speech != null || stats.avgSecondsToFinish != null || stats.finished > 0) && (
         <Panel title="Difficulty and time to finish">
           <dl className="grid gap-3 text-sm sm:grid-cols-2">
             {communityDifficulty && (
@@ -311,6 +323,16 @@ export default async function TitlePage(props: PageProps<"/titles/[slug]">) {
               <div>
                 <dt className="text-meta text-dim">Jiten.moe estimate</dt>
                 <dd className="font-medium tabular-nums">{jiten.difficulty.toFixed(1)} / 5</dd>
+                {comparison?.easierThan != null && (
+                  <dd className="text-meta text-dim">{comparedLine(comparison.easierThan, "Easier", "Harder", comparison.typePlural)}</dd>
+                )}
+              </div>
+            )}
+            {speech != null && comparison?.slowerThan != null && (
+              <div>
+                <dt className="text-meta text-dim">Speech speed</dt>
+                <dd className="font-medium tabular-nums">{Math.round(speech)} mora/min</dd>
+                <dd className="text-meta text-dim">{comparedLine(comparison.slowerThan, "Slower", "Faster", comparison.typePlural)}</dd>
               </div>
             )}
             {stats.avgSecondsToFinish != null && (
@@ -332,6 +354,47 @@ export default async function TitlePage(props: PageProps<"/titles/[slug]">) {
             <p className="mt-3 text-meta text-dim">An average time to finish appears once {MIN_FOR_AVERAGE} learners have finished it.</p>
           )}
         </Panel>
+      )}
+
+      {comparison && comparison.easier.length >= 3 && (
+        <section>
+          <h2 className="text-h3 font-semibold">Similar titles at an easier difficulty</h2>
+          <ul className="mt-3 grid grid-cols-3 gap-4 sm:grid-cols-4 md:grid-cols-8">
+            {comparison.easier.map((p) => {
+              const meta = p.difficulty != null ? `Difficulty ${p.difficulty.toFixed(1)}/5` : undefined;
+              const existing = easierItems.get(p.deckId);
+              // Its own public page when there is one; otherwise a signed-in visitor adds it the
+              // way Discover does, and anyone else gets Jiten's page for it.
+              if (!existing && signedIn) {
+                return (
+                  <li key={p.deckId}>
+                    <DiscoverTile item={p.result} meta={meta} />
+                  </li>
+                );
+              }
+              const tile = (
+                <>
+                  <Poster src={p.result.coverUrl} title={p.result.title} type={p.result.mediaType} sizes="120px" />
+                  <span className="mt-1.5 line-clamp-2 h-10 text-h3 leading-snug font-semibold group-hover:text-primary">{existing?.title ?? p.result.title}</span>
+                  {meta && <span className="block truncate text-meta text-dim">{meta}</span>}
+                </>
+              );
+              return (
+                <li key={p.deckId}>
+                  {existing ? (
+                    <Link href={titlePath(existing)} className="group block">
+                      {tile}
+                    </Link>
+                  ) : (
+                    <a href={p.result.externalUrl ?? "#"} target="_blank" rel="noreferrer" className="group block">
+                      {tile}
+                    </a>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
 
       {item.description && (

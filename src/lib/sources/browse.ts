@@ -2,7 +2,7 @@ import "server-only";
 import { cacheGet, cacheSet } from "@/lib/cache-store";
 import { browseAniList } from "./anilist";
 import type { SearchResult } from "./types";
-import { browseVndb } from "./vndb";
+import { browseVndb, browseVndbVoiced } from "./vndb";
 
 export interface Shelf {
   key: ShelfKey;
@@ -13,7 +13,7 @@ export interface Shelf {
   items: SearchResult[];
 }
 
-export const SHELF_KEYS = ["anime", "manga", "light_novel", "visual_novel"] as const;
+export const SHELF_KEYS = ["anime", "manga", "light_novel", "visual_novel", "voiced_vn"] as const;
 export type ShelfKey = (typeof SHELF_KEYS)[number];
 
 export function isShelfKey(value: string): value is ShelfKey {
@@ -28,6 +28,11 @@ export const SHELF_META: Record<ShelfKey, { title: string; credit: string; blurb
   manga: { title: "Popular manga", credit: "AniList", blurb: "The most-followed manga on AniList." },
   light_novel: { title: "Light novels", credit: "AniList", blurb: "The most-followed light novels on AniList." },
   visual_novel: { title: "Visual novels", credit: "VNDB", blurb: "The most-voted Japanese visual novels on VNDB." },
+  voiced_vn: {
+    title: "Visual novels with full voice acting",
+    credit: "VNDB",
+    blurb: "The most-voted Japanese visual novels with a fully voiced release, from VNDB.",
+  },
 };
 
 const LOADERS: Record<ShelfKey, () => Promise<SearchResult[]>> = {
@@ -35,6 +40,7 @@ const LOADERS: Record<ShelfKey, () => Promise<SearchResult[]>> = {
   manga: () => browseAniList("manga", "POPULARITY_DESC", PER_SHELF),
   light_novel: () => browseAniList("light_novel", "POPULARITY_DESC", PER_SHELF),
   visual_novel: () => browseVndb(PER_SHELF),
+  voiced_vn: () => browseVndbVoiced(PER_SHELF),
 };
 
 const TTL_MS = 60 * 60 * 1000;

@@ -17,19 +17,21 @@ export interface RailItem {
 export function MediaRail({
   items,
   title,
+  description,
   label,
   action,
   className,
 }: {
   items: RailItem[];
   title: string;
+  description?: string;
   /** Accessible label for the scroller, if it should differ from the visible title. */
   label?: string;
   action?: ReactNode;
   className?: string;
 }) {
   return (
-    <Rail title={title} label={label} action={action} className={className}>
+    <Rail title={title} description={description} label={label} action={action} className={className}>
       {items.map((item) => (
         <Link key={item.mediaItemId} href={`/media/${item.mediaItemId}`} className="group w-[132px] shrink-0">
           <Poster src={item.coverUrl} title={item.title} type={item.type} sizes="132px" />

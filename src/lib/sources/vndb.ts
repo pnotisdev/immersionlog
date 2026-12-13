@@ -68,3 +68,27 @@ export async function browseVndb(limit = 24): Promise<SearchResult[]> {
   // Covers flagged as explicit come back null; those tiles would just be empty boxes.
   return results.map(toResult).filter((r) => r.coverUrl);
 }
+
+/**
+ * Of these ids ("v11"), the VNs with an all-ages release and a cover VNDB doesn't flag as
+ * sexual: the ones a recommendation shelf may show. Callers cache.
+ */
+export async function allAgesVns(ids: string[]): Promise<Set<string>> {
+  const valid = [...new Set(ids)].filter((id) => /^v\d{1,7}$/.test(id)).slice(0, 100);
+  if (!valid.length) return new Set();
+  const byId = valid.length === 1 ? ["id", "=", valid[0]] : ["or", ...valid.map((id) => ["id", "=", id])];
+  const results = await post({ filters: ["and", byId, ["release", "=", ["minage", "<", 18]]], results: 100 });
+  return new Set(results.filter((vn) => vn.image && vn.image.sexual < 1).map((vn) => vn.id));
+}
+
+/** Most-voted Japanese-original VNs with at least one fully voiced Japanese release. Callers cache. */
+export async function browseVndbVoiced(limit = 24): Promise<SearchResult[]> {
+  const results = await post({
+    // voiced 4 = "fully voiced" in VNDB's release data.
+    filters: ["and", ["olang", "=", "ja"], ["release", "=", ["and", ["voiced", "=", 4], ["lang", "=", "ja"]]]],
+    results: limit,
+    sort: "votecount",
+    reverse: true,
+  });
+  return results.map(toResult).filter((r) => r.coverUrl);
+}
