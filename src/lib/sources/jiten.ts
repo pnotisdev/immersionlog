@@ -2,16 +2,39 @@
  * Jiten.moe client: deck search (with Kechimochi's progressive fallback), import from a
  * deck link, and the stats used to enrich items that came from another source.
  *
+ * Reads go to the local catalog mirror first (src/lib/jiten-catalog.ts, filled by
+ * `pnpm sync:jiten`). The live API is only asked when the mirror is empty (a fresh dev
+ * database) or doesn't have a particular deck yet; what it returns is written through
+ * to the mirror.
+ *
  * Search fallback, media type table and child→parent value picking ported from
  * Kechimochi (src/jiten_api.ts, src/importers/jiten.ts), MIT License,
  * Copyright (c) 2026 Federico "Morg" Pareschi.
  */
 import "server-only";
-import type { MediaSource, MediaType } from "@/db/schema";
+import { db as defaultDb, type Db } from "@/db";
+import type { MediaType } from "@/db/schema";
 import { cacheGet, cacheSet } from "@/lib/cache-store";
+import { catalogHasDecks, catalogSubDecks, getCatalogDeck, type JitenApiDeck, searchCatalog, SUBDECK_PAGE, TOO_VAGUE, upsertJitenDecks } from "@/lib/jiten-catalog";
 import { MEDIA_TYPE_META } from "@/lib/media";
 import { IMPORT_HOSTS } from "./hosts";
 import { safeFetchJson } from "./http";
+import {
+  coverOf,
+  crossLinks,
+  hasDate,
+  hasNumber,
+  hasText,
+  type JitenDeck,
+  JITEN_TO_TYPE,
+  JITEN_TYPE_LABELS,
+  jitenDeckUrl,
+  jitenDetails,
+  jitenStats,
+  pickValue,
+  STAT_LABELS,
+  TYPE_TO_JITEN,
+} from "./jiten-deck";
 import {
   cleanDescription,
   type ImportResult,
@@ -23,37 +46,24 @@ import {
   yearFrom,
 } from "./types";
 
+export { type JitenDeck, JITEN_TO_TYPE, JITEN_TYPE_LABELS, jitenDeckUrl, jitenDetails, jitenStats, pickValue } from "./jiten-deck";
+
 const API = "https://api.jiten.moe";
-const API_HOSTS = ["api.jiten.moe"] as const;
-const CDN_HOST = "cdn.jiten.moe";
+export const JITEN_API_HOSTS = ["api.jiten.moe"] as const;
 
 /**
- * The API as observed 2026-09-23 (fields this module doesn't read are omitted):
+ * The API as observed 2026-09-23, rechecked 2026-12-12:
  *   GET /api/media-deck/get-media-decks?titleFilter=&mediaType=&offset=
  *     → { data: Deck[], totalItems, pageSize (always 50: `limit` is ignored), currentOffset }
- *     Search only returns top-level decks (parentDeckId null).
+ *     Only returns top-level decks (parentDeckId null). Without titleFilter it pages
+ *     through the whole catalog (~20k decks).
  *   GET /api/media-deck/{id}/detail[?offset=]
  *     → { data: { parentDeck: Deck | null, mainDeck: Deck, subDecks: Deck[] (25/page) }, totalItems, … }
- * Child decks (episodes, volumes) are sparse: no english/romaji title, coverName
- * "nocover.jpg", description "", releaseDate "0001-01-01T00:00:00" — but they do carry
- * their own numeric stats. difficultyRaw is 0–5; -1 means "not computed".
+ *     Same Deck shape, except aliases is always [] here.
  */
-export interface JitenDeck {
-  deckId: number;
-  parentDeckId: number | null;
-  originalTitle: string;
-  romajiTitle: string | null;
-  englishTitle: string | null;
-  mediaType: number;
-  coverName: string | null;
-  childrenDeckCount: number;
-  description?: string | null;
-  releaseDate?: string | null;
-  characterCount?: number | null;
-  wordCount?: number | null;
-  uniqueKanjiCount?: number | null;
-  difficultyRaw?: number | null;
-  links?: { linkType: number; url: string }[];
+export interface DetailPayload {
+  data: { parentDeck: JitenDeck | null; mainDeck: JitenDeck; subDecks: JitenDeck[] };
+  totalItems?: number;
 }
 
 interface SearchPayload {
@@ -61,97 +71,37 @@ interface SearchPayload {
   totalItems?: number;
 }
 
-interface DetailPayload {
-  data: { parentDeck: JitenDeck | null; mainDeck: JitenDeck; subDecks: JitenDeck[] };
-  totalItems?: number;
+/** Local mirror problems (e.g. the migration isn't applied yet) degrade to the live API, logged once. */
+let mirrorWarned = false;
+function mirrorFailed(err: unknown) {
+  if (mirrorWarned) return;
+  mirrorWarned = true;
+  console.warn("[jiten] local catalog unavailable, using the live API:", err instanceof Error ? err.message : err);
 }
 
-// --- Media types --------------------------------------------------------------------
-
-/** Jiten mediaType → immersionlog type. The preview lets the user switch (Novel → book, Audio → podcast). */
-export const JITEN_TO_TYPE: Record<number, MediaType> = {
-  1: "anime",
-  2: "series",
-  3: "movie",
-  4: "light_novel",
-  5: "book",
-  6: "game",
-  7: "visual_novel",
-  8: "light_novel",
-  9: "manga",
-  10: "drama_cd",
-};
-
-export const JITEN_TYPE_LABELS: Record<number, string> = {
-  1: "Anime",
-  2: "Drama",
-  3: "Movie",
-  4: "Novel",
-  5: "Non-fiction",
-  6: "Video game",
-  7: "Visual novel",
-  8: "Web novel",
-  9: "Manga",
-  10: "Audio",
-};
-
-/** immersionlog type → Jiten search filter. Unmapped types search every Jiten type. */
-const TYPE_TO_JITEN: Partial<Record<MediaType, number>> = {
-  anime: 1,
-  series: 2,
-  movie: 3,
-  light_novel: 4,
-  book: 5,
-  game: 6,
-  visual_novel: 7,
-  manga: 9,
-  drama_cd: 10,
-  podcast: 10,
-};
-
-// --- URLs ---------------------------------------------------------------------------
-
-export function jitenDeckUrl(deckId: number): string {
-  return `https://jiten.moe/decks/media/${deckId}/detail`;
-}
-
-/** Only covers actually on Jiten's CDN; child decks' "nocover.jpg" and anything else → null. */
-function coverOf(deck: JitenDeck | null | undefined): string | null {
-  if (!deck?.coverName) return null;
+async function mirrorReady(database: Db): Promise<boolean> {
   try {
-    const u = new URL(deck.coverName);
-    return u.protocol === "https:" && u.hostname === CDN_HOST ? u.toString() : null;
-  } catch {
-    return null;
+    return await catalogHasDecks(database);
+  } catch (err) {
+    mirrorFailed(err);
+    return false;
   }
 }
 
-// Jiten link types seen in `links`: 2 VNDB, 4 AniList (5 MAL has no immersionlog source).
-const LINK_SOURCES: Record<number, { source: MediaSource; host: string }> = {
-  2: { source: "vndb", host: "vndb.org" },
-  4: { source: "anilist", host: "anilist.co" },
-};
-
-function crossLinks(deck: JitenDeck | null | undefined): Partial<Record<MediaSource, string>> {
-  const out: Partial<Record<MediaSource, string>> = {};
-  for (const l of deck?.links ?? []) {
-    const known = LINK_SOURCES[l.linkType];
-    if (!known) continue;
-    try {
-      const u = new URL(l.url);
-      if (u.protocol === "https:" && (u.hostname === known.host || u.hostname.endsWith(`.${known.host}`))) out[known.source] = u.toString();
-    } catch {
-      /* ignore malformed link */
-    }
+/** Write live API results into the mirror so the next request is local. Never throws. */
+async function writeThrough(database: Db, decks: (JitenDeck | null | undefined)[], childOrderStart?: number) {
+  const list = decks.filter((d): d is JitenDeck => !!d);
+  if (!list.length) return;
+  try {
+    await upsertJitenDecks(database, list as JitenApiDeck[], { origin: "detail", childOrderStart });
+  } catch (err) {
+    mirrorFailed(err);
   }
-  return out;
 }
 
 // --- Search -------------------------------------------------------------------------
 
 const SEARCH_TTL_MS = 60 * 60 * 1000;
-/** More hits than this means the query was too vague to be useful (Kechimochi's rule). */
-const TOO_VAGUE = 25;
 
 const PUNCTUATION = /[!！?？.。,:：;；~～()（）[\]［］{}｛｝]/g;
 const DIGITS = /[0-9０-９]/g;
@@ -160,14 +110,16 @@ async function performSearch(query: string, jitenType: number | undefined): Prom
   const url = new URL(`${API}/api/media-deck/get-media-decks`);
   url.searchParams.set("titleFilter", query);
   if (jitenType) url.searchParams.set("mediaType", String(jitenType));
-  const json = await safeFetchJson<SearchPayload>(url, { allowedHosts: API_HOSTS });
+  const json = await safeFetchJson<SearchPayload>(url, { allowedHosts: JITEN_API_HOSTS });
   const decks = json.data ?? [];
   const total = json.totalItems ?? decks.length;
   return total > TOO_VAGUE ? [] : decks;
 }
 
+type SearchRun = (query: string, jitenType: number | undefined) => Promise<JitenDeck[]>;
+
 /** One query: with the type filter first, then without it. */
-async function searchWithFallback(query: string, jitenType: number | undefined, run: typeof performSearch): Promise<JitenDeck[]> {
+async function searchWithFallback(query: string, jitenType: number | undefined, run: SearchRun): Promise<JitenDeck[]> {
   const typed = await run(query, jitenType);
   if (typed.length > 0 || !jitenType) return typed;
   return run(query, undefined);
@@ -176,10 +128,11 @@ async function searchWithFallback(query: string, jitenType: number | undefined, 
 /**
  * Kechimochi's progressive fallback: exact → without punctuation → without digits →
  * drop the last word (up to 3 times). Titles from other sources rarely match Jiten's
- * exactly ("STEINS;GATE" vs "Steins;Gate 0", subtitles, volume numbers). `run` is
- * injectable for tests.
+ * exactly ("STEINS;GATE" vs "Steins;Gate 0", subtitles, volume numbers). `run` is the
+ * single-query backend: the local mirror normally, the live API when it's empty, or a
+ * stub in tests.
  */
-export async function searchJitenDecks(title: string, type: MediaType | null, run = performSearch): Promise<JitenDeck[]> {
+export async function searchJitenDecks(title: string, type: MediaType | null, run: SearchRun = performSearch): Promise<JitenDeck[]> {
   const q = title.trim();
   if (!q) return [];
   const jitenType = type ? TYPE_TO_JITEN[type] : undefined;
@@ -228,13 +181,27 @@ function slim(d: JitenDeck): JitenDeck {
     wordCount: d.wordCount ?? null,
     uniqueKanjiCount: d.uniqueKanjiCount ?? null,
     difficultyRaw: d.difficultyRaw ?? null,
+    uniqueWordCount: d.uniqueWordCount ?? null,
+    sentenceCount: d.sentenceCount ?? null,
+    dialoguePercentage: d.hideDialoguePercentage ? null : (d.dialoguePercentage ?? null),
+    speechSpeed: d.speechSpeed ?? null,
     links: (d.links ?? []).map((l) => ({ linkType: l.linkType, url: l.url })),
   };
 }
 
-/** Cached (1 h, shared across processes) wrapper around searchJitenDecks. */
-export async function searchJitenCached(title: string, type: MediaType | null): Promise<JitenDeck[]> {
+/**
+ * Deck search: the local mirror when it has been synced (no network, no cache needed),
+ * otherwise the live API cached for an hour in the shared cache.
+ */
+export async function searchJitenCached(title: string, type: MediaType | null, database: Db = defaultDb): Promise<JitenDeck[]> {
   const normalized = title.trim().toLowerCase().replace(/\s+/g, " ");
+  if (await mirrorReady(database)) {
+    try {
+      return await searchJitenDecks(normalized, type, (q, t) => searchCatalog(database, q, t));
+    } catch (err) {
+      mirrorFailed(err);
+    }
+  }
   const key = `jiten:search:v1:${type ?? "any"}:${normalized}`;
   const hit = await cacheGet<JitenDeck[]>(key, SEARCH_TTL_MS).catch(() => undefined);
   if (hit) return hit;
@@ -245,63 +212,34 @@ export async function searchJitenCached(title: string, type: MediaType | null): 
 
 // --- Detail + stats -----------------------------------------------------------------
 
+/** Live detail call. App code should prefer getJitenDeck / jitenSubDecks, which read the mirror first. */
 export async function fetchJitenDetail(deckId: number, offset = 0): Promise<DetailPayload> {
   const url = new URL(`${API}/api/media-deck/${deckId}/detail`);
   if (offset > 0) url.searchParams.set("offset", String(offset));
-  const json = await safeFetchJson<DetailPayload>(url, { allowedHosts: API_HOSTS });
+  const json = await safeFetchJson<DetailPayload>(url, { allowedHosts: JITEN_API_HOSTS });
   if (!json.data?.mainDeck) throw new ImportError("not_found", `jiten deck ${deckId}`);
   return json;
 }
 
-const hasNumber = (v: number | null | undefined): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
-const hasText = (v: string | null | undefined): v is string => typeof v === "string" && v.trim().length > 0;
-const hasDate = (v: string | null | undefined): v is string => hasText(v) && !v.startsWith("0001-");
-
-/** Prefer the child's value, fall back to the series' (Kechimochi's pickValue). */
-export function pickValue<T>(child: T | null | undefined, series: T | null | undefined, usable: (v: T | null | undefined) => v is T) {
-  if (usable(child)) return { value: child, fromSeries: false };
-  if (usable(series)) return { value: series, fromSeries: true };
-  return { value: undefined, fromSeries: false };
-}
-
-const STAT_FIELDS = [
-  ["characterCount", "characterCount"],
-  ["wordCount", "wordCount"],
-  ["uniqueKanji", "uniqueKanjiCount"],
-  ["difficulty", "difficultyRaw"],
-] as const;
-
-export function jitenStats(main: JitenDeck, parent: JitenDeck | null): JitenStats {
-  const stats: JitenStats = { deckId: main.deckId, parentDeckId: main.parentDeckId ?? null, fetchedAt: new Date().toISOString() };
-  const fromSeries: string[] = [];
-  for (const [key, field] of STAT_FIELDS) {
-    const picked = pickValue(main[field], parent?.[field], hasNumber);
-    if (picked.value === undefined) continue;
-    stats[key] = key === "difficulty" ? Math.round(picked.value * 100) / 100 : picked.value;
-    if (picked.fromSeries) fromSeries.push(key);
+/**
+ * A deck and, for a sub-deck, its series: from the mirror, else the live API (then
+ * written through, including the first page of its sub-decks). Throws ImportError.
+ */
+export async function getJitenDeck(deckId: number, database: Db = defaultDb): Promise<{ main: JitenDeck; parent: JitenDeck | null }> {
+  try {
+    const local = await getCatalogDeck(database, deckId);
+    if (local) return { main: local.main, parent: local.parent };
+  } catch (err) {
+    mirrorFailed(err);
   }
-  if (fromSeries.length) stats.fromSeries = fromSeries;
-  return stats;
-}
-
-const STAT_LABELS: Record<string, string> = {
-  characterCount: "Character count",
-  wordCount: "Word count",
-  uniqueKanji: "Unique kanji",
-  difficulty: "Jiten difficulty",
-};
-
-export function jitenDetails(stats: JitenStats): Record<string, string> {
-  const details: Record<string, string> = {};
-  if (stats.characterCount != null) details["Character count"] = stats.characterCount.toLocaleString("en-US");
-  if (stats.wordCount != null) details["Word count"] = stats.wordCount.toLocaleString("en-US");
-  if (stats.uniqueKanji != null) details["Unique kanji"] = stats.uniqueKanji.toLocaleString("en-US");
-  if (stats.difficulty != null) details["Jiten difficulty"] = `${stats.difficulty.toFixed(2)} / 5`;
-  return details;
+  const { data } = await fetchJitenDetail(deckId);
+  await writeThrough(database, [data.parentDeck, data.mainDeck]);
+  await writeThrough(database, data.subDecks ?? [], 0);
+  return { main: data.mainDeck, parent: data.parentDeck };
 }
 
 export function seriesWarnings(stats: JitenStats): string[] {
-  return (stats.fromSeries ?? []).map((k) => `${STAT_LABELS[k]} is for the whole series, not this entry.`);
+  return (stats.fromSeries ?? []).map((k) => `${STAT_LABELS[k as keyof typeof STAT_LABELS] ?? k} is for the whole series, not this entry.`);
 }
 
 function displayTitle(d: JitenDeck): string {
@@ -384,13 +322,22 @@ function toCandidate(d: JitenDeck, parent: JitenDeck | null = null): JitenCandid
   };
 }
 
-export async function jitenCandidates(title: string, type: MediaType): Promise<JitenCandidate[]> {
-  return (await searchJitenCached(title, type)).map((d) => toCandidate(d));
+export async function jitenCandidates(title: string, type: MediaType, database: Db = defaultDb): Promise<JitenCandidate[]> {
+  return (await searchJitenCached(title, type, database)).map((d) => toCandidate(d));
 }
 
-export async function jitenSubDecks(deckId: number, offset = 0): Promise<{ items: JitenCandidate[]; total: number }> {
+/** Volumes/episodes of a deck, 25 per page: mirrored children when complete, else the live API. */
+export async function jitenSubDecks(deckId: number, offset = 0, database: Db = defaultDb): Promise<{ items: JitenCandidate[]; total: number }> {
+  try {
+    const local = await catalogSubDecks(database, deckId, offset, SUBDECK_PAGE);
+    if (local) return { items: local.items.map((d) => toCandidate(d, local.parent)), total: local.total };
+  } catch (err) {
+    mirrorFailed(err);
+  }
   const json = await fetchJitenDetail(deckId, offset);
   const parent = json.data.mainDeck;
+  await writeThrough(database, [json.data.parentDeck, parent]);
+  await writeThrough(database, json.data.subDecks, offset);
   return { items: json.data.subDecks.map((d) => toCandidate(d, parent)), total: json.totalItems ?? json.data.subDecks.length };
 }
 
@@ -401,7 +348,7 @@ const DECK_PATH = /^\/decks\/(?:media\/)?(\d+)(?:\/|$)/;
 export const jitenImporter: UrlImporter = {
   source: "jiten",
   hosts: IMPORT_HOSTS.jiten,
-  fetchHosts: API_HOSTS,
+  fetchHosts: JITEN_API_HOSTS,
   mediaTypes: ["anime", "manga", "light_novel", "visual_novel", "movie", "series", "book", "game", "drama_cd", "podcast"],
   parse(url) {
     // Current deck pages are /decks/media/{id}/detail; /decks/{id} is the older form
@@ -411,7 +358,7 @@ export const jitenImporter: UrlImporter = {
     return { sourceId: m[1], canonicalUrl: jitenDeckUrl(Number(m[1])) };
   },
   async fetch(parsed, { hintType }) {
-    const { data } = await fetchJitenDetail(Number(parsed.sourceId));
-    return deckToResult(data.mainDeck, data.parentDeck, hintType);
+    const { main, parent } = await getJitenDeck(Number(parsed.sourceId));
+    return deckToResult(main, parent, hintType);
   },
 };

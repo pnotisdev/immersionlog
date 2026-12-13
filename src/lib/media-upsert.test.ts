@@ -113,8 +113,13 @@ describe("acceptance: Jiten enrichment", () => {
 
     await removeJitenLink(db, r);
     r = await row(id);
-    expect(r.metadata).toEqual({ lengthMinutes: 2400 });
+    // jitenUnlinked keeps automatic enrichment (autoLinkJiten, sync:jiten) from re-adding it.
+    expect(r.metadata).toEqual({ lengthMinutes: 2400, jitenUnlinked: true });
     expect(r.totalAmount).toBeNull();
+
+    // Linking by hand again clears the marker.
+    await applyJitenLink(db, r, jitenStats(sg, null), jitenDeckUrl(sg.deckId));
+    expect((await row(id)).metadata).not.toHaveProperty("jitenUnlinked");
   });
 
   it("linking an AniList anime keeps episodeMinutes and its episode total", async () => {

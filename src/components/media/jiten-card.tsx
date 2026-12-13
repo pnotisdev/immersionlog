@@ -16,6 +16,10 @@ const STAT_LABELS: Record<string, string> = {
   wordCount: "Word count",
   uniqueKanji: "Unique kanji",
   difficulty: "Jiten difficulty",
+  uniqueWords: "Unique words",
+  sentenceCount: "Sentence count",
+  dialoguePercentage: "Dialogue share",
+  speechSpeed: "Speech speed",
 };
 
 /**
@@ -58,6 +62,11 @@ export function JitenCard({
             {stats.wordCount != null && <Stat label="Words" value={formatNumber(stats.wordCount)} />}
             {stats.uniqueKanji != null && <Stat label="Unique kanji" value={formatNumber(stats.uniqueKanji)} />}
             {stats.difficulty != null && <Stat label="Jiten difficulty" value={`${stats.difficulty.toFixed(2)} / 5`} />}
+            {/* Added with the local Jiten mirror; older links don't have them until the next sync refresh. */}
+            {stats.uniqueWords != null && <Stat label="Unique words" value={formatNumber(stats.uniqueWords)} />}
+            {stats.sentenceCount != null && <Stat label="Sentences" value={formatNumber(stats.sentenceCount)} />}
+            {stats.dialoguePercentage != null && <Stat label="Dialogue" value={`${Math.round(stats.dialoguePercentage)}%`} />}
+            {stats.speechSpeed != null && <Stat label="Speech speed" value={`${Math.round(stats.speechSpeed)} mora/min`} />}
           </dl>
           {stats.fromSeries?.length ? (
             <p className="text-xs text-muted-foreground">

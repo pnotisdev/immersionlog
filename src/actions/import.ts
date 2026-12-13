@@ -11,7 +11,7 @@ import { MEDIA_TYPE_META } from "@/lib/media";
 import { applyJitenLink, ensureEntry, removeJitenLink, upsertExternalItem } from "@/lib/media-upsert";
 import { requireUser } from "@/lib/session";
 import { ImportError, importFromUrl } from "@/lib/sources";
-import { fetchJitenDetail, type JitenCandidate, jitenCandidates, jitenDeckUrl, jitenStats, jitenSubDecks } from "@/lib/sources/jiten";
+import { getJitenDeck, type JitenCandidate, jitenCandidates, jitenDeckUrl, jitenStats, jitenSubDecks } from "@/lib/sources/jiten";
 import { jpdbEnabled, parseJpdbUrl } from "@/lib/sources/jpdb";
 import type { ImportResult, JitenStats, SearchResult } from "@/lib/sources/types";
 import type { ActionResult } from "./types";
@@ -112,7 +112,7 @@ export async function searchJitenForItem(mediaItemId: string, query?: string): P
   }
 }
 
-/** Volumes/episodes of a deck, 25 per page. */
+/** Volumes/episodes of a deck, 25 per page (from the local mirror once synced). */
 export async function listJitenSubDecks(deckId: number, offset = 0): Promise<ActionResult<{ items: JitenCandidate[]; total: number }>> {
   const user = await requireUser();
   const d = z.number().int().positive().safeParse(deckId);
@@ -143,8 +143,9 @@ export async function linkJitenDeck(mediaItemId: string, deckId: number): Promis
 
   let jiten: JitenStats;
   try {
-    const { data } = await fetchJitenDetail(d.data);
-    jiten = jitenStats(data.mainDeck, data.parentDeck);
+    // The local mirror normally; the live API only for a deck it doesn't have yet.
+    const { main, parent } = await getJitenDeck(d.data);
+    jiten = jitenStats(main, parent);
   } catch (err) {
     console.warn("[jiten] link failed:", mediaItemId, d.data, describeError(err));
     return { ok: false, error: err instanceof ImportError ? err.message : "Couldn't load that Jiten.moe deck." };

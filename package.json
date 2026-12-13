@@ -16,7 +16,9 @@
     "seed:demo": "node --conditions=react-server -r tsx/cjs scripts/seed-demo.ts",
     "backfill:usernames": "node --conditions=react-server -r tsx/cjs scripts/backfill-usernames.ts",
     "resolve:link-labels": "node --conditions=react-server -r tsx/cjs scripts/resolve-link-labels.ts",
-    "email:first-log": "node --conditions=react-server -r tsx/cjs scripts/send-first-log-emails.ts"
+    "email:first-log": "node --conditions=react-server -r tsx/cjs scripts/send-first-log-emails.ts",
+    "sync:jiten": "node --conditions=react-server -r tsx/cjs scripts/sync-jiten.ts",
+    "import:jpdb": "node --conditions=react-server -r tsx/cjs scripts/import-jpdb-file.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",

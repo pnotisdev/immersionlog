@@ -12,7 +12,7 @@ import { getGoogleBook, searchGoogleBooks } from "./google-books";
 import { getNdlBook, hasJapanese, searchNdl } from "./ndl";
 import { imdbImporter } from "./imdb";
 import { getJikan, jikanImporter, searchJikan } from "./jikan";
-import { deckToResult, fetchJitenDetail, jitenImporter, searchJiten } from "./jiten";
+import { deckToResult, getJitenDeck, jitenImporter, searchJiten } from "./jiten";
 import { shonenJumpPlusImporter } from "./shonenjumpplus";
 import { spotifyImporter } from "./spotify";
 import { getSyosetu, searchSyosetu, syosetuImporter } from "./syosetu";
@@ -148,8 +148,8 @@ export async function lookupExternal(source: LookupSource, sourceId: string, med
       const deckId = Number(sourceId);
       if (!Number.isInteger(deckId) || deckId <= 0) return null;
       try {
-        const { data } = await fetchJitenDetail(deckId);
-        result = deckToResult(data.mainDeck, data.parentDeck, typeFits ? mediaType : undefined).result;
+        const { main, parent } = await getJitenDeck(deckId);
+        result = deckToResult(main, parent, typeFits ? mediaType : undefined).result;
       } catch (err) {
         if (err instanceof ImportError && err.code === "not_found") return null;
         throw err;

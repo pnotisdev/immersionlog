@@ -87,6 +87,19 @@ Without `DATABASE_URL` the app uses an embedded Postgres in `./.pglite`. It is *
 | `pnpm lint` / `pnpm typecheck` | |
 | `pnpm test` | unit tests (vitest; parsers run on trimmed fixtures in `src/lib/sources/__fixtures__`) |
 | `LIVE=1 pnpm test` | also hit each import source once (skipped by default) |
+| `pnpm sync:jiten` | mirror the Jiten.moe catalog into Postgres (see below; `--help` for options) |
+| `pnpm import:jpdb <file>` | offline import of JPDB stats from a local JSON/CSV file you're authorized to use (`--apply` to write) |
+
+### Jiten.moe catalog mirror
+
+Jiten search, sub-deck listing, deck links and paste-a-link imports read a local mirror (`jiten_decks`, `jiten_deck_links`, `jiten_sync_state`; `src/db/schema/jiten.ts`) instead of calling `api.jiten.moe` per request. The live API is only used while the mirror is empty (a fresh dev database) or for a deck it doesn't have yet, and what it returns is written through. The mirror is kept out of `media_items`, so it never adds pages to `/titles` or the sitemap; a deck only becomes a title when someone adds or links it.
+
+- `pnpm sync:jiten` (incremental) pages the whole deck list (~400 requests) and the sub-decks of decks that are new, changed their sub-deck count, or are older than `--max-age-days` (30). `--full` re-pages every deck's sub-decks; the first full sync is ~20k decks plus sub-decks and takes hours at the default 400 ms between requests.
+- Runs are resumable: every page is checkpointed, so rerunning after an error or Ctrl-C continues where it stopped. 429/5xx answers back off (honouring `Retry-After`); after repeated failures the run stops with the checkpoint saved.
+- `--refresh-media-items` then updates `metadata.jiten` on linked items and links external items (AniList, MAL, VNDB, TMDB, Syosetu, …) whose id appears in a deck's cross-links. Imports do the same on the fly (`autoLinkJiten`). A deck a user unlinks by hand is never auto-linked back.
+- Schedule it with `scripts/run-jiten-sync.sh` from cron (example lines in the script), not an HTTP endpoint: a sync can outlast any request timeout.
+
+JPDB is never fetched (its terms forbid automated access): `pnpm import:jpdb` only reads a local file into `jpdb_decks`, and JPDB stays link-out only behind `ENABLE_JPDB`.
 
 ## Data model
 

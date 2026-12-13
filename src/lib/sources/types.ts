@@ -144,6 +144,13 @@ export interface JitenStats {
   uniqueKanji?: number;
   /** 0–5 scale. Jiten's own estimate, never mixed into community difficulty votes. */
   difficulty?: number;
+  /** Added with the local catalog mirror; absent on stats saved before it (and when Jiten has no value). */
+  uniqueWords?: number;
+  sentenceCount?: number;
+  /** 0–100. */
+  dialoguePercentage?: number;
+  /** Mora per minute of speech (anime, drama, audio). */
+  speechSpeed?: number;
   /** Fields above that came from the parent (series) deck rather than this one. */
   fromSeries?: string[];
   fetchedAt: string;

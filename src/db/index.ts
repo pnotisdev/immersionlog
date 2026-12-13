@@ -39,9 +39,10 @@ function createDb(): Db {
       "DATABASE_URL is not set. Refusing to fall back to the embedded PGlite database in production — set DATABASE_URL to your Postgres connection string.",
     );
   }
-  // Embedded Postgres for local development; data lives in ./.pglite.
+  // Embedded Postgres for local development; data lives in ./.pglite (or PGLITE_PATH,
+  // the same override drizzle.config.ts reads, so scripts can target a scratch database).
   // PGlite is single-process: never run `next build` or `drizzle-kit push` while `next dev` is up.
-  return drizzlePglite("./.pglite", { schema });
+  return drizzlePglite(process.env.PGLITE_PATH || "./.pglite", { schema });
 }
 
 function getDb(): Db {
