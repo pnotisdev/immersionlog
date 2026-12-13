@@ -1,7 +1,9 @@
+import type { CSSProperties } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ImageIcon, Link2 } from "lucide-react";
 import { getBannerChoice, resolveBanner } from "@/lib/banner-queries";
+import { coverTint } from "@/lib/cover-tint";
 import { dayKey, presetRange } from "@/lib/dates";
 import { formatDuration, formatMonthYear, formatNumber, pluralize } from "@/lib/format";
 import { listRecentMilestones } from "@/lib/milestones-queries";
@@ -85,6 +87,8 @@ export default async function ProfilePage(props: PageProps<"/u/[username]">) {
     .sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || (b.finishedAt ?? "").localeCompare(a.finishedAt ?? ""));
   // Their own pick, or art from whatever they've sunk the most hours into.
   const banner = resolveBanner(u.id, bannerChoice, top);
+  // The page takes the colour of the banner art (an upload has none to measure, so goes without).
+  const tint = banner.source === "upload" ? null : await coverTint(banner.url);
   const firstName = u.name.split(" ")[0];
   const currentYear = dayKey(now, tz).slice(0, 4);
 
@@ -124,9 +128,11 @@ export default async function ProfilePage(props: PageProps<"/u/[username]">) {
   );
 
   return (
-    <div className="grid gap-6">
+    // isolate: the wash sits at z -10 inside this page, never behind the layout's own background.
+    <div className="relative isolate grid gap-8" style={tint ? ({ "--tint": tint } as CSSProperties) : undefined}>
+      {tint && <div aria-hidden className="cover-wash pointer-events-none absolute inset-x-0 -top-8 -z-10 h-[42rem]" />}
       <header>
-        <ArtBanner banner={banner} priority>
+        <ArtBanner banner={banner} priority className="h-44 sm:h-72">
           {isSelf && (
             <Link
               href="/settings#banner"
@@ -234,46 +240,46 @@ export default async function ProfilePage(props: PageProps<"/u/[username]">) {
       {active.length > 0 && (
         <Rail title={isSelf ? "You're immersing in" : `${firstName} is immersing in`} label="Currently immersing in">
           {active.slice(0, 16).map((e) => (
-            <div key={e.id} className="w-[132px] shrink-0">
+            <div key={e.id} className="w-[152px] shrink-0">
               <MediaCard item={card(e)} />
             </div>
           ))}
         </Rail>
       )}
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <div className="grid gap-6">
+      {/* Plain sections, not boxes: the heatmap above is the one framed object on the page. */}
+      <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-12">
+        <div className="grid gap-10">
           {recentPosts.items.length > 0 && (
             <Panel
+              plain
               title="Posts"
               action={postCount > recentPosts.items.length ? <PanelLink href={`/u/${u.username}/posts`}>All {postCount}</PanelLink> : undefined}
-              bodyClassName="py-0"
             >
               <PostList posts={recentPosts.items} viewerId={viewer?.id ?? ""} showAuthor={false} emptyText="" />
             </Panel>
           )}
 
-          <Panel title="Most time spent on" description="All time">
+          <Panel plain title="Most time spent on" description="All time">
             <TopTitles
               items={top.map((t) => ({ ...t, detail: `${t.count} session${t.count === 1 ? "" : "s"}` }))}
               emptyText="No sessions logged yet."
             />
           </Panel>
 
-          <Panel title="Recent sessions" flush>
+          <Panel plain title="Recent sessions">
             <ActivityFeed
               items={feed.items}
               viewerId={viewer?.id ?? ""}
-              inset
               showAuthor={false}
               emptyText={isSelf ? "You haven't logged anything yet." : `${u.name} hasn't logged anything yet.`}
             />
           </Panel>
         </div>
 
-        <div className="grid gap-6">
+        <div className="grid gap-10">
           {breakdown.length > 0 && (
-            <Panel title={isSelf ? "What you immerse in" : `What ${firstName} immerses in`} description="All time">
+            <Panel plain title={isSelf ? "What you immerse in" : `What ${firstName} immerses in`} description="All time">
               <SplitBar
                 segments={[
                   { label: "Reading", seconds: progression.totals.reading, color: "bg-d-reading" },
@@ -288,6 +294,7 @@ export default async function ProfilePage(props: PageProps<"/u/[username]">) {
 
           {finished.length > 0 && (
             <Panel
+              plain
               title="Finished"
               action={<PanelLink href={`/u/${u.username}/library?status=finished`}>{pluralize(finished.length, "title")}</PanelLink>}
             >
@@ -302,8 +309,8 @@ export default async function ProfilePage(props: PageProps<"/u/[username]">) {
           {/* Omitted entirely when there are none — a milestone list only exists once
               someone's added one, never as an empty prompt. */}
           {highlights.length > 0 && (
-            <Panel title="Highlights" flush>
-              <MilestoneList milestones={highlights} inset />
+            <Panel plain title="Highlights">
+              <MilestoneList milestones={highlights} />
             </Panel>
           )}
 
