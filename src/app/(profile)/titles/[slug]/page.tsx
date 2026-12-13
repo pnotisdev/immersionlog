@@ -1,5 +1,6 @@
 import { cache } from "react";
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { ExternalLink } from "lucide-react";
@@ -20,7 +21,8 @@ import {
 } from "@/lib/titles";
 import { Panel } from "@/components/layout/panel";
 import { ExternalLinks, safeLinks } from "@/components/media/external-links";
-import { Poster } from "@/components/media/poster";
+import { JitenCard } from "@/components/media/jiten-card";
+import { isVndbImage, Poster, shouldBypassImageOptimizer } from "@/components/media/poster";
 import { TmdbLogo } from "@/components/media/tmdb-logo";
 import { StatStrip } from "@/components/stats/stat-strip";
 
@@ -96,7 +98,11 @@ export default async function TitlePage(props: PageProps<"/titles/[slug]">) {
   const jiten = jitenOf(item);
   const chars = jiten?.characterCount ?? null;
   const links = safeLinks(item.metadata?.links, item.externalUrl);
+  const jitenUrl = safeLinks(item.metadata?.links).find(([s]) => s === "jiten")?.[1] ?? (item.source === "jiten" ? item.externalUrl : null);
   const related = (await listPublicTitles({ type: item.type, excludeId: item.id, limit: 8 })).filter((r) => !isAdult(r));
+  // The source's own key art (AniList banners), when there is one. Adult covers are blurred
+  // by their URL fragment and banners don't carry it, so those titles go without.
+  const banner = item.bannerUrl && !isAdult(item) ? item.bannerUrl : null;
 
   const communityDifficulty = stats.difficulty.average != null ? DIFFICULTY_LABELS[Math.round(stats.difficulty.average) - 1] : null;
 
@@ -182,54 +188,82 @@ export default async function TitlePage(props: PageProps<"/titles/[slug]">) {
         / <span>{meta.label}</span>
       </nav>
 
-      <header className="flex gap-5">
-        <div className="w-28 shrink-0 sm:w-40">
-          <Poster src={item.coverUrl} title={item.title} type={item.type} sizes="160px" priority />
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="text-meta text-dim">
-            {meta.label}
-            {item.year ? ` · ${item.year}` : ""}
-          </p>
-          <h1 className="mt-1 text-2xl font-semibold sm:text-4xl">{item.title}</h1>
-          {item.titleNative && (
-            <p className="mt-1 text-base text-muted-foreground sm:text-lg" lang="ja">
-              {item.titleNative}
-            </p>
-          )}
-          <p className="mt-4 max-w-prose text-sm leading-relaxed text-muted-foreground">{summary(item, stats)}</p>
-          <div className="mt-5 flex flex-wrap items-center gap-3">
-            {signedIn ? (
-              <Link
-                href={`/media/${item.id}`}
-                className="inline-flex h-10 items-center rounded-sm bg-primary px-4 text-sm font-semibold text-primary-foreground hover:opacity-90"
-              >
-                Open in your library
-              </Link>
-            ) : (
-              <Link
-                href={`/signup?next=${encodeURIComponent(`/media/${item.id}`)}`}
-                className="inline-flex h-10 items-center rounded-sm bg-primary px-4 text-sm font-semibold text-primary-foreground hover:opacity-90"
-              >
-                Track it on immersionlog
-              </Link>
-            )}
-            {item.externalUrl && (
-              <a
-                href={item.externalUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-              >
-                {item.source === "tmdb" ? <TmdbLogo className="h-3.5 w-auto" /> : SOURCE_LABELS[item.source]}
-                <ExternalLink className="size-3" />
-              </a>
-            )}
+      <div>
+        {/* The same key-art banner as /media/[id]: the art fades into the page under the title. */}
+        {banner && (
+          <div className="relative h-36 overflow-hidden rounded-2xl bg-muted sm:h-56">
+            <Image
+              src={banner}
+              alt=""
+              fill
+              priority
+              sizes="(min-width: 896px) 896px, 100vw"
+              unoptimized={shouldBypassImageOptimizer(banner)}
+              referrerPolicy={isVndbImage(banner) ? "no-referrer" : undefined}
+              className="object-cover"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-background via-background/55 via-35% to-transparent" />
           </div>
-        </div>
-      </header>
+        )}
+
+        {/* With a banner, the poster rises into it the way it does on /media/[id]; the text
+            column is pushed back down so it starts under the art. */}
+        <header className={banner ? "relative -mt-16 flex gap-5 sm:-mt-24 sm:px-6" : "flex gap-5"}>
+          <div className="w-28 shrink-0 sm:w-40">
+            <Poster src={item.coverUrl} title={item.title} type={item.type} sizes="160px" priority />
+          </div>
+          <div className={banner ? "min-w-0 flex-1 pt-16 sm:pt-24" : "min-w-0 flex-1"}>
+            <p className="text-meta text-dim">
+              {meta.label}
+              {item.year ? ` · ${item.year}` : ""}
+            </p>
+            <h1 className="mt-1 text-2xl font-semibold sm:text-4xl">{item.title}</h1>
+            {item.titleNative && (
+              <p className="mt-1 text-base text-muted-foreground sm:text-lg" lang="ja">
+                {item.titleNative}
+              </p>
+            )}
+            <p className="mt-4 max-w-prose text-sm leading-relaxed text-muted-foreground">{summary(item, stats)}</p>
+            <div className="mt-5 flex flex-wrap items-center gap-3">
+              {signedIn ? (
+                <Link
+                  href={`/media/${item.id}`}
+                  className="inline-flex h-10 items-center rounded-sm bg-primary px-4 text-sm font-semibold text-primary-foreground hover:opacity-90"
+                >
+                  Open in your library
+                </Link>
+              ) : (
+                <Link
+                  href={`/signup?next=${encodeURIComponent(`/media/${item.id}`)}`}
+                  className="inline-flex h-10 items-center rounded-sm bg-primary px-4 text-sm font-semibold text-primary-foreground hover:opacity-90"
+                >
+                  Track it on immersionlog
+                </Link>
+              )}
+              {item.externalUrl && (
+                <a
+                  href={item.externalUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+                >
+                  {item.source === "tmdb" ? <TmdbLogo className="h-3.5 w-auto" /> : SOURCE_LABELS[item.source]}
+                  <ExternalLink className="size-3" />
+                </a>
+              )}
+            </div>
+          </div>
+        </header>
+      </div>
 
       <StatStrip stats={stripStats} />
+
+      {/* The same Jiten.moe card as the media page, read-only: every stat Jiten has for it. */}
+      {jiten && (
+        <Panel title="Jiten.moe">
+          <JitenCard mediaItemId={item.id} stats={jiten} deckUrl={jitenUrl} defaultQuery={item.titleNative ?? item.title} readOnly />
+        </Panel>
+      )}
 
       {chars ? (
         <Panel title="How long it takes to read" description={`${formatNumber(chars)} characters, by reading speed`}>

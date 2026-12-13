@@ -8,9 +8,11 @@ import { buildHeatmapDays, buildLandingDemo, getPreviewShelves, pickPool, type L
 import { getLeaderboard } from "@/lib/ranking-queries";
 import { JsonLd, siteJsonLd } from "@/lib/seo";
 import { getCommunityPulse } from "@/lib/social-queries";
+import type { SearchResult } from "@/lib/sources/types";
 import { cn } from "@/lib/utils";
 import { Wordmark } from "@/components/layout/mark";
 import { PublicMobileNav } from "@/components/layout/public-mobile-nav";
+import { Poster } from "@/components/media/poster";
 import { InteractiveTrackerPreview } from "@/components/marketing/interactive-tracker-preview";
 import { ReportChartPreview } from "@/components/marketing/report-preview";
 import { ThemeToggle } from "@/components/marketing/theme-toggle";
@@ -74,6 +76,7 @@ export default async function LandingPage() {
   ]);
   const pool = pickPool(shelves);
   const demo = buildLandingDemo(pool, now);
+  const trending = (shelves.find((s) => s.key === "anime")?.items ?? []).filter((i) => i.coverUrl).slice(0, 8);
 
   const useMonthlyLeaderboard = topWeek.length < 5 && topMonth.length > topWeek.length;
   const leaderboard = useMonthlyLeaderboard ? topMonth : topWeek;
@@ -95,6 +98,7 @@ export default async function LandingPage() {
 
       <main className="flex-1">
         <Hero pool={pool} pulse={pulse} />
+        <Trending items={trending} />
         <Progress demo={demo} />
         <Capabilities />
         <Community top={leaderboard} periodLabel={leaderboardPeriod} />
@@ -228,6 +232,40 @@ function Hero({ pool, pulse }: { pool: ReturnType<typeof pickPool>; pulse: Pulse
         <div className="min-w-0">
           <InteractiveTrackerPreview pool={pool} />
         </div>
+      </Frame>
+    </section>
+  );
+}
+
+/* -------------------------------------------------------------------- trending */
+
+/** This week's trending anime on AniList (the same cached shelf Discover uses), linked to AniList. */
+function Trending({ items }: { items: SearchResult[] }) {
+  if (items.length < 4) return null;
+  return (
+    <section className="border-t border-border">
+      <Frame className="py-10 sm:py-12">
+        <div className="mb-5 flex items-baseline justify-between gap-3">
+          <h2 className="text-sm font-semibold">Trending on AniList this week</h2>
+          <Link href="/signup?next=%2Fdiscover" className="text-sm text-primary hover:underline hover:underline-offset-4">
+            Browse in Discover
+          </Link>
+        </div>
+        <ul className="grid grid-cols-4 gap-x-3 gap-y-5 sm:grid-cols-8 sm:gap-x-4">
+          {items.map((item) => (
+            <li key={item.sourceId}>
+              <a
+                href={item.externalUrl ?? `https://anilist.co/anime/${item.sourceId}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="group grid gap-1.5"
+              >
+                <Poster src={item.coverUrl} title={item.title} type={item.mediaType} sizes="(max-width: 640px) 25vw, 130px" />
+                <span className="line-clamp-2 text-xs font-medium group-hover:text-primary">{item.title}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
       </Frame>
     </section>
   );

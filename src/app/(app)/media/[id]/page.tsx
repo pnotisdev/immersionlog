@@ -185,21 +185,37 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
         </div>
       )}
 
-      {item.description && (
-        <p className="line-clamp-5 max-w-prose text-sm leading-relaxed text-muted-foreground">{item.description}</p>
-      )}
+      {/* About on the left, Jiten's numbers beside it, so the stats are in view without scrolling. */}
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        {(item.description || Object.keys(details).length > 0 || links.length > 0 || showJpdb) && (
+          <div className="grid gap-6">
+            {item.description && (
+              <p className="line-clamp-5 max-w-prose text-sm leading-relaxed text-muted-foreground">{item.description}</p>
+            )}
 
-      {(Object.keys(details).length > 0 || links.length > 0 || showJpdb) && (
-        <div className="grid max-w-prose gap-3">
-          <DetailsList details={details} />
-          {(links.length > 0 || showJpdb) && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <ExternalLinks links={links} />
-              {showJpdb && !isOthersManualItem(item, user.id) && <JpdbLinkControl mediaItemId={item.id} current={jpdbUrl} />}
-            </div>
-          )}
-        </div>
-      )}
+            {(Object.keys(details).length > 0 || links.length > 0 || showJpdb) && (
+              <div className="grid max-w-prose gap-3">
+                <DetailsList details={details} />
+                {(links.length > 0 || showJpdb) && (
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <ExternalLinks links={links} />
+                    {showJpdb && !isOthersManualItem(item, user.id) && <JpdbLinkControl mediaItemId={item.id} current={jpdbUrl} />}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Jiten.moe</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <JitenCard mediaItemId={item.id} stats={jiten} deckUrl={jitenUrl} defaultQuery={item.titleNative ?? item.title} readOnly={isOthersManualItem(item, user.id)} />
+          </CardContent>
+        </Card>
+      </div>
 
       {community.learners > 0 && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border bg-surface px-4 py-3">
@@ -296,15 +312,6 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
                 Jiten.moe estimate: <span className="font-medium text-foreground tabular-nums">{jiten.difficulty.toFixed(2)} / 5</span>
               </p>
             )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Jiten.moe</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <JitenCard mediaItemId={item.id} stats={jiten} deckUrl={jitenUrl} defaultQuery={item.titleNative ?? item.title} readOnly={isOthersManualItem(item, user.id)} />
           </CardContent>
         </Card>
 
