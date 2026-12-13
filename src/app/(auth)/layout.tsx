@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { ArrowLeft } from "lucide-react";
 import { AuthVisual } from "@/components/auth/auth-visual";
+import { Mascot } from "@/components/layout/mascot";
 import { Wordmark } from "@/components/layout/mark";
 import { ThemeToggle } from "@/components/marketing/theme-toggle";
 
@@ -26,7 +27,11 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
         </header>
 
         <div className="flex flex-1 items-center justify-center py-10">
-          <div className="w-full max-w-[380px]">{children}</div>
+          <div className="w-full max-w-[380px]">
+            {/* On large screens the cat sits on the activity card in the right-hand panel instead. */}
+            <Mascot size={80} className="mb-6 lg:hidden" />
+            {children}
+          </div>
         </div>
 
         <footer className="flex h-12 shrink-0 items-center justify-center gap-4 text-xs text-dim">

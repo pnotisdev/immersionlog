@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { Wordmark } from "@/components/layout/mark";
 import { PublicMobileNav } from "@/components/layout/public-mobile-nav";
 import { Poster } from "@/components/media/poster";
+import { Mascot } from "@/components/layout/mascot";
 import { InteractiveTrackerPreview } from "@/components/marketing/interactive-tracker-preview";
 import { ReportChartPreview } from "@/components/marketing/report-preview";
 import { ThemeToggle } from "@/components/marketing/theme-toggle";
@@ -213,6 +214,8 @@ function Hero({ pool, pulse }: { pool: ReturnType<typeof pickPool>; pulse: Pulse
     <section>
       <Frame className="grid items-center gap-10 pt-12 pb-16 sm:pt-16 sm:pb-20 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:gap-14">
         <div>
+          {/* Stacked layouts get the cat above the headline; side by side, it sits on the preview. */}
+          <Mascot size={80} className="mb-6 lg:hidden" />
           <h1 className="max-w-[16ch] text-[clamp(2.25rem,4.6vw,3.3rem)] leading-[1.12] font-semibold tracking-[-0.02em]">
             Track your Japanese immersion.
           </h1>
@@ -229,7 +232,8 @@ function Hero({ pool, pulse }: { pool: ReturnType<typeof pickPool>; pulse: Pulse
           </p>
         </div>
 
-        <div className="min-w-0">
+        <div className="relative min-w-0">
+          <Mascot size={80} perched className="absolute right-8 bottom-full hidden lg:block" />
           <InteractiveTrackerPreview pool={pool} />
         </div>
       </Frame>

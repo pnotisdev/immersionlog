@@ -3,6 +3,7 @@ import { BookOpen, Download, Upload } from "lucide-react";
 import { formatCompact, formatDuration, formatNumber } from "@/lib/format";
 import { buildHeatmapDays } from "@/lib/marketing-preview";
 import { getCommunityPulse } from "@/lib/social-queries";
+import { Mascot } from "@/components/layout/mascot";
 import { Heatmap } from "@/components/stats/heatmap";
 
 const FACTS = [
@@ -35,6 +36,9 @@ export async function AuthVisual() {
   return (
     <aside aria-hidden className="hidden border-l border-border bg-surface-2/60 lg:flex lg:flex-col lg:justify-center lg:px-14 lg:py-14 xl:px-20">
       <div className="w-full max-w-[460px]">
+        {/* The cat sits on top of the activity card, reading. Outside the card: it clips its overflow. */}
+        <div className="relative">
+          <Mascot size={80} perched className="absolute right-6 bottom-full" />
         <div className="overflow-hidden rounded-xl border border-border bg-surface">
           <div className="flex items-baseline justify-between gap-2 border-b border-border px-4 py-3">
             <span className="text-sm font-semibold">Activity</span>
@@ -55,6 +59,7 @@ export async function AuthVisual() {
               </div>
             ))}
           </dl>
+        </div>
         </div>
 
         <ul className="mt-8 grid gap-4">
