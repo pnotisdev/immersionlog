@@ -13,7 +13,7 @@ import { db as defaultDb, type Db } from "@/db";
 import { cacheGet, cacheSet } from "@/lib/cache-store";
 import { jitenDeckLinks, jitenDecks, libraryEntries, type MediaType, mediaItems, user } from "@/db/schema";
 import { JITEN_TO_TYPE, jitenDeckUrl, TYPE_TO_JITEN } from "@/lib/sources/jiten-deck";
-import { type JitenStats, type SearchResult, yearFrom } from "@/lib/sources/types";
+import { cleanDescription, type JitenStats, type SearchResult, yearFrom } from "@/lib/sources/types";
 import { allAgesVns } from "@/lib/sources/vndb";
 
 /** Jiten genre 18 is erotica (Rance, Muramasa, the Viper series). */
@@ -61,6 +61,7 @@ const deckColumns = {
   romajiTitle: jitenDecks.romajiTitle,
   englishTitle: jitenDecks.englishTitle,
   coverUrl: jitenDecks.coverUrl,
+  description: jitenDecks.description,
   releaseDate: jitenDecks.releaseDate,
   difficultyRaw: jitenDecks.difficultyRaw,
   characterCount: jitenDecks.characterCount,
@@ -76,6 +77,7 @@ interface DeckRow {
   romajiTitle: string | null;
   englishTitle: string | null;
   coverUrl: string | null;
+  description: string | null;
   releaseDate: string | null;
   difficultyRaw: number | null;
   characterCount: number | null;
@@ -133,7 +135,7 @@ async function toPicks(database: Db, rows: DeckRow[]): Promise<LearnerPick[]> {
         coverUrl: row.coverUrl,
         bannerUrl: null,
         year: yearFrom(row.releaseDate),
-        description: null,
+        description: cleanDescription(row.description, 400),
         externalUrl: jitenDeckUrl(row.deckId),
         totalAmount: null,
         totalUnit: null,

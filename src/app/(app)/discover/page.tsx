@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { ChevronRight } from "lucide-react";
+import { coverTint } from "@/lib/cover-tint";
 import { presetRange } from "@/lib/dates";
 import { getDifficultyForItems } from "@/lib/difficulty-queries";
 import { formatDuration } from "@/lib/format";
@@ -19,6 +20,7 @@ import { requireUser } from "@/lib/session";
 import { getShelf, type ShelfKey } from "@/lib/sources/browse";
 import { DiscoverSearch } from "@/components/discover/discover-search";
 import { DiscoverTile } from "@/components/discover/discover-tile";
+import { Spotlight } from "@/components/discover/spotlight";
 import { MediaRail } from "@/components/media/media-rail";
 import { Rail } from "@/components/media/scroll-rail";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -97,6 +99,11 @@ async function LearnerShelves({ userId }: { userId: string }) {
     }),
   );
 
+  // The page opens on the most personal shelf there is, its first pick shown at full size.
+  const lead = [profile.anchor ? similar : [], profile.level != null ? challenge : [], firstAnime].find((picks) => picks.length >= 4);
+  const spotlight = lead ? { pick: lead[0], tint: await coverTint(lead[0].result.coverUrl) } : null;
+  const spot = (picks: LearnerPick[]) => (spotlight && picks === lead ? spotlight : undefined);
+
   return (
     <>
       {profile.anchor && (
@@ -104,6 +111,7 @@ async function LearnerShelves({ userId }: { userId: string }) {
           title={`Similar difficulty to ${profile.anchor.title}`}
           description="Based on titles you've already completed."
           picks={similar}
+          spotlight={spot(similar)}
           meta={(p) => difficultyMeta(p.difficulty)}
         />
       )}
@@ -112,6 +120,7 @@ async function LearnerShelves({ userId }: { userId: string }) {
           title="Challenge yourself"
           description={`Titles slightly above your current estimated level (Jiten ${profile.level.toFixed(1)}, from ${profile.levelBasis} titles).`}
           picks={challenge}
+          spotlight={spot(challenge)}
           meta={(p) => difficultyMeta(p.difficulty)}
         />
       )}
@@ -119,6 +128,7 @@ async function LearnerShelves({ userId }: { userId: string }) {
         title="Good first anime for immersion"
         description="Everyday language, relatively straightforward dialogue and approachable speech."
         picks={firstAnime}
+        spotlight={spot(firstAnime)}
         meta={(p) => difficultyMeta(p.difficulty)}
       />
       <PickRail
@@ -138,19 +148,38 @@ function PickRail({
   title,
   description,
   picks,
+  spotlight,
   meta,
 }: {
   title: string;
   description?: string;
   picks: LearnerPick[];
+  /** The shelf's first pick, shown at full size above the rest. */
+  spotlight?: { pick: LearnerPick; tint: string | null };
   meta: (p: LearnerPick) => string | undefined;
 }) {
+  const rest = spotlight ? picks.filter((p) => p.deckId !== spotlight.pick.deckId) : picks;
   // A shelf of one or two reads as a mistake, not a recommendation.
-  if (picks.length < 3) return null;
+  if (rest.length < 3) return null;
   return (
-    <Rail title={title} description={description}>
-      {picks.map((p) => (
-        <DiscoverTile key={p.deckId} item={p.result} meta={meta(p)} className="w-[132px] shrink-0" />
+    <Rail
+      title={title}
+      description={description}
+      lead={
+        spotlight && (
+          <Spotlight
+            item={spotlight.pick.result}
+            difficulty={spotlight.pick.difficulty}
+            characterCount={spotlight.pick.characterCount}
+            speechSpeed={spotlight.pick.speechSpeed}
+            tint={spotlight.tint}
+          />
+        )
+      }
+    >
+      {/* Larger than the browse-by-source shelves below: these were picked for this learner. */}
+      {rest.map((p) => (
+        <DiscoverTile key={p.deckId} item={p.result} meta={meta(p)} sizes="152px" className="w-[152px] shrink-0" />
       ))}
     </Rail>
   );

@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 export function Rail({
   title,
   description,
+  lead,
   action,
   label = title,
   children,
@@ -26,6 +27,8 @@ export function Rail({
   title: string;
   /** One quiet line under the title: why these titles are here. */
   description?: string;
+  /** Shown between the heading and the row, e.g. the shelf's first pick at full size. */
+  lead?: ReactNode;
   action?: ReactNode;
   /** Accessible label for the scroller, if it should differ from the visible title. */
   label?: string;
@@ -128,6 +131,8 @@ export function Rail({
           )}
         </div>
       </div>
+
+      {lead != null && <div className="mb-5">{lead}</div>}
 
       {!isScroller ? (
         <div className="flex flex-wrap gap-5">{children}</div>

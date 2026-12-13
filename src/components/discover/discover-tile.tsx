@@ -10,20 +10,8 @@ import type { SearchResult } from "@/lib/sources";
 import { cn } from "@/lib/utils";
 import { Poster } from "@/components/media/poster";
 
-/**
- * A title from an external source. Tapping it puts it in your library (as "planning")
- * and takes you to its page — one gesture from "that looks good" to "it's tracked".
- */
-export function DiscoverTile({
-  item,
-  meta,
-  className,
-}: {
-  item: SearchResult;
-  /** Replaces the "type · year" line, e.g. with a difficulty. */
-  meta?: string;
-  className?: string;
-}) {
+/** Puts an external title in your library (as "planning"), optionally opening its page after. */
+export function useAddToLibrary(item: SearchResult) {
   const router = useRouter();
   const [added, setAdded] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -42,6 +30,28 @@ export function DiscoverTile({
     });
   }
 
+  return { add, added, pending };
+}
+
+/**
+ * A title from an external source. Tapping it puts it in your library (as "planning")
+ * and takes you to its page — one gesture from "that looks good" to "it's tracked".
+ */
+export function DiscoverTile({
+  item,
+  meta,
+  sizes = "132px",
+  className,
+}: {
+  item: SearchResult;
+  /** Replaces the "type · year" line, e.g. with a difficulty. */
+  meta?: string;
+  /** The poster's rendered width, for the image's srcset. */
+  sizes?: string;
+  className?: string;
+}) {
+  const { add, added, pending } = useAddToLibrary(item);
+
   return (
     <div className={cn("group", className)}>
       <button
@@ -52,7 +62,7 @@ export function DiscoverTile({
         aria-label={`Add ${item.title} to your library`}
       >
         <div className="relative">
-          <Poster src={item.coverUrl} title={item.title} type={item.mediaType} sizes="132px" />
+          <Poster src={item.coverUrl} title={item.title} type={item.mediaType} sizes={sizes} />
           <span
             className={cn(
               "absolute right-1.5 bottom-1.5 flex size-7 items-center justify-center rounded-full bg-background/90 text-foreground opacity-0 shadow-sm transition-opacity group-hover:opacity-100 group-focus-within:opacity-100",
