@@ -9,6 +9,7 @@ import type { ImportSource } from "./types";
  */
 export const IMPORT_HOSTS: Record<ImportSource, readonly string[]> = {
   anilist: ["anilist.co", "www.anilist.co"],
+  vndb: ["vndb.org", "www.vndb.org"],
   imdb: ["www.imdb.com", "imdb.com", "m.imdb.com"],
   jiten: ["jiten.moe", "www.jiten.moe"],
   bookmeter: ["bookmeter.com"],
@@ -19,9 +20,12 @@ export const IMPORT_HOSTS: Record<ImportSource, readonly string[]> = {
   backloggd: ["backloggd.com", "www.backloggd.com"],
   // The adult storefront is refused unless DMM_ALLOW_ADULT=1 (see ./dmm.ts).
   dmm: ["dlsoft.dmm.com", "dlsoft.dmm.co.jp"],
+  dlsite: ["www.dlsite.com", "dlsite.com"],
   youtube: ["www.youtube.com", "youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"],
   spotify: ["open.spotify.com"],
   syosetu: ["ncode.syosetu.com", "novel18.syosetu.com"],
+  kakuyomu: ["kakuyomu.jp", "www.kakuyomu.jp"],
+  mangadex: ["mangadex.org", "www.mangadex.org"],
   jikan: ["myanimelist.net", "www.myanimelist.net"],
 };
 

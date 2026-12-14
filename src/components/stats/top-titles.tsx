@@ -2,10 +2,12 @@ import Link from "next/link";
 import type { MediaType } from "@/db/schema";
 import { formatDuration } from "@/lib/format";
 import { MEDIA_TYPE_META } from "@/lib/media";
+import { mediaPath } from "@/lib/title-path";
 import { Poster } from "@/components/media/poster";
 
 export interface TopTitle {
   mediaItemId: string;
+  slug?: string | null;
   title: string;
   titleNative?: string | null;
   coverUrl: string | null;
@@ -39,7 +41,7 @@ export function TopTitles({
         <li key={item.mediaItemId}>
           {/* No rank badge, no distorted square thumbnail — a real 32×48 poster and a
               2px accent bar under the title carry the ranking (redesign.md §5.7). */}
-          <Link href={`/media/${item.mediaItemId}`} className="group flex items-center gap-3 py-2.5">
+          <Link href={mediaPath({ id: item.mediaItemId, slug: item.slug })} className="group flex items-center gap-3 py-2.5">
             <div className="w-8 shrink-0">
               <Poster src={item.coverUrl} title={item.title} type={item.type} sizes="32px" />
             </div>

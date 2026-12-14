@@ -2,6 +2,7 @@ import Link from "next/link";
 import { formatCompact, formatDuration, relativeTime } from "@/lib/format";
 import { MEDIA_TYPE_META, activityVerb, unitLabel } from "@/lib/media";
 import type { FeedItem } from "@/lib/social-queries";
+import { mediaPath } from "@/lib/title-path";
 import { EmptyState } from "@/components/layout/empty-state";
 import { Avatar } from "@/components/ranking/avatar";
 import { Thumb } from "@/components/media/poster";
@@ -33,7 +34,7 @@ function FeedRow({ item, viewerId, now, inset, showAuthor }: { item: FeedItem; v
             <span className="text-muted-foreground">{capitalize(activityVerb(item.mediaType))} </span>
           )}
           {item.mediaItemId ? (
-            <Link href={`/media/${item.mediaItemId}`} className="font-medium hover:underline">
+            <Link href={mediaPath({ id: item.mediaItemId, slug: item.mediaSlug })} className="font-medium hover:underline">
               {what}
             </Link>
           ) : (
@@ -57,7 +58,7 @@ function FeedRow({ item, viewerId, now, inset, showAuthor }: { item: FeedItem; v
       </div>
 
       {item.mediaItemId && (
-        <Link href={`/media/${item.mediaItemId}`} className="shrink-0">
+        <Link href={mediaPath({ id: item.mediaItemId, slug: item.mediaSlug })} className="shrink-0">
           <Thumb src={item.coverUrl} title={what} />
         </Link>
       )}

@@ -22,6 +22,7 @@ export interface FeedItem {
   name: string;
   image: string | null;
   mediaItemId: string | null;
+  mediaSlug?: string | null;
   title: string | null;
   coverUrl: string | null;
   mediaType: MediaType;
@@ -71,6 +72,7 @@ export async function getFeed(
       name: user.name,
       image: user.image,
       mediaItemId: immersionSessions.mediaItemId,
+      mediaSlug: mediaItems.slug,
       title: mediaItems.title,
       coverUrl: mediaItems.coverUrl,
       mediaType: immersionSessions.mediaType,

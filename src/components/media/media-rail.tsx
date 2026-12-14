@@ -1,12 +1,14 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { MediaType } from "@/db/schema";
+import { mediaPath } from "@/lib/title-path";
 import { cn } from "@/lib/utils";
 import { Poster } from "./poster";
 import { Rail } from "./scroll-rail";
 
 export interface RailItem {
   mediaItemId: string;
+  slug?: string | null;
   title: string;
   coverUrl: string | null;
   type: MediaType;
@@ -33,7 +35,7 @@ export function MediaRail({
   return (
     <Rail title={title} description={description} label={label} action={action} className={className}>
       {items.map((item) => (
-        <Link key={item.mediaItemId} href={`/media/${item.mediaItemId}`} className="group w-[132px] shrink-0">
+        <Link key={item.mediaItemId} href={mediaPath({ id: item.mediaItemId, slug: item.slug })} className="group w-[132px] shrink-0">
           <Poster src={item.coverUrl} title={item.title} type={item.type} sizes="132px" />
           <p className="mt-1.5 line-clamp-2 h-10 text-h3 leading-snug font-semibold group-hover:text-primary">
             {item.title}
@@ -50,7 +52,7 @@ export function MediaGrid({ items, className }: { items: RailItem[]; className?:
   return (
     <div className={cn("grid grid-cols-3 gap-x-3 gap-y-4 sm:grid-cols-4 lg:grid-cols-6", className)}>
       {items.map((item) => (
-        <Link key={item.mediaItemId} href={`/media/${item.mediaItemId}`} className="group">
+        <Link key={item.mediaItemId} href={mediaPath({ id: item.mediaItemId, slug: item.slug })} className="group">
           <Poster src={item.coverUrl} title={item.title} type={item.type} sizes="(max-width: 640px) 33vw, 160px" />
           <p className="mt-1.5 line-clamp-2 h-10 text-h3 leading-snug font-semibold group-hover:text-primary">
             {item.title}

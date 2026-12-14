@@ -1,7 +1,9 @@
-import { cleanDescription, FETCH_TIMEOUT_MS, type SearchResponse, type SearchResult, yearFrom } from "./types";
+import { markAdultCover } from "@/lib/adult-cover";
+import { IMPORT_HOSTS } from "./hosts";
+import { cleanDescription, FETCH_TIMEOUT_MS, ImportError, type SearchResponse, type SearchResult, type UrlImporter, yearFrom } from "./types";
 
 const ENDPOINT = "https://api.vndb.org/kana/vn";
-const FIELDS = "id,title,alttitle,image.url,image.sexual,image.violence,released,length_minutes,description";
+const FIELDS = "id,title,alttitle,image.url,image.sexual,image.violence,released,length_minutes,description,rating,votecount,developers.name";
 
 interface VndbVn {
   id: string; // "v17"
@@ -11,6 +13,9 @@ interface VndbVn {
   released: string | null; // "2004-08-26" | "tba"
   length_minutes: number | null;
   description: string | null;
+  rating?: number | null;
+  votecount?: number | null;
+  developers?: { name: string | null }[];
 }
 
 async function post(body: Record<string, unknown>): Promise<VndbVn[]> {
@@ -25,37 +30,84 @@ async function post(body: Record<string, unknown>): Promise<VndbVn[]> {
   return json.results;
 }
 
-function toResult(vn: VndbVn): SearchResult {
-  // VNDB flags covers 0-2 for sexual/violent content; only surface clearly safe ones.
-  const safeCover = vn.image && vn.image.sexual < 1 && vn.image.violence < 1 ? vn.image.url : null;
+function toResult(vn: VndbVn, opts: { allowAdultCover?: boolean } = {}): SearchResult {
+  // VNDB flags covers 0-2 for sexual/violent content. Browse shelves stay strictly safe;
+  // search/lookup/import keep the cover marked with #adult so opted-in learners can view it.
+  const explicitCover = Boolean(vn.image && (vn.image.sexual >= 1 || vn.image.violence >= 1));
+  const coverUrl = !vn.image
+    ? null
+    : explicitCover
+      ? opts.allowAdultCover
+        ? markAdultCover(vn.image.url)
+        : null
+      : vn.image.url;
+
+  const devs = (vn.developers ?? []).map((d) => d.name?.trim()).filter((n): n is string => Boolean(n));
+  const details: Record<string, string> = {};
+  if (devs.length) details.Developer = devs.slice(0, 3).join(", ");
+  if (typeof vn.rating === "number" && vn.rating > 0) {
+    details["VNDB rating"] = `${(vn.rating / 10).toFixed(2)}/10`;
+  }
+  if (typeof vn.length_minutes === "number" && vn.length_minutes > 0) {
+    const hrs = Math.round((vn.length_minutes / 60) * 10) / 10;
+    details["Est. length"] = hrs >= 1 ? `${hrs} h` : `${vn.length_minutes} min`;
+  }
+
   return {
     source: "vndb",
     sourceId: vn.id,
     mediaType: "visual_novel",
     title: vn.title,
     titleNative: vn.alttitle,
-    coverUrl: safeCover,
+    coverUrl,
     bannerUrl: null,
     year: yearFrom(vn.released),
     description: cleanDescription(vn.description),
     externalUrl: `https://vndb.org/${vn.id}`,
     totalAmount: null,
     totalUnit: null,
-    metadata: { lengthMinutes: vn.length_minutes },
+    metadata: {
+      lengthMinutes: vn.length_minutes,
+      ...(explicitCover ? { adult: true } : {}),
+      ...(Object.keys(details).length ? { details } : {}),
+    },
   };
 }
 
 export async function searchVndb(q: string): Promise<SearchResponse> {
   const results = await post({ filters: ["search", "=", q], results: 12, sort: "searchrank" });
-  return { results: results.map(toResult) };
+  return { results: results.map((vn) => toResult(vn, { allowAdultCover: true })) };
 }
 
 /** One VN by id ("v17"), or null. */
 export async function getVndb(id: string): Promise<SearchResult | null> {
   if (!/^v\d{1,7}$/.test(id)) return null;
   const [vn] = await post({ filters: ["id", "=", id], results: 1 });
-  return vn ? toResult(vn) : null;
+  return vn ? toResult(vn, { allowAdultCover: true }) : null;
 }
+
+export const vndbImporter: UrlImporter = {
+  source: "vndb",
+  hosts: IMPORT_HOSTS.vndb,
+  fetchHosts: ["api.vndb.org"],
+  mediaTypes: ["visual_novel"],
+  parse(url) {
+    const m = /^\/(v\d{1,7})(?:\/|$)/i.exec(url.pathname);
+    if (!m) return null;
+    const id = m[1].toLowerCase();
+    return { sourceId: id, canonicalUrl: `https://vndb.org/${id}` };
+  },
+  async fetch(parsed) {
+    let vn: SearchResult | null;
+    try {
+      vn = await getVndb(parsed.sourceId);
+    } catch (err) {
+      throw new ImportError(err instanceof Error && err.name === "TimeoutError" ? "timeout" : "upstream_status", String(err));
+    }
+    if (!vn) throw new ImportError("not_found", parsed.sourceId);
+    return { result: vn, warnings: [] };
+  },
+};
 
 /** Most-voted Japanese-original VNs — the Discover shelf. Callers cache. */
 export async function browseVndb(limit = 24): Promise<SearchResult[]> {
@@ -66,7 +118,7 @@ export async function browseVndb(limit = 24): Promise<SearchResult[]> {
     reverse: true,
   });
   // Covers flagged as explicit come back null; those tiles would just be empty boxes.
-  return results.map(toResult).filter((r) => r.coverUrl);
+  return results.map((vn) => toResult(vn, { allowAdultCover: false })).filter((r) => r.coverUrl);
 }
 
 /**
@@ -90,5 +142,5 @@ export async function browseVndbVoiced(limit = 24): Promise<SearchResult[]> {
     sort: "votecount",
     reverse: true,
   });
-  return results.map(toResult).filter((r) => r.coverUrl);
+  return results.map((vn) => toResult(vn, { allowAdultCover: false })).filter((r) => r.coverUrl);
 }

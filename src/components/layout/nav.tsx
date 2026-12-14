@@ -153,7 +153,7 @@ export function Sidebar({
           <Link href="/dashboard" aria-label="immersionlog home">
             <Wordmark markSize={17} textClassName="text-[15px] font-semibold" />
           </Link>
-          <NotificationsBell initial={notifications} />
+          <NotificationsBell initial={notifications} align="start" />
         </div>
 
         <div className="px-3 pb-3">

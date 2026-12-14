@@ -3,7 +3,7 @@ import { OG_PALETTE } from "@/lib/brand";
 import { formatDuration, formatNumber } from "@/lib/format";
 import { MEDIA_TYPE_META } from "@/lib/media";
 import { OgWordmark } from "@/lib/og-seal";
-import { getPublicTitle, getTitleStats, isAdult, jitenOf, parseTitleParam } from "@/lib/titles";
+import { getTitleStats, isAdult, jitenOf, resolvePublicTitle } from "@/lib/titles";
 
 export const alt = "Title on immersionlog";
 export const size = { width: 1200, height: 630 };
@@ -37,8 +37,7 @@ async function inlineImage(url: string): Promise<string | null> {
 
 export default async function Image({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const id = parseTitleParam(slug);
-  const item = id ? await getPublicTitle(id) : null;
+  const item = await resolvePublicTitle(slug);
   const stats = item ? await getTitleStats(item.id) : null;
   const jiten = item ? jitenOf(item) : null;
 

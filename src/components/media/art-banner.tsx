@@ -23,15 +23,19 @@ export function ArtBanner({
   className,
   children,
   priority = false,
+  position = "center",
 }: {
   banner: ProfileBanner;
   className?: string;
   /** Preload the image — for the one banner at the top of a page, not a grid of them. */
   priority?: boolean;
+  /** Vertical focal point for wide banner images. */
+  position?: "top" | "center" | "bottom";
   /** Overlaid controls, e.g. an "Edit banner" link on your own profile. */
   children?: ReactNode;
 }) {
   const { url, wide } = banner;
+  const posClass = position === "top" ? "object-top" : position === "bottom" ? "object-bottom" : "object-center";
   // Uploads are already a fixed-size WebP from our own route, and Google Books / VNDB covers
   // bypass the optimizer (see poster.tsx); neither goes through /_next/image.
   const unoptimized = url != null && (url.startsWith("/api/") || shouldBypassImageOptimizer(url));
@@ -47,7 +51,7 @@ export function ArtBanner({
           sizes="(min-width: 1200px) 1168px, 100vw"
           unoptimized={unoptimized}
           referrerPolicy={referrerPolicy}
-          className="object-cover"
+          className={cn("object-cover", posClass)}
           priority={priority}
         />
       )}

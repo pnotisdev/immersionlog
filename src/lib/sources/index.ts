@@ -7,12 +7,15 @@ import { backloggdImporter } from "./backloggd";
 import { bookmeterImporter } from "./bookmeter";
 import { bookwalkerImporter } from "./bookwalker";
 import { cmoaImporter } from "./cmoa";
+import { dlsiteImporter } from "./dlsite";
 import { dmmImporter } from "./dmm";
 import { getGoogleBook, searchGoogleBooks } from "./google-books";
 import { getNdlBook, hasJapanese, searchNdl } from "./ndl";
 import { imdbImporter } from "./imdb";
 import { getJikan, jikanImporter, searchJikan } from "./jikan";
 import { deckToResult, getJitenDeck, jitenImporter, searchJiten } from "./jiten";
+import { kakuyomuImporter } from "./kakuyomu";
+import { mangadexImporter } from "./mangadex";
 import { shonenJumpPlusImporter } from "./shonenjumpplus";
 import { spotifyImporter } from "./spotify";
 import { getSyosetu, searchSyosetu, syosetuImporter } from "./syosetu";
@@ -27,7 +30,7 @@ import {
   type SearchResult,
   type UrlImporter,
 } from "./types";
-import { getVndb, searchVndb } from "./vndb";
+import { getVndb, searchVndb, vndbImporter } from "./vndb";
 import { getYouTube, searchYouTube, youtubeImporter } from "./youtube";
 
 export type { SearchResult, SearchResponse, ImportResult } from "./types";
@@ -181,8 +184,12 @@ export async function lookupExternal(source: LookupSource, sourceId: string, med
  */
 export const URL_IMPORTERS: readonly UrlImporter[] = [
   anilistImporter,
+  vndbImporter,
   jikanImporter,
   syosetuImporter,
+  kakuyomuImporter,
+  mangadexImporter,
+  dlsiteImporter,
   jitenImporter,
   imdbImporter,
   bookmeterImporter,

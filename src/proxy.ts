@@ -52,7 +52,7 @@ export function proxy(request: NextRequest) {
   }
 
   // A shared app link to a title opens its public page instead of a login wall.
-  const media = /^\/media\/([0-9a-f-]{36})\/?$/i.exec(pathname);
+  const media = /^\/media\/([^/]+)\/?$/i.exec(pathname);
   if (media && !hasSession) {
     return NextResponse.redirect(new URL(`/titles/${media[1]}`, request.url));
   }

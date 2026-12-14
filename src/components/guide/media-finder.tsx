@@ -9,6 +9,7 @@ import { openMediaFromSource } from "@/actions/library";
 import type { MediaType } from "@/db/schema";
 import { formatNumber } from "@/lib/format";
 import { jitenUrl, type FinderItem, type FinderMedium } from "@/lib/guide-media";
+import { mediaPath } from "@/lib/title-path";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Difficulty } from "@/components/guide/media-table";
@@ -109,7 +110,7 @@ export function MediaFinder({ items }: { items: FinderRowItem[] }) {
         setOpeningId(null);
         return;
       }
-      router.push(`/media/${res.data.mediaItemId}`);
+      router.push(mediaPath({ id: res.data.mediaItemId, slug: res.data.slug }));
     } catch {
       toast.error("Could not open title page");
       setOpeningId(null);

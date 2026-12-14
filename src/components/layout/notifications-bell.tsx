@@ -10,7 +10,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -24,7 +23,13 @@ function relativeTime(iso: string): string {
   return `${Math.floor(diffHr / 24)}d`;
 }
 
-export function NotificationsBell({ initial }: { initial: NotificationsBundle }) {
+export function NotificationsBell({
+  initial,
+  align = "end",
+}: {
+  initial: NotificationsBundle;
+  align?: "start" | "end";
+}) {
   const [unread, setUnread] = useState(initial.unreadCount);
   const [, startTransition] = useTransition();
 
@@ -56,13 +61,13 @@ export function NotificationsBell({ initial }: { initial: NotificationsBundle })
           />
         )}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-80">
-        <DropdownMenuLabel className="flex items-center justify-between">
+      <DropdownMenuContent align={align} className="w-80 max-w-[calc(100vw-1rem)]">
+        <div className="flex items-center justify-between px-2 py-1.5 text-xs font-medium text-muted-foreground">
           <span>Notifications</span>
           <Link href="/community" className="text-xs font-normal text-primary hover:underline">
             Community
           </Link>
-        </DropdownMenuLabel>
+        </div>
         <DropdownMenuSeparator />
         {initial.items.length === 0 ? (
           <p className="px-3 py-6 text-center text-xs text-muted-foreground">

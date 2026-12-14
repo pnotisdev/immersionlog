@@ -5,16 +5,23 @@ import type { ProfileLink } from "@/db/schema/auth";
  * the settings form (src/components/auth/settings-form.tsx) and, as the actual source of
  * truth, by updateProfileLinks (src/actions/account.ts) — mirrors src/lib/username.ts.
  */
-export const BIO_MAX_LENGTH = 280;
-export const MAX_PROFILE_LINKS = 6;
+export const BIO_MAX_LENGTH = 500;
+export const MAX_PROFILE_LINKS = 8;
 export const PROFILE_LINK_URL_MAX_LENGTH = 200;
 
 export const PROFILE_LINK_PLATFORMS = [
   { id: "anilist", label: "AniList" },
   { id: "vndb", label: "VNDB" },
+  { id: "myanimelist", label: "MyAnimeList" },
+  { id: "jiten", label: "Jiten.moe" },
+  { id: "jpdb", label: "JPDB" },
   { id: "bookmeter", label: "Bookmeter" },
+  { id: "syosetu", label: "Syosetu" },
+  { id: "backloggd", label: "Backloggd" },
+  { id: "youtube", label: "YouTube" },
   { id: "discord", label: "Discord" },
   { id: "x", label: "X" },
+  { id: "github", label: "GitHub" },
   { id: "website", label: "Website" },
 ] as const;
 

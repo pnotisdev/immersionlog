@@ -408,6 +408,7 @@ export async function difficultyForVndb(ids: string[], database: Db = defaultDb)
 
 export interface CommunityFinish {
   mediaItemId: string;
+  slug: string | null;
   title: string;
   coverUrl: string | null;
   type: MediaType;
@@ -423,6 +424,7 @@ export async function recentlyFinishedByCommunity(limit = 16, database: Db = def
   const rows = await database
     .select({
       mediaItemId: mediaItems.id,
+      slug: mediaItems.slug,
       title: mediaItems.title,
       coverUrl: mediaItems.coverUrl,
       type: mediaItems.type,
@@ -452,7 +454,7 @@ export async function recentlyFinishedByCommunity(limit = 16, database: Db = def
     if (seen.has(r.mediaItemId) || r.metadata?.adult === true || (perMember.get(r.userId) ?? 0) >= PER_MEMBER) continue;
     seen.add(r.mediaItemId);
     perMember.set(r.userId, (perMember.get(r.userId) ?? 0) + 1);
-    out.push({ mediaItemId: r.mediaItemId, title: r.title, coverUrl: r.coverUrl, type: r.type, by: r.by.split(" ")[0] });
+    out.push({ mediaItemId: r.mediaItemId, slug: r.slug, title: r.title, coverUrl: r.coverUrl, type: r.type, by: r.by.split(" ")[0] });
     if (out.length >= limit) break;
   }
   return out;
@@ -523,17 +525,17 @@ export async function getTitleComparison(stats: JitenStats, itemType: MediaType,
 }
 
 /** Picks that already have a shared media item (so a public /titles page), keyed by deck id. */
-export async function existingItemsFor(picks: LearnerPick[], database: Db = defaultDb): Promise<Map<number, { id: string; title: string; metadata: Record<string, unknown> | null }>> {
-  const out = new Map<number, { id: string; title: string; metadata: Record<string, unknown> | null }>();
+export async function existingItemsFor(picks: LearnerPick[], database: Db = defaultDb): Promise<Map<number, { id: string; slug: string | null; title: string; metadata: Record<string, unknown> | null }>> {
+  const out = new Map<number, { id: string; slug: string | null; title: string; metadata: Record<string, unknown> | null }>();
   if (!picks.length) return out;
   const pairs = picks.map((p) => sql`(${p.result.source}, ${p.result.sourceId})`);
   const rows = await database
-    .select({ id: mediaItems.id, title: mediaItems.title, metadata: mediaItems.metadata, source: mediaItems.source, sourceId: mediaItems.sourceId })
+    .select({ id: mediaItems.id, slug: mediaItems.slug, title: mediaItems.title, metadata: mediaItems.metadata, source: mediaItems.source, sourceId: mediaItems.sourceId })
     .from(mediaItems)
     .where(sql`(${mediaItems.source}::text, ${mediaItems.sourceId}) in (${sql.join(pairs, sql`, `)})`);
   for (const p of picks) {
     const hit = rows.find((r) => r.source === p.result.source && r.sourceId === p.result.sourceId);
-    if (hit && hit.metadata?.adult !== true) out.set(p.deckId, { id: hit.id, title: hit.title, metadata: hit.metadata });
+    if (hit && hit.metadata?.adult !== true) out.set(p.deckId, { id: hit.id, slug: hit.slug, title: hit.title, metadata: hit.metadata });
   }
   return out;
 }

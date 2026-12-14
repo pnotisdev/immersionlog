@@ -2,10 +2,12 @@ import Link from "next/link";
 import type { EntryStatus, MediaType, Unit } from "@/db/schema";
 import { formatCompact } from "@/lib/format";
 import { MEDIA_TYPE_META, unitLabel } from "@/lib/media";
+import { mediaPath } from "@/lib/title-path";
 import { Poster } from "@/components/media/poster";
 
 export interface MediaCardData {
   mediaItemId: string;
+  slug?: string | null;
   title: string;
   titleNative: string | null;
   coverUrl: string | null;
@@ -29,7 +31,7 @@ export function MediaCard({ item }: { item: MediaCardData }) {
   const pct = hasTotal ? Math.min(100, (item.progress / item.totalAmount!) * 100) : null;
 
   return (
-    <Link href={`/media/${item.mediaItemId}`} className="group block">
+    <Link href={mediaPath({ id: item.mediaItemId, slug: item.slug })} className="group block">
       <div className="relative">
         <Poster src={item.coverUrl} title={item.title} type={item.type} sizes="(max-width: 640px) 33vw, 180px" />
 

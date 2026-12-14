@@ -18,17 +18,17 @@ export interface MediaTypeMeta {
 
 export const MEDIA_TYPE_META: Record<MediaType, MediaTypeMeta> = {
   anime: { label: "Anime", group: "listening", defaultUnit: "episodes", searchSource: "anilist", importSources: ["anilist", "jikan", "jiten", "imdb"] },
-  manga: { label: "Manga", group: "reading", defaultUnit: "chapters", searchSource: "anilist", importSources: ["anilist", "jikan", "bookwalker", "cmoa", "shonenjumpplus", "jiten"] },
-  light_novel: { label: "Light novel", group: "reading", defaultUnit: "pages", searchSource: "anilist", importSources: ["anilist", "syosetu", "jikan", "bookwalker", "bookmeter", "jiten"] },
-  visual_novel: { label: "Visual novel", group: "reading", defaultUnit: "characters", searchSource: "vndb", importSources: ["jiten", "dmm"] },
+  manga: { label: "Manga", group: "reading", defaultUnit: "chapters", searchSource: "anilist", importSources: ["anilist", "mangadex", "jikan", "bookwalker", "cmoa", "shonenjumpplus", "dlsite", "jiten"] },
+  light_novel: { label: "Light novel", group: "reading", defaultUnit: "pages", searchSource: "anilist", importSources: ["anilist", "syosetu", "kakuyomu", "jikan", "bookwalker", "bookmeter", "jiten"] },
+  visual_novel: { label: "Visual novel", group: "reading", defaultUnit: "characters", searchSource: "vndb", importSources: ["vndb", "jiten", "dlsite", "dmm"] },
   movie: { label: "Movie", group: "listening", defaultUnit: null, searchSource: "tmdb", importSources: ["imdb", "jiten"] },
   series: { label: "Series", group: "listening", defaultUnit: "episodes", searchSource: "tmdb", importSources: ["imdb", "jiten"] },
-  book: { label: "Book", group: "reading", defaultUnit: "pages", searchSource: "google_books", importSources: ["bookmeter", "bookwalker", "syosetu", "jiten"] },
+  book: { label: "Book", group: "reading", defaultUnit: "pages", searchSource: "google_books", importSources: ["bookmeter", "bookwalker", "syosetu", "kakuyomu", "jiten"] },
   graded_reader: { label: "Graded reader", group: "reading", defaultUnit: "pages", searchSource: "google_books", importSources: ["bookmeter"] },
   youtube: { label: "YouTube", group: "listening", defaultUnit: null, searchSource: "youtube", importSources: ["youtube"] },
   podcast: { label: "Podcast", group: "listening", defaultUnit: null, searchSource: null, importSources: ["spotify", "youtube", "jiten"] },
-  drama_cd: { label: "Drama CD", group: "listening", defaultUnit: null, searchSource: null, importSources: ["jiten"] },
-  game: { label: "Game", group: "other", defaultUnit: null, searchSource: null, importSources: ["backloggd", "dmm", "jiten"] },
+  drama_cd: { label: "Drama CD", group: "listening", defaultUnit: null, searchSource: null, importSources: ["jiten", "dlsite"] },
+  game: { label: "Game", group: "other", defaultUnit: null, searchSource: null, importSources: ["backloggd", "dlsite", "dmm", "jiten"] },
   news: { label: "News", group: "reading", defaultUnit: "items", searchSource: null, importSources: [] },
   other: { label: "Other", group: "other", defaultUnit: null, searchSource: null, importSources: [] },
   other_reading: { label: "Other (reading)", group: "reading", defaultUnit: null, searchSource: null, importSources: [] },
@@ -87,6 +87,9 @@ export const SOURCE_LABELS: Record<MediaSource, string> = {
   spotify: "Spotify",
   syosetu: "Syosetu (なろう)",
   jikan: "MyAnimeList (Jikan)",
+  kakuyomu: "Kakuyomu (カクヨム)",
+  dlsite: "DLsite",
+  mangadex: "MangaDex",
 };
 
 /**

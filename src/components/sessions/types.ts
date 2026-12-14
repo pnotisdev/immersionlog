@@ -5,6 +5,7 @@ import type { SessionWithItem } from "@/lib/queries";
 export interface SessionView {
   id: string;
   mediaItemId: string | null;
+  slug?: string | null;
   mediaType: MediaType;
   label: string | null;
   startedAt: string; // ISO
@@ -20,6 +21,7 @@ export function toSessionView(s: SessionWithItem): SessionView {
   return {
     id: s.id,
     mediaItemId: s.mediaItemId,
+    slug: s.mediaItem?.slug ?? null,
     mediaType: s.mediaType,
     label: s.label,
     startedAt: s.startedAt.toISOString(),

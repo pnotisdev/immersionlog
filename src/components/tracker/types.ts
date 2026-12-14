@@ -1,16 +1,21 @@
-import type { MediaType, Unit } from "@/db/schema";
+import type { EntryStatus, MediaType, Unit } from "@/db/schema";
 import type { LibraryPick } from "@/components/library/types";
 
 /** Something logged recently, offered first when the entry bar opens. */
 export interface RecentPick {
   key: string;
   mediaItemId: string | null;
+  slug?: string | null;
   mediaType: MediaType;
   /** Free-text label for sessions that aren't a library item. */
   label: string | null;
   title: string;
   coverUrl: string | null;
   progressUnit: Unit | null;
+  progress?: number;
+  totalAmount?: number | null;
+  totalUnit?: Unit | null;
+  status?: EntryStatus;
 }
 
 /** Everything the entry bar needs to offer suggestions and pick sensible defaults. */

@@ -7,6 +7,7 @@ import { db } from "@/db";
 import { ENTRY_STATUSES, MEDIA_TYPES, UNITS, libraryEntries, mediaItems, type MediaType } from "@/db/schema";
 import { canEditItemTotal, httpsUrl } from "@/lib/item-access";
 import { MEDIA_TYPE_META, SOURCE_LABELS } from "@/lib/media";
+import { generateUniqueSlug } from "@/lib/media-slug";
 import { ensureEntry, upsertExternalItem } from "@/lib/media-upsert";
 import { requireUser } from "@/lib/session";
 import { type LookupSource, lookupExternal } from "@/lib/sources";
@@ -29,7 +30,7 @@ export async function addFromSearch(
   // Typed wide for callers; only source, sourceId and mediaType are read.
   input: Pick<SearchResult, "source" | "sourceId" | "mediaType">,
   status: (typeof ENTRY_STATUSES)[number] = "planning",
-): Promise<ActionResult<{ mediaItemId: string; mediaType: MediaType }>> {
+): Promise<ActionResult<{ mediaItemId: string; slug: string | null; mediaType: MediaType }>> {
   const user = await requireUser();
   const parsed = pickedHitSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Invalid search result" };
@@ -40,8 +41,13 @@ export async function addFromSearch(
     where: and(eq(mediaItems.source, source), eq(mediaItems.sourceId, sourceId)),
   });
   let itemId = existing?.id;
+  let itemSlug = existing?.slug ?? null;
   let type = existing?.type ?? mediaType;
   let unit = existing ? (existing.totalUnit ?? MEDIA_TYPE_META[existing.type].defaultUnit) : null;
+  if (existing && !itemSlug) {
+    itemSlug = await generateUniqueSlug(db, { ...existing, excludeId: existing.id });
+    await db.update(mediaItems).set({ slug: itemSlug }).where(and(eq(mediaItems.id, existing.id), sql`${mediaItems.slug} is null`));
+  }
   if (!existing) {
     let r: SearchResult | null;
     try {
@@ -51,23 +57,25 @@ export async function addFromSearch(
       return { ok: false, error: `Couldn't reach ${SOURCE_LABELS[source]}. Try again in a moment.` };
     }
     if (!r) return { ok: false, error: `${SOURCE_LABELS[source]} doesn't have that title any more.` };
-    itemId = (await upsertExternalItem(db, r, user.id)).id;
+    const upserted = await upsertExternalItem(db, r, user.id);
+    itemId = upserted.id;
+    itemSlug = upserted.slug;
     type = r.mediaType;
     unit = r.totalUnit ?? MEDIA_TYPE_META[r.mediaType].defaultUnit;
   }
 
   await ensureEntry(db, user.id, itemId!, status, unit);
   revalidatePath("/", "layout");
-  return { ok: true, data: { mediaItemId: itemId!, mediaType: type } };
+  return { ok: true, data: { mediaItemId: itemId!, slug: itemSlug, mediaType: type } };
 }
 
 /**
  * Resolve an external search result into a shared media item row without adding it to the
- * signed-in user's library, so clicking a guide recommendation can open its `/media/[id]` page.
+ * signed-in user's library, used by Discover tiles, Spotlight, and guide recommendations to open `/media/[id]`.
  */
 export async function openMediaFromSource(
   input: Pick<SearchResult, "source" | "sourceId" | "mediaType">,
-): Promise<ActionResult<{ mediaItemId: string }>> {
+): Promise<ActionResult<{ mediaItemId: string; slug: string | null }>> {
   const user = await requireUser();
   const parsed = pickedHitSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Invalid search result" };
@@ -75,9 +83,15 @@ export async function openMediaFromSource(
 
   const existing = await db.query.mediaItems.findFirst({
     where: and(eq(mediaItems.source, source), eq(mediaItems.sourceId, sourceId)),
-    columns: { id: true },
   });
-  if (existing) return { ok: true, data: { mediaItemId: existing.id } };
+  if (existing) {
+    let itemSlug = existing.slug;
+    if (!itemSlug) {
+      itemSlug = await generateUniqueSlug(db, { ...existing, excludeId: existing.id });
+      await db.update(mediaItems).set({ slug: itemSlug }).where(and(eq(mediaItems.id, existing.id), sql`${mediaItems.slug} is null`));
+    }
+    return { ok: true, data: { mediaItemId: existing.id, slug: itemSlug } };
+  }
 
   let r: SearchResult | null;
   try {
@@ -89,7 +103,7 @@ export async function openMediaFromSource(
   if (!r) return { ok: false, error: `${SOURCE_LABELS[source]} doesn't have that title any more.` };
 
   const item = await upsertExternalItem(db, r, user.id);
-  return { ok: true, data: { mediaItemId: item.id } };
+  return { ok: true, data: { mediaItemId: item.id, slug: item.slug } };
 }
 
 const manualSchema = z.object({
@@ -103,30 +117,40 @@ const manualSchema = z.object({
   status: z.enum(ENTRY_STATUSES).default("planning"),
 });
 
-export async function addManual(input: z.infer<typeof manualSchema>): Promise<ActionResult<{ mediaItemId: string }>> {
+export async function addManual(input: z.infer<typeof manualSchema>): Promise<ActionResult<{ mediaItemId: string; slug: string | null }>> {
   const user = await requireUser();
   const parsed = manualSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
   const v = parsed.data;
 
+  const year = v.year === "" || v.year === undefined ? null : v.year;
+  const slug = await generateUniqueSlug(db, {
+    title: v.title,
+    titleNative: v.titleNative || null,
+    type: v.type,
+    year,
+    source: "manual",
+  });
+
   const [item] = await db
     .insert(mediaItems)
     .values({
+      slug,
       type: v.type,
       title: v.title,
       titleNative: v.titleNative || null,
       coverUrl: v.coverUrl || null,
-      year: v.year === "" || v.year === undefined ? null : v.year,
+      year,
       totalAmount: v.totalAmount === "" || v.totalAmount === undefined ? null : v.totalAmount,
       totalUnit: v.totalUnit || null,
       source: "manual",
       createdBy: user.id,
     })
-    .returning({ id: mediaItems.id });
+    .returning({ id: mediaItems.id, slug: mediaItems.slug });
 
   await ensureEntry(db, user.id, item.id, v.status, v.totalUnit || MEDIA_TYPE_META[v.type].defaultUnit);
   revalidatePath("/", "layout");
-  return { ok: true, data: { mediaItemId: item.id } };
+  return { ok: true, data: { mediaItemId: item.id, slug: item.slug } };
 }
 
 const entryPatchSchema = z.object({

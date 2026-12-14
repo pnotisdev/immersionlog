@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore, useTransition } from "react";
 import { Check, ChevronDown, Copy, RefreshCw, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { createSession } from "@/actions/sessions";
@@ -67,12 +67,14 @@ function writePrefs(next: AnkiPrefs) {
   }
 }
 
+const emptySubscribe = () => () => {};
+
 export function AnkiConnectCard({ variant = "full" }: { variant?: "full" | "compact" }) {
   const router = useRouter();
-  const [prefs, setPrefs] = useState<AnkiPrefs>({ enabled: false, url: DEFAULT_ANKI_URL, deck: "" });
-  const [hydrated, setHydrated] = useState(false);
+  const hydrated = useSyncExternalStore(emptySubscribe, () => true, () => false);
+  const [prefs, setPrefs] = useState<AnkiPrefs>(readPrefs);
   const [snapshot, setSnapshot] = useState<AnkiSnapshot | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(() => readPrefs().enabled);
   const [error, setError] = useState<string | null>(null);
   const [showSetup, setShowSetup] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -99,12 +101,26 @@ export function AnkiConnectCard({ variant = "full" }: { variant?: "full" | "comp
 
   useEffect(() => {
     const saved = readPrefs();
-    setPrefs(saved);
-    setHydrated(true);
-    if (saved.enabled) {
-      void refresh(saved, false);
-    }
-  }, [refresh]);
+    if (!saved.enabled) return;
+    let cancelled = false;
+    void fetchAnkiSnapshot({ url: saved.url, apiKey: saved.apiKey, deck: saved.deck })
+      .then((snap) => {
+        if (cancelled) return;
+        setSnapshot(snap);
+        setError(null);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setSnapshot(null);
+        setError(err instanceof Error ? err.message : "Could not connect to AnkiConnect.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   function updatePref<K extends keyof AnkiPrefs>(key: K, value: AnkiPrefs[K]) {
     const next = { ...prefs, [key]: value };

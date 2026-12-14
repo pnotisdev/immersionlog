@@ -93,6 +93,8 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "i.ytimg.com" }, // YouTube thumbnails
       { protocol: "https", hostname: "i.scdn.co" }, // Spotify podcast covers
       { protocol: "https", hostname: "cdn.myanimelist.net" }, // Jikan / MyAnimeList covers
+      { protocol: "https", hostname: "img.dlsite.jp" }, // DLsite covers
+      { protocol: "https", hostname: "uploads.mangadex.org" }, // MangaDex covers
     ],
   },
 };

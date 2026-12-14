@@ -9,6 +9,7 @@ import { createSession, deleteSession, startTimer } from "@/actions/sessions";
 import { dayKey } from "@/lib/dates";
 import { formatDuration, formatNumber } from "@/lib/format";
 import { MEDIA_TYPE_META, unitLabel } from "@/lib/media";
+import { mediaPath } from "@/lib/title-path";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { LibraryPick } from "@/components/library/types";
@@ -277,7 +278,7 @@ function EntryRow({
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-baseline gap-2">
           {s.mediaItemId ? (
-            <Link href={`/media/${s.mediaItemId}`} className="truncate text-sm font-medium hover:underline">
+            <Link href={mediaPath({ id: s.mediaItemId, slug: s.slug })} className="truncate text-sm font-medium hover:underline">
               {what}
             </Link>
           ) : (

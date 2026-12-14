@@ -5,7 +5,7 @@ import { artForJiten } from "@/lib/guide-art";
 import { A_YEAR_TO_LEARN_JAPANESE, MORG, REFOLD_ROADMAP } from "@/lib/guide";
 import { finderMediaType, guideFinderItems } from "@/lib/guide-media";
 import { getSession } from "@/lib/session";
-import { titlePath } from "@/lib/title-path";
+import { mediaPath, titlePath } from "@/lib/title-path";
 import { ChapterShell, chapterMetadata } from "@/components/guide/chapter-shell";
 import { Ext, GuideSection, H3, In, List, Table } from "@/components/guide/guide-parts";
 import { MediaFinder, type FinderLookupTarget, type FinderRowItem } from "@/components/guide/media-finder";
@@ -79,6 +79,7 @@ async function loadFinderItems(): Promise<FinderRowItem[]> {
       ? await db
           .select({
             id: mediaItems.id,
+            slug: mediaItems.slug,
             title: mediaItems.title,
             metadata: mediaItems.metadata,
             source: mediaItems.source,
@@ -102,7 +103,7 @@ async function loadFinderItems(): Promise<FinderRowItem[]> {
     const match = bySource.get(`${target.source}:${target.sourceId}`) ?? byJiten.get(String(m.jiten));
     return {
       ...m,
-      internalHref: match ? (signedIn ? `/media/${match.id}` : titlePath(match)) : null,
+      internalHref: match ? (signedIn ? mediaPath(match) : titlePath(match)) : null,
       lookup: match ? null : signedIn ? target : null,
     };
   });

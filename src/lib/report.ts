@@ -15,6 +15,7 @@ export interface ReportSession {
   durationSeconds: number;
   mediaType: MediaType;
   mediaItemId: string | null;
+  slug?: string | null;
   title: string | null;
   label: string | null;
   coverUrl: string | null;
@@ -42,6 +43,7 @@ export interface TitleTotal {
   key: string;
   title: string;
   mediaItemId: string | null;
+  slug?: string | null;
   mediaType: MediaType;
   coverUrl: string | null;
   seconds: number;
@@ -188,6 +190,7 @@ export function buildReport({
       key: titleKey,
       title: displayTitle(s),
       mediaItemId: s.mediaItemId,
+      slug: s.slug ?? null,
       mediaType: s.mediaType,
       coverUrl: s.coverUrl,
       seconds: 0,

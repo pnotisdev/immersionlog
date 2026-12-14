@@ -58,6 +58,7 @@ export default async function DiscoverPage() {
             const d = difficulty.get(c.mediaItemId);
             return {
               mediaItemId: c.mediaItemId,
+              slug: c.slug,
               title: c.title,
               coverUrl: c.coverUrl,
               type: c.type,
@@ -191,7 +192,7 @@ async function CommunityFinished() {
   return (
     <MediaRail
       title="Recently completed by the community"
-      items={items.map((i) => ({ mediaItemId: i.mediaItemId, title: i.title, coverUrl: i.coverUrl, type: i.type, meta: `Finished by ${i.by}` }))}
+      items={items.map((i) => ({ mediaItemId: i.mediaItemId, slug: i.slug, title: i.title, coverUrl: i.coverUrl, type: i.type, meta: `Finished by ${i.by}` }))}
     />
   );
 }

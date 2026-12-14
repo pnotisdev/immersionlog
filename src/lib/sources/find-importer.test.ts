@@ -68,6 +68,12 @@ describe("findImporter", () => {
     ["https://open.spotify.com/intl-ja/show/0TWRqowC0TPhXlG79M0qzv?si=abc", "spotify", "show:0TWRqowC0TPhXlG79M0qzv"],
     ["https://open.spotify.com/episode/1RsOzR92w5v0eFLgroaE05", "spotify", "episode:1RsOzR92w5v0eFLgroaE05"],
     ["https://dlsoft.dmm.co.jp/detail/views_0001/", "dmm", "r18:views_0001"],
+    ["https://vndb.org/v17", "vndb", "v17"],
+    ["https://www.vndb.org/V2002/chars", "vndb", "v2002"],
+    ["https://kakuyomu.jp/works/16816452219192161720", "kakuyomu", "16816452219192161720"],
+    ["https://www.dlsite.com/maniax/work/=/product_id/RJ01234567.html", "dlsite", "maniax:RJ01234567"],
+    ["https://www.dlsite.com/home/announce/=/product_id/VJ010101.html", "dlsite", "home:VJ010101"],
+    ["https://mangadex.org/title/6b958848-c885-4735-9201-12ee77a9cb02/senpai-wa-otokonoko", "mangadex", "6b958848-c885-4735-9201-12ee77a9cb02"],
   ])("routes %s", (url, source, sourceId) => {
     const found = findImporter(url);
     expect(found?.importer.source).toBe(source);

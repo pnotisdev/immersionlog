@@ -1,16 +1,20 @@
 import type { CSSProperties } from "react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { canEditItemTotal, isOthersManualItem } from "@/lib/item-access";
 import { ExternalLink } from "lucide-react";
 import { coverTint } from "@/lib/cover-tint";
-import { getDifficultyStats, getMyDifficultyVote } from "@/lib/difficulty-queries";
+import { getComparisonCandidates, getDifficultyContext, getDifficultyStats, getMyDifficultyVote } from "@/lib/difficulty-queries";
 import { formatDuration, formatNumber } from "@/lib/format";
+import { getKanjiProgress } from "@/lib/kanji-queries";
+import { getLearnerProfile } from "@/lib/learner-picks";
+import { getLinguisticProfile } from "@/lib/linguistic-difficulty";
 import { MEDIA_TYPE_META, SOURCE_LABELS, UNIT_LABELS } from "@/lib/media";
 import { listMilestonesForEntry } from "@/lib/milestones-queries";
-import { getLibraryEntry, getMediaItem, getSessionsForItem } from "@/lib/queries";
+import { getReadingMetrics } from "@/lib/progression-queries";
+import { getLibraryEntry, getSessionsForItem, resolveMediaItem } from "@/lib/queries";
 import { getMediaCommunity } from "@/lib/social-queries";
-import { isAdult, titlePath } from "@/lib/titles";
+import { isAdult, mediaPath, titlePath } from "@/lib/titles";
 import { requireUser } from "@/lib/session";
 import { jpdbEnabled } from "@/lib/sources/jpdb";
 import type { JitenStats } from "@/lib/sources/types";
@@ -20,10 +24,12 @@ import { AddToLibraryButton } from "@/components/library/add-to-library-button";
 import { EntryEditor } from "@/components/library/entry-editor";
 import { Milestones } from "@/components/library/milestones";
 import { DetailsList } from "@/components/media/details-list";
+import { DifficultyCompare } from "@/components/media/difficulty-compare";
 import { DifficultyVote } from "@/components/media/difficulty-vote";
 import { ExternalLinks, safeLinks } from "@/components/media/external-links";
 import { JitenCard } from "@/components/media/jiten-card";
 import { JpdbLinkControl } from "@/components/media/jpdb-link";
+import { LinguisticProfile } from "@/components/media/linguistic-profile";
 import { TitleHeader } from "@/components/media/title-header";
 import { TmdbLogo } from "@/components/media/tmdb-logo";
 import { Panel } from "@/components/layout/panel";
@@ -34,25 +40,52 @@ import type { SessionView } from "@/components/sessions/types";
 import { StatStrip } from "@/components/stats/stat-strip";
 import { TimerCard } from "@/components/timer/timer-card";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 export async function generateMetadata(props: PageProps<"/media/[id]">) {
   const { id } = await props.params;
-  const item = UUID.test(id) ? await getMediaItem(id) : null;
+  const item = await resolveMediaItem(id);
   return { title: item?.title ?? "Media" };
 }
 
 export default async function MediaPage(props: PageProps<"/media/[id]">) {
   const user = await requireUser();
   const tz = user.timezone ?? "UTC";
-  const { id } = await props.params;
-  if (!UUID.test(id)) notFound();
+  const { id: rawParam } = await props.params;
 
-  const item = await getMediaItem(id);
+  const item = await resolveMediaItem(rawParam);
   if (!item) notFound();
 
+  const decodedParam = (() => {
+    try {
+      return decodeURIComponent(rawParam);
+    } catch {
+      return rawParam;
+    }
+  })();
+  if (item.slug && decodedParam !== item.slug) {
+    permanentRedirect(mediaPath(item));
+  }
+  const id = item.id;
+
+  const md = item.metadata ?? {};
+  const jiten = md.jiten && typeof md.jiten === "object" ? (md.jiten as JitenStats) : null;
+
   const adult = isAdult(item);
-  const [entry, sessions, picks, community, difficulty, myVote, rawTimer, tint] = await Promise.all([
+  const [
+    entry,
+    sessions,
+    picks,
+    community,
+    difficulty,
+    myVote,
+    rawTimer,
+    tint,
+    linguistic,
+    diffContext,
+    compCandidates,
+    learnerProfile,
+    readingMetrics,
+    kanjiRows,
+  ] = await Promise.all([
     getLibraryEntry(user.id, id),
     getSessionsForItem(user.id, id),
     getLibraryPicks(user.id),
@@ -61,6 +94,12 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
     getMyDifficultyVote(user.id, id),
     getActiveTimerView(user.id),
     adult ? null : coverTint(item.coverUrl),
+    getLinguisticProfile(jiten, item.type).catch(() => null),
+    getDifficultyContext(id),
+    getComparisonCandidates(user.id, id, item.type),
+    getLearnerProfile(user.id).catch(() => null),
+    getReadingMetrics(user.id, new Date(0), new Date()),
+    getKanjiProgress(user.id),
   ]);
   const timer =
     rawTimer && rawTimer.mediaItemId
@@ -86,13 +125,13 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
     amountUnit: s.amountUnit,
     notes: s.notes,
     title: item.title,
+    slug: item.slug,
     coverUrl: item.coverUrl,
   }));
 
   const meta = MEDIA_TYPE_META[item.type];
 
   // Written by the URL importers and the Jiten link (src/lib/sources/types.ts ImportMetadata).
-  const md = item.metadata ?? {};
   const jitenDetailKeys = ["Character count", "Word count", "Unique kanji", "Jiten difficulty"];
   const details = Object.fromEntries(
     Object.entries(md.details && typeof md.details === "object" ? (md.details as Record<string, string>) : {})
@@ -100,10 +139,24 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
       .filter(([k]) => !(md.jiten && jitenDetailKeys.includes(k))),
   );
   const links = safeLinks(md.links, item.externalUrl);
-  const jiten = md.jiten && typeof md.jiten === "object" ? (md.jiten as JitenStats) : null;
   const jitenUrl = safeLinks(md.links).find(([s]) => s === "jiten")?.[1] ?? (item.source === "jiten" ? item.externalUrl : null);
   const jpdbUrl = safeLinks(md.links).find(([s]) => s === "jpdb")?.[1] ?? null;
   const showJpdb = jpdbEnabled();
+
+  const personalFit: string[] = [];
+  if (learnerProfile?.level != null && jiten?.difficulty != null) {
+    const delta = jiten.difficulty - learnerProfile.level;
+    if (delta <= -0.35) personalFit.push(`Comfort zone (your median ${learnerProfile.level.toFixed(1)})`);
+    else if (delta <= 0.35) personalFit.push(`Right at your level (${learnerProfile.level.toFixed(1)})`);
+    else personalFit.push(`Stretch pick (+${delta.toFixed(1)} above your ${learnerProfile.level.toFixed(1)} median)`);
+  }
+  if (readingMetrics.charsPerHour && jiten?.characterCount && jiten.characterCount > 0) {
+    const estSec = Math.round((jiten.characterCount / readingMetrics.charsPerHour) * 3600);
+    personalFit.push(`~${formatDuration(estSec)} at your ${formatNumber(readingMetrics.charsPerHour)} chars/hr pace`);
+  }
+  if (kanjiRows.length > 0 && jiten?.uniqueKanji) {
+    personalFit.push(`${formatNumber(kanjiRows.length)} jōyō kanji studied · ${formatNumber(jiten.uniqueKanji)} unique here`);
+  }
 
   return (
     // isolate: the cover wash sits at z -10 inside this page, never behind the layout's own background.
@@ -260,13 +313,29 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <Panel plain title="Difficulty">
-          <DifficultyVote mediaItemId={item.id} initialAverage={difficulty.average} initialCount={difficulty.count} initialVote={myVote} />
-          {/* Jiten's own estimate, labelled as such and kept apart from the community vote. */}
-          {jiten?.difficulty != null && (
-            <p className="mt-3 text-xs text-muted-foreground">
-              Jiten.moe estimate: <span className="font-medium text-foreground tabular-nums">{jiten.difficulty.toFixed(2)} / 5</span>
-            </p>
-          )}
+          <div className="grid gap-4">
+            <DifficultyVote mediaItemId={item.id} initialAverage={difficulty.average} initialCount={difficulty.count} initialVote={myVote} />
+            {/* Jiten's own estimate, labelled as such and kept apart from the community vote. */}
+            {jiten?.difficulty != null && (
+              <p className="text-xs text-muted-foreground">
+                Jiten.moe estimate: <span className="font-medium text-foreground tabular-nums">{jiten.difficulty.toFixed(2)} / 5</span>
+              </p>
+            )}
+            {personalFit.length > 0 && (
+              <p className="text-xs text-muted-foreground">
+                For you: <span className="text-foreground">{personalFit.join(" · ")}</span>
+              </p>
+            )}
+            <DifficultyCompare
+              targetId={item.id}
+              targetTitle={item.title}
+              initialScale={diffContext.scale}
+              initialComparisons={diffContext.comparisons}
+              harderThan={diffContext.harderThan}
+              easierThan={diffContext.easierThan}
+              candidates={compCandidates}
+            />
+          </div>
         </Panel>
 
         {entry && (
@@ -275,6 +344,8 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
           </Panel>
         )}
       </div>
+
+      {linguistic && <LinguisticProfile profile={linguistic} />}
     </div>
   );
 }

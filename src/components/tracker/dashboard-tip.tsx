@@ -1,30 +1,32 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Puzzle, X } from "lucide-react";
 
 const STORAGE_KEY = "il-tip-ext-v1";
+const emptySubscribe = () => () => {};
+
+function readShouldShow(): boolean {
+  try {
+    return localStorage.getItem(STORAGE_KEY) !== "1";
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Subtle, dismissible one-line tip surfacing the browser extension on the dashboard
  * for members who have started logging.
  */
 export function DashboardTip() {
-  const [visible, setVisible] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+  const shouldShow = useSyncExternalStore(emptySubscribe, readShouldShow, () => false);
 
-  useEffect(() => {
-    try {
-      if (localStorage.getItem(STORAGE_KEY) !== "1") setVisible(true);
-    } catch {
-      /* ignore private-mode storage failures */
-    }
-  }, []);
-
-  if (!visible) return null;
+  if (dismissed || !shouldShow) return null;
 
   function dismiss() {
-    setVisible(false);
+    setDismissed(true);
     try {
       localStorage.setItem(STORAGE_KEY, "1");
     } catch {

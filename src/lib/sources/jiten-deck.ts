@@ -132,7 +132,7 @@ export function coverOf(deck: JitenDeck | null | undefined): string | null {
 // --- Cross-links --------------------------------------------------------------------
 
 /** Keys for links with no immersionlog source. */
-export type JitenLinkKey = MediaSource | "igdb" | "amazon" | "kakuyomu" | "web";
+export type JitenLinkKey = MediaSource | "igdb" | "amazon" | "web";
 
 export interface ParsedJitenLink {
   source: JitenLinkKey;
@@ -192,7 +192,10 @@ export function parseJitenLink(raw: string): ParsedJitenLink | null {
   }
   if (onHost(host, "igdb.com")) return out("igdb");
   if (/(?:^|\.)amazon\.[a-z.]+$/.test(host)) return out("amazon");
-  if (onHost(host, "kakuyomu.jp")) return out("kakuyomu");
+  if (onHost(host, "kakuyomu.jp")) {
+    m = /^\/works\/(\d{10,25})(?:\/|$)/.exec(path);
+    return out("kakuyomu", m ? m[1] : null);
+  }
   return out("web");
 }
 
@@ -202,7 +205,7 @@ export function crossLinks(deck: Pick<JitenDeck, "links"> | null | undefined): P
   for (const l of deck?.links ?? []) {
     const p = parseJitenLink(l.url);
     if (!p || !p.url.startsWith("https:")) continue;
-    if (p.source === "igdb" || p.source === "amazon" || p.source === "kakuyomu" || p.source === "web") continue;
+    if (p.source === "igdb" || p.source === "amazon" || p.source === "web") continue;
     out[p.source] ??= p.url;
   }
   return out;

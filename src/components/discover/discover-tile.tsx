@@ -2,13 +2,38 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { Check, Plus } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { addFromSearch } from "@/actions/library";
+import { addFromSearch, openMediaFromSource } from "@/actions/library";
 import { MEDIA_TYPE_META } from "@/lib/media";
 import type { SearchResult } from "@/lib/sources";
+import { mediaPath } from "@/lib/title-path";
 import { cn } from "@/lib/utils";
 import { Poster } from "@/components/media/poster";
+
+/** Resolves an external title to its `/media/[slug]` page without adding it to the user's library. */
+export function useOpenMedia(item: SearchResult) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+
+  function open() {
+    if (pending) return;
+    startTransition(async () => {
+      try {
+        const res = await openMediaFromSource(item);
+        if (!res.ok) {
+          toast.error(res.error);
+          return;
+        }
+        router.push(mediaPath({ id: res.data.mediaItemId, slug: res.data.slug }));
+      } catch {
+        toast.error("Could not open title page");
+      }
+    });
+  }
+
+  return { open, pending };
+}
 
 /** Puts an external title in your library (as "planning"), optionally opening its page after. */
 export function useAddToLibrary(item: SearchResult) {
@@ -19,14 +44,18 @@ export function useAddToLibrary(item: SearchResult) {
   function add(navigate: boolean) {
     if (pending) return;
     startTransition(async () => {
-      const res = await addFromSearch(item);
-      if (!res.ok) {
-        toast.error(res.error);
-        return;
+      try {
+        const res = await addFromSearch(item);
+        if (!res.ok) {
+          toast.error(res.error);
+          return;
+        }
+        setAdded(true);
+        if (navigate) router.push(mediaPath({ id: res.data.mediaItemId, slug: res.data.slug }));
+        else toast.success(`${item.title} added to your library`);
+      } catch {
+        toast.error("Could not add to library");
       }
-      setAdded(true);
-      if (navigate) router.push(`/media/${res.data.mediaItemId}`);
-      else toast.success(`${item.title} added to your library`);
     });
   }
 
@@ -34,8 +63,8 @@ export function useAddToLibrary(item: SearchResult) {
 }
 
 /**
- * A title from an external source. Tapping it puts it in your library (as "planning")
- * and takes you to its page — one gesture from "that looks good" to "it's tracked".
+ * A title from an external source. Clicking it opens its media page directly
+ * without adding it to the user's library.
  */
 export function DiscoverTile({
   item,
@@ -50,28 +79,28 @@ export function DiscoverTile({
   sizes?: string;
   className?: string;
 }) {
-  const { add, added, pending } = useAddToLibrary(item);
+  const { open, pending } = useOpenMedia(item);
 
   return (
     <div className={cn("group", className)}>
       <button
         type="button"
-        onClick={() => add(true)}
+        onClick={open}
         disabled={pending}
         className="block w-full text-left focus-visible:outline-none"
-        aria-label={`Add ${item.title} to your library`}
+        aria-label={`View ${item.title}`}
+        aria-busy={pending || undefined}
       >
         <div className="relative">
           <Poster src={item.coverUrl} title={item.title} type={item.mediaType} sizes={sizes} />
-          <span
-            className={cn(
-              "absolute right-1.5 bottom-1.5 flex size-7 items-center justify-center rounded-full bg-background/90 text-foreground opacity-0 shadow-sm transition-opacity group-hover:opacity-100 group-focus-within:opacity-100",
-              (added || pending) && "opacity-100",
-            )}
-            aria-hidden
-          >
-            {added ? <Check className="size-4 text-emerald-500" /> : <Plus className="size-4" />}
-          </span>
+          {pending && (
+            <span
+              className="absolute right-1.5 bottom-1.5 flex size-7 items-center justify-center rounded-full bg-background/90 text-foreground shadow-sm"
+              aria-hidden
+            >
+              <Loader2 className="size-4 animate-spin" />
+            </span>
+          )}
         </div>
         <p className="mt-1.5 line-clamp-2 h-10 text-h3 leading-snug font-semibold group-hover:text-primary">
           {item.title}

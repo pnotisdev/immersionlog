@@ -13,6 +13,7 @@ import {
   type Unit,
 } from "@/db/schema";
 import { dayEnd, dayKey, dayStart, eachDayKey } from "./dates";
+import { parseTitleParam } from "./title-path";
 
 // --- Timer ---
 
@@ -165,6 +166,7 @@ export async function getTopItems(userId: string, from: Date, to: Date, limit = 
   return db
     .select({
       mediaItemId: mediaItems.id,
+      slug: mediaItems.slug,
       title: mediaItems.title,
       titleNative: mediaItems.titleNative,
       coverUrl: mediaItems.coverUrl,
@@ -272,6 +274,21 @@ export async function getLibraryEntry(userId: string, mediaItemId: string) {
 
 export const getMediaItem = cache(async (id: string) => {
   return db.query.mediaItems.findFirst({ where: eq(mediaItems.id, id) });
+});
+
+/** Resolve a /media/[param] route param by slug first, then by UUID (or legacy slug-uuid). */
+export const resolveMediaItem = cache(async (param: string) => {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(param);
+  } catch {
+    return null;
+  }
+  const bySlug = await db.query.mediaItems.findFirst({ where: eq(mediaItems.slug, decoded) });
+  if (bySlug) return bySlug;
+  const uuid = parseTitleParam(decoded);
+  if (!uuid) return null;
+  return getMediaItem(uuid);
 });
 
 export async function getSessionsForItem(userId: string, mediaItemId: string) {
@@ -398,6 +415,7 @@ export async function getCommunityTopItems(from: Date, to: Date, limit = 12) {
   return db
     .select({
       mediaItemId: mediaItems.id,
+      slug: mediaItems.slug,
       title: mediaItems.title,
       titleNative: mediaItems.titleNative,
       coverUrl: mediaItems.coverUrl,

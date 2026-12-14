@@ -3,10 +3,12 @@ import { Flag } from "lucide-react";
 import type { Unit } from "@/db/schema";
 import { formatDate } from "@/lib/format";
 import { unitLabel } from "@/lib/media";
+import { mediaPath } from "@/lib/title-path";
 
 export interface MilestoneRow {
   id: string;
   mediaItemId: string;
+  mediaSlug?: string | null;
   title: string;
   mediaTitle: string;
   occurredAt: string | null;
@@ -24,7 +26,7 @@ export function MilestoneList({ milestones, inset = false }: { milestones: Miles
             <Flag className="size-3" />
           </span>
           <div className="min-w-0">
-            <Link href={`/media/${m.mediaItemId}`} className="block truncate text-sm font-medium hover:underline">
+            <Link href={mediaPath({ id: m.mediaItemId, slug: m.mediaSlug })} className="block truncate text-sm font-medium hover:underline">
               {m.title}
             </Link>
             <p className="truncate text-meta text-dim">

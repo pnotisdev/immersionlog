@@ -3,6 +3,7 @@ import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { findJitenMatch } from "@/lib/jiten-catalog";
 import { MEDIA_TYPE_META } from "@/lib/media";
+import { generateUniqueSlug } from "@/lib/media-slug";
 import type { JitenStats } from "@/lib/sources/types";
 import { type EntryStatus, libraryEntries, type MediaSource, type MediaType, mediaItems, type Unit } from "@/db/schema";
 
@@ -46,10 +47,28 @@ export function preservingMetadataSql(fresh: Record<string, unknown> | undefined
  * the row has no Jiten stats yet, the local Jiten mirror is asked for a deck that links
  * to the same (source, source_id) (autoLinkJiten).
  */
-export async function upsertExternalItem(db: Db, r: ExternalItemInput, userId: string): Promise<{ id: string }> {
+export async function upsertExternalItem(db: Db, r: ExternalItemInput, userId: string): Promise<{ id: string; slug: string | null }> {
+  const existingRow = await db.query.mediaItems.findFirst({
+    where: and(eq(mediaItems.source, r.source), eq(mediaItems.sourceId, r.sourceId)),
+    columns: { id: true, slug: true },
+  });
+  const slug =
+    existingRow?.slug ??
+    (await generateUniqueSlug(db, {
+      id: existingRow?.id,
+      title: r.title,
+      titleNative: r.titleNative,
+      type: r.mediaType,
+      year: r.year,
+      source: r.source,
+      metadata: r.metadata,
+      excludeId: existingRow?.id,
+    }));
+
   const [item] = await db
     .insert(mediaItems)
     .values({
+      slug,
       type: r.mediaType,
       title: r.title,
       titleNative: r.titleNative,
@@ -68,6 +87,7 @@ export async function upsertExternalItem(db: Db, r: ExternalItemInput, userId: s
     .onConflictDoUpdate({
       target: [mediaItems.source, mediaItems.sourceId],
       set: {
+        slug: sql`coalesce(${mediaItems.slug}, ${slug})`,
         title: r.title,
         titleNative: r.titleNative,
         coverUrl: r.coverUrl,
@@ -82,6 +102,7 @@ export async function upsertExternalItem(db: Db, r: ExternalItemInput, userId: s
     })
     .returning({
       id: mediaItems.id,
+      slug: mediaItems.slug,
       type: mediaItems.type,
       source: mediaItems.source,
       sourceId: mediaItems.sourceId,
@@ -97,7 +118,7 @@ export async function upsertExternalItem(db: Db, r: ExternalItemInput, userId: s
     if (!autoLinkWarned) console.warn("[jiten] auto-link skipped:", err instanceof Error ? err.message : err);
     autoLinkWarned = true;
   }
-  return { id: item.id };
+  return { id: item.id, slug: item.slug };
 }
 
 let autoLinkWarned = false;

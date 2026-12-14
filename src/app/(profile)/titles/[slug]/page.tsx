@@ -4,26 +4,30 @@ import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { ExternalLink } from "lucide-react";
 import { coverTint } from "@/lib/cover-tint";
+import { getDifficultyContext } from "@/lib/difficulty-queries";
 import { formatDuration, formatNumber } from "@/lib/format";
+import { getLinguisticProfile } from "@/lib/linguistic-difficulty";
 import { MEDIA_TYPE_META, SOURCE_LABELS, UNIT_LABELS } from "@/lib/media";
 import { existingItemsFor, getTitleComparison, type TitleComparison } from "@/lib/learner-picks";
 import { getSession } from "@/lib/session";
 import { absoluteUrl, breadcrumbs, JsonLd, SCHEMA_TYPE } from "@/lib/seo";
 import {
   MIN_FOR_AVERAGE,
-  getPublicTitle,
   getTitleStats,
   isAdult,
   isIndexable,
   jitenOf,
   listPublicTitles,
-  parseTitleParam,
+  mediaPath,
+  resolvePublicTitle,
   titlePath,
 } from "@/lib/titles";
 import { DiscoverTile } from "@/components/discover/discover-tile";
 import { Panel } from "@/components/layout/panel";
+import { DifficultyCompare } from "@/components/media/difficulty-compare";
 import { ExternalLinks, safeLinks } from "@/components/media/external-links";
 import { JitenCard } from "@/components/media/jiten-card";
+import { LinguisticProfile } from "@/components/media/linguistic-profile";
 import { Poster } from "@/components/media/poster";
 import { Rail } from "@/components/media/scroll-rail";
 import { TitleHeader } from "@/components/media/title-header";
@@ -47,11 +51,9 @@ const SPEEDS = [
 ];
 
 const load = cache(async (param: string) => {
-  const id = parseTitleParam(param);
-  if (!id) return null;
-  const item = await getPublicTitle(id);
+  const item = await resolvePublicTitle(param);
   if (!item) return null;
-  return { item, stats: await getTitleStats(id) };
+  return { item, stats: await getTitleStats(item.id) };
 });
 
 function hoursLabel(hours: number): string {
@@ -100,7 +102,14 @@ export default async function TitlePage(props: PageProps<"/titles/[slug]">) {
 
   // One URL per title: old or bare-id links land on the current slug.
   const path = titlePath(item);
-  if (`/titles/${slug}` !== path) permanentRedirect(path);
+  const decodedSlug = (() => {
+    try {
+      return decodeURIComponent(slug);
+    } catch {
+      return slug;
+    }
+  })();
+  if (item.slug ? decodedSlug !== item.slug : `/titles/${decodedSlug}` !== path) permanentRedirect(path);
 
   const session = await getSession();
   const signedIn = !!session;
@@ -114,9 +123,11 @@ export default async function TitlePage(props: PageProps<"/titles/[slug]">) {
   // by their URL fragment and banners don't carry it, so those titles go without.
   const banner = item.bannerUrl && !isAdult(item) ? item.bannerUrl : null;
 
-  const [comparison, tint]: [TitleComparison | null, string | null] = await Promise.all([
+  const [comparison, tint, linguistic, diffContext]: [TitleComparison | null, string | null, Awaited<ReturnType<typeof getLinguisticProfile>>, Awaited<ReturnType<typeof getDifficultyContext>>] = await Promise.all([
     jiten ? getTitleComparison(jiten, item.type) : null,
     isAdult(item) ? null : coverTint(item.coverUrl),
+    jiten ? getLinguisticProfile(jiten, item.type).catch(() => null) : null,
+    getDifficultyContext(item.id),
   ]);
   const easierItems = comparison ? await existingItemsFor(comparison.easier) : new Map();
   const speech = comparison?.slowerThan != null ? (jiten?.speechSpeed ?? null) : null;
@@ -226,14 +237,14 @@ export default async function TitlePage(props: PageProps<"/titles/[slug]">) {
         <div className="mt-5 flex flex-wrap items-center gap-3">
           {signedIn ? (
             <Link
-              href={`/media/${item.id}`}
+              href={mediaPath(item)}
               className="inline-flex h-10 items-center rounded-sm bg-primary px-4 text-sm font-semibold text-primary-foreground hover:opacity-90"
             >
               Open in your library
             </Link>
           ) : (
             <Link
-              href={`/signup?next=${encodeURIComponent(`/media/${item.id}`)}`}
+              href={`/signup?next=${encodeURIComponent(mediaPath(item))}`}
               className="inline-flex h-10 items-center rounded-sm bg-primary px-4 text-sm font-semibold text-primary-foreground hover:opacity-90"
             >
               Track it on immersionlog
@@ -301,6 +312,20 @@ export default async function TitlePage(props: PageProps<"/titles/[slug]">) {
               {stats.avgSecondsToFinish == null && stats.finished > 0 && (
                 <p className="mt-4 text-meta text-dim">An average time to finish appears once {MIN_FOR_AVERAGE} learners have finished it.</p>
               )}
+              {(diffContext.comparisons > 0 || diffContext.harderThan.length > 0 || diffContext.easierThan.length > 0) && (
+                <div className="mt-4 border-t border-border pt-3">
+                  <DifficultyCompare
+                    targetId={item.id}
+                    targetTitle={item.title}
+                    initialScale={diffContext.scale}
+                    initialComparisons={diffContext.comparisons}
+                    harderThan={diffContext.harderThan}
+                    easierThan={diffContext.easierThan}
+                    candidates={[]}
+                    publicLinks
+                  />
+                </div>
+              )}
             </Panel>
           )}
 
@@ -342,8 +367,8 @@ export default async function TitlePage(props: PageProps<"/titles/[slug]">) {
           {comparison.easier.map((p) => {
             const meta = p.difficulty != null ? `Difficulty ${p.difficulty.toFixed(1)}/5` : undefined;
             const existing = easierItems.get(p.deckId);
-            // Its own public page when there is one; otherwise a signed-in visitor adds it the
-            // way Discover does, and anyone else gets Jiten's page for it.
+            // Its own public page when there is one; otherwise a signed-in visitor opens its
+            // media page directly without adding it to their library, and anyone else gets Jiten's page for it.
             if (!existing && signedIn) {
               return <DiscoverTile key={p.deckId} item={p.result} meta={meta} className="w-[152px] shrink-0" />;
             }
@@ -373,6 +398,8 @@ export default async function TitlePage(props: PageProps<"/titles/[slug]">) {
           <JitenCard mediaItemId={item.id} stats={jiten} deckUrl={jitenUrl} defaultQuery={item.titleNative ?? item.title} readOnly />
         </Panel>
       )}
+
+      {linguistic && <LinguisticProfile profile={linguistic} />}
 
       {item.description && (
         <Panel plain title="About">
@@ -409,7 +436,7 @@ export default async function TitlePage(props: PageProps<"/titles/[slug]">) {
               </p>
             </div>
             <Link
-              href={`/signup?next=${encodeURIComponent(`/media/${item.id}`)}`}
+              href={`/signup?next=${encodeURIComponent(mediaPath(item))}`}
               className="inline-flex h-10 shrink-0 items-center justify-center rounded-sm bg-primary px-4 text-sm font-semibold text-primary-foreground hover:opacity-90"
             >
               Start tracking

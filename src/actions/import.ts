@@ -74,7 +74,7 @@ const addFromUrlSchema = importOptionsSchema.extend({
  * from the preview): the client never supplies the row itself, so what's stored is
  * always what the server read from the source.
  */
-export async function addFromUrl(url: string, options: z.input<typeof addFromUrlSchema> = {}): Promise<ActionResult<{ mediaItemId: string }>> {
+export async function addFromUrl(url: string, options: z.input<typeof addFromUrlSchema> = {}): Promise<ActionResult<{ mediaItemId: string; slug: string | null }>> {
   const user = await requireUser();
   const u = urlSchema.safeParse(url);
   const o = addFromUrlSchema.safeParse(options);
@@ -89,7 +89,7 @@ export async function addFromUrl(url: string, options: z.input<typeof addFromUrl
   const item = await upsertExternalItem(db, r, user.id);
   await ensureEntry(db, user.id, item.id, o.data.status, r.totalUnit ?? MEDIA_TYPE_META[r.mediaType].defaultUnit);
   revalidatePath("/", "layout");
-  return { ok: true, data: { mediaItemId: item.id } };
+  return { ok: true, data: { mediaItemId: item.id, slug: item.slug } };
 }
 
 // --- Jiten enrichment -----------------------------------------------------------------

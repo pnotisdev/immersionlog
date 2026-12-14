@@ -30,6 +30,8 @@ const COVER_HOSTS = new Set([
   "i.ytimg.com",
   "i.scdn.co",
   "cdn.myanimelist.net",
+  "img.dlsite.jp",
+  "uploads.mangadex.org",
 ]);
 
 const TTL_MS = 90 * 24 * 60 * 60 * 1000;

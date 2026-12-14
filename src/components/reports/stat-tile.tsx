@@ -23,7 +23,7 @@ export function StatTile({
   return (
     <div className={cn("flex min-w-0 flex-col rounded-xl border border-border bg-surface p-4 shadow-xs dark:shadow-none", className)}>
       <p className="truncate text-xs font-medium text-muted-foreground">{label}</p>
-      <div className="mt-1.5 flex items-end justify-between gap-3">
+      <div className="mt-1.5 flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
         <p className={cn("min-w-0 truncate font-semibold tracking-tight text-foreground tabular-nums", hero ? "text-[2rem] leading-10" : "text-2xl")}>{value}</p>
         {trend && <div className="shrink-0">{trend}</div>}
       </div>

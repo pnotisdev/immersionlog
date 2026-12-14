@@ -1,14 +1,15 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import sharp from "sharp";
 import { db } from "@/db";
-import { libraryEntries, user, userAvatars, userBanners, type ProfileLink } from "@/db/schema";
+import { libraryEntries, mediaItems, posts, user, userAvatars, userBanners, type ProfileLink } from "@/db/schema";
 import { requireUser } from "@/lib/session";
 import { AVATAR_CONTENT_TYPE, AVATAR_SIZE, avatarUrl, MAX_AVATAR_UPLOAD_BYTES } from "@/lib/avatar";
 import { BANNER_CONTENT_TYPE, BANNER_HEIGHT, BANNER_WIDTH, MAX_BANNER_UPLOAD_BYTES } from "@/lib/banner";
-import { sanitizeProfileLinks } from "@/lib/profile-links";
+import { sanitizeProfileConfig, type ProfileConfig } from "@/lib/profile-config";
+import { BIO_MAX_LENGTH, sanitizeProfileLinks } from "@/lib/profile-links";
 import type { ActionResult } from "./types";
 
 function revalidateProfile(username: string | null | undefined) {
@@ -162,4 +163,53 @@ export async function updateProfileLinks(links: unknown): Promise<ActionResult<{
   await db.update(user).set({ profileLinks: clean }).where(eq(user.id, me.id));
   revalidateProfile(me.username);
   return { ok: true, data: { links: clean } };
+}
+
+/**
+ * Saves the full profile customization bundle (identity, bio, links, appearance,
+ * favorite titles, and section visibility). Validates favorites and pinnedPostId
+ * ownership/visibility server-side.
+ */
+export async function updateProfileCustomization(input: {
+  bio: string;
+  profileLinks: unknown;
+  profileConfig: unknown;
+}): Promise<ActionResult<{ bio: string; links: ProfileLink[]; config: ProfileConfig }>> {
+  const me = await requireUser();
+  const bio = typeof input.bio === "string" ? input.bio.trim().slice(0, BIO_MAX_LENGTH) : "";
+  const links = sanitizeProfileLinks(input.profileLinks);
+  const config = sanitizeProfileConfig(input.profileConfig);
+
+  if (config.favorites && config.favorites.length > 0) {
+    const rows = await db
+      .select({ id: mediaItems.id, source: mediaItems.source, createdBy: mediaItems.createdBy })
+      .from(mediaItems)
+      .where(inArray(mediaItems.id, config.favorites));
+    const allowed = new Set(
+      rows.filter((r) => r.source !== "manual" || r.createdBy === me.id).map((r) => r.id.toLowerCase()),
+    );
+    config.favorites = config.favorites.filter((id) => allowed.has(id.toLowerCase()));
+  }
+
+  if (config.pinnedPostId) {
+    const [post] = await db
+      .select({ id: posts.id })
+      .from(posts)
+      .where(and(eq(posts.id, config.pinnedPostId), eq(posts.userId, me.id), isNotNull(posts.publishedAt)))
+      .limit(1);
+    if (!post) config.pinnedPostId = null;
+  }
+
+  await db
+    .update(user)
+    .set({
+      bio: bio || null,
+      profileLinks: links,
+      profileConfig: config,
+    })
+    .where(eq(user.id, me.id));
+
+  revalidateProfile(me.username);
+  if (me.username) revalidatePath(`/u/${me.username}/card.svg`);
+  return { ok: true, data: { bio, links, config } };
 }

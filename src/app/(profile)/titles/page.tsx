@@ -29,8 +29,11 @@ export default async function TitlesPage() {
       type: t,
       label: MEDIA_TYPE_META[t].label,
       items: matching.map((item) => {
-        const chars = jitenOf(item)?.characterCount;
+        const j = jitenOf(item);
+        const chars = j?.characterCount ?? null;
+        const difficulty = j?.difficulty ?? null;
         const summaryLine = [
+          difficulty != null ? `${difficulty.toFixed(1)}/5` : null,
           chars ? `${formatNumber(chars)} chars` : null,
           item.learners ? `${item.learners} ${item.learners === 1 ? "learner" : "learners"} · ${formatDuration(item.seconds)}` : null,
         ]
@@ -43,6 +46,9 @@ export default async function TitlesPage() {
           titleNative: item.titleNative,
           coverUrl: item.coverUrl,
           summaryLine,
+          difficulty,
+          characterCount: chars,
+          learners: item.learners,
         };
       }),
     };

@@ -54,6 +54,7 @@ export async function createMilestone(input: MilestoneInput): Promise<ActionResu
     .returning({ id: milestones.id });
 
   revalidatePath(`/media/${entry.mediaItemId}`);
+  revalidatePath("/media/[id]", "page");
   revalidateOwner(me.username);
   return { ok: true, data: { id: row.id } };
 }
@@ -81,6 +82,7 @@ export async function updateMilestone(id: string, input: MilestoneInput): Promis
     .where(eq(milestones.id, id));
 
   revalidatePath(`/media/${entry.mediaItemId}`);
+  revalidatePath("/media/[id]", "page");
   revalidateOwner(me.username);
   return { ok: true, data: undefined };
 }
@@ -94,6 +96,7 @@ export async function deleteMilestone(id: string, mediaItemId: string): Promise<
   if (!deleted) return { ok: false, error: "Milestone not found" };
 
   revalidatePath(`/media/${mediaItemId}`);
+  revalidatePath("/media/[id]", "page");
   revalidateOwner(me.username);
   return { ok: true, data: undefined };
 }

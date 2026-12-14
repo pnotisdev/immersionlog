@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { deleteSession } from "@/actions/sessions";
 import { formatDuration, formatNumber } from "@/lib/format";
 import { MEDIA_TYPE_META, unitLabel } from "@/lib/media";
+import { mediaPath } from "@/lib/title-path";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Thumb } from "@/components/media/poster";
@@ -95,7 +96,7 @@ export function SessionList({
                   <Thumb src={s.coverUrl} title={what} size="sm" />
                   <div className="min-w-0 flex-1">
                     {s.mediaItemId ? (
-                      <Link href={`/media/${s.mediaItemId}`} className="block truncate text-h3 font-semibold hover:underline">
+                      <Link href={mediaPath({ id: s.mediaItemId, slug: s.slug })} className="block truncate text-h3 font-semibold hover:underline">
                         {what}
                       </Link>
                     ) : (

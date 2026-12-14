@@ -60,7 +60,7 @@ export function LinkImport({
   url: string;
   type: MediaType;
   status: (typeof ENTRY_STATUSES)[number];
-  onAdded: (added: { mediaItemId: string; title: string; mediaType: MediaType }) => void;
+  onAdded: (added: { mediaItemId: string; slug?: string | null; title: string; mediaType: MediaType }) => void;
   /** Called with whatever was scraped when the user should finish by hand. */
   onFallback?: (partial: Partial<SearchResult>) => void;
 }) {
@@ -94,7 +94,7 @@ export function LinkImport({
         return;
       }
       toast.success(`Added “${result.title}”`);
-      onAdded({ mediaItemId: res.data.mediaItemId, title: result.title, mediaType });
+      onAdded({ mediaItemId: res.data.mediaItemId, slug: res.data.slug, title: result.title, mediaType });
     });
   }
 

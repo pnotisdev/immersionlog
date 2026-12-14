@@ -162,6 +162,13 @@
       "when": 1797101774421,
       "tag": "0022_jiten_catalog",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797200000000,
+      "tag": "0023_slugs_difficulty_profiles_sources",
+      "breakpoints": true
     }
   ]
 }

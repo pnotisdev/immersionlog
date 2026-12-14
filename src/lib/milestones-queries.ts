@@ -8,6 +8,7 @@ export interface MilestoneRow {
   id: string;
   libraryEntryId: string;
   mediaItemId: string;
+  mediaSlug: string | null;
   mediaTitle: string;
   mediaCoverUrl: string | null;
   title: string;
@@ -22,6 +23,7 @@ const baseSelect = {
   id: milestones.id,
   libraryEntryId: milestones.libraryEntryId,
   mediaItemId: libraryEntries.mediaItemId,
+  mediaSlug: mediaItems.slug,
   mediaTitle: mediaItems.title,
   mediaCoverUrl: mediaItems.coverUrl,
   title: milestones.title,

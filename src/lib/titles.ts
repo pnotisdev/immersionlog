@@ -4,9 +4,9 @@ import { db } from "@/db";
 import { immersionSessions, libraryEntries, type MediaType, mediaDifficultyVotes, mediaItems, user } from "@/db/schema";
 import { cacheGet, cacheSet } from "@/lib/cache-store";
 import type { JitenStats } from "@/lib/sources/types";
-import { parseTitleParam, slugify, titlePath, titleSlug } from "./title-path";
+import { mediaPath, parseTitleParam, slugify, titlePath, titleSlug } from "./title-path";
 
-export { parseTitleParam, slugify, titlePath, titleSlug };
+export { mediaPath, parseTitleParam, slugify, titlePath, titleSlug };
 
 /*
  * Public title pages (/titles/…): what a search engine, or someone opening a shared
@@ -23,6 +23,21 @@ type Item = typeof mediaItems.$inferSelect;
 export async function getPublicTitle(id: string): Promise<Item | null> {
   const item = await db.query.mediaItems.findFirst({ where: and(eq(mediaItems.id, id), ne(mediaItems.source, "manual")) });
   return item ?? null;
+}
+
+/** Resolve a /titles/[param] route param by slug first, then by trailing UUID. */
+export async function resolvePublicTitle(param: string): Promise<Item | null> {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(param);
+  } catch {
+    return null;
+  }
+  const bySlug = await db.query.mediaItems.findFirst({ where: and(eq(mediaItems.slug, decoded), ne(mediaItems.source, "manual")) });
+  if (bySlug) return bySlug;
+  const id = parseTitleParam(decoded);
+  if (!id) return null;
+  return getPublicTitle(id);
 }
 
 export function isAdult(item: Pick<Item, "metadata">): boolean {
@@ -110,6 +125,7 @@ export function isIndexable(item: Item, stats: Pick<TitleStats, "learners" | "di
 
 export interface TitleListing {
   id: string;
+  slug: string | null;
   title: string;
   titleNative: string | null;
   type: MediaType;
@@ -145,6 +161,7 @@ async function queryPublicTitles(opts: { type?: MediaType; excludeId?: string; l
   const rows = await db
     .select({
       id: mediaItems.id,
+      slug: mediaItems.slug,
       title: mediaItems.title,
       titleNative: mediaItems.titleNative,
       type: mediaItems.type,

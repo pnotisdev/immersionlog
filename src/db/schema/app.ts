@@ -1,4 +1,4 @@
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 import {
   boolean,
   customType,
@@ -74,6 +74,9 @@ export const MEDIA_SOURCES = [
   "ndl",
   "syosetu",
   "jikan",
+  "kakuyomu",
+  "dlsite",
+  "mangadex",
 ] as const;
 export type MediaSource = (typeof MEDIA_SOURCES)[number];
 export const mediaSourceEnum = pgEnum("media_source", MEDIA_SOURCES);
@@ -97,6 +100,7 @@ export const mediaItems = pgTable(
   "media_items",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    slug: text("slug"),
     type: mediaTypeEnum("type").notNull(),
     title: text("title").notNull(),
     titleNative: text("title_native"),
@@ -118,6 +122,7 @@ export const mediaItems = pgTable(
   },
   (t) => [
     uniqueIndex("media_items_source_idx").on(t.source, t.sourceId),
+    uniqueIndex("media_items_slug_idx").on(t.slug).where(sql`${t.slug} is not null`),
     index("media_items_type_idx").on(t.type),
   ],
 );

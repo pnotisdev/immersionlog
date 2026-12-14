@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { config, isPrivate } from "../proxy";
-import { parseTitleParam, slugify, titlePath } from "./title-path";
+import { baseMediaSlug, mediaPath, parseTitleParam, slugify, slugifyUnicode, titlePath } from "./title-path";
 
 const ID = "4d674a3a-4e87-41ea-8543-f41f30833fff";
 
@@ -12,9 +12,21 @@ describe("title paths", () => {
     expect(slugify("よつばと!")).toBe("");
   });
 
-  it("falls back to the romaji, then to the bare id", () => {
+  it("preserves Japanese scripts in Unicode slugs when ASCII is unavailable", () => {
+    expect(slugifyUnicode("先輩はおとこのこ")).toBe("先輩はおとこのこ");
+    expect(slugifyUnicode("Ｒｅ：ゼロから始める異世界生活！")).toBe("re-ゼロから始める異世界生活");
+    expect(baseMediaSlug({ title: "先輩はおとこのこ", titleNative: "先輩はおとこのこ", metadata: null })).toBe("先輩はおとこのこ");
+  });
+
+  it("prefers stored slug for mediaPath and titlePath, and falls back cleanly", () => {
+    expect(mediaPath({ id: ID, slug: "yotsuba-and" })).toBe("/media/yotsuba-and");
+    expect(mediaPath({ id: ID, slug: "先輩はおとこのこ" })).toBe(`/media/${encodeURIComponent("先輩はおとこのこ")}`);
+    expect(mediaPath({ id: ID, slug: null })).toBe(`/media/${ID}`);
+
+    expect(titlePath({ id: ID, slug: "yotsuba-and", title: "Yotsuba&!", metadata: null })).toBe("/titles/yotsuba-and");
     expect(titlePath({ id: ID, title: "よつばと!", metadata: { romaji: "Yotsuba to!" } })).toBe(`/titles/yotsuba-to-${ID}`);
-    expect(titlePath({ id: ID, title: "よつばと!", metadata: null })).toBe(`/titles/${ID}`);
+    expect(titlePath({ id: ID, title: "よつばと!", metadata: null })).toBe(`/titles/よつばと-${ID}`);
+    expect(titlePath({ id: ID, title: "!!!", metadata: null })).toBe(`/titles/${ID}`);
   });
 
   it("finds the id after any slug", () => {

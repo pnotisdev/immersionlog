@@ -52,7 +52,7 @@ describe("parseJitenLink", () => {
     ["https://www.youtube.com/channel/UCdZHET-9_Comx6UaVTSETiQ", "youtube", null],
     ["https://www.igdb.com/games/persona-5-royal", "igdb", null],
     ["https://www.amazon.co.jp/dp/4834042006", "amazon", null],
-    ["https://kakuyomu.jp/works/16816452219192161720", "kakuyomu", null],
+    ["https://kakuyomu.jp/works/16816452219192161720", "kakuyomu", "16816452219192161720"],
     ["https://www.otomate.jp/9rips/info/", "web", null],
   ])("%s → %s %s", (url, source, sourceId) => {
     expect(parseJitenLink(url)).toMatchObject({ source, sourceId });

@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { KudosButton } from "@/components/community/kudos-button";
 
 /** A post as a row: author, title, a few lines of it, and its first image beside them. */
-function PostRow({ post, viewerId, showAuthor, now }: { post: PostCard; viewerId: string; showAuthor: boolean; now: Date }) {
+function PostRow({ post, viewerId, showAuthor, now, pinned }: { post: PostCard; viewerId: string; showAuthor: boolean; now: Date; pinned?: boolean }) {
   const href = post.publishedAt ? postPath(post.author.username, post.slug) : `/write/${post.id}`;
   return (
     <li className="flex gap-4 py-5">
@@ -25,6 +25,7 @@ function PostRow({ post, viewerId, showAuthor, now }: { post: PostCard; viewerId
           {post.excerpt && <p className="mt-1.5 line-clamp-3 text-sm leading-relaxed text-muted-foreground">{post.excerpt}</p>}
         </Link>
         <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-dim">
+          {pinned && <Badge variant="secondary">Pinned</Badge>}
           {post.publishedAt ? (
             <time dateTime={post.publishedAt.toISOString()}>{relativeTime(post.publishedAt, now)}</time>
           ) : (
@@ -57,12 +58,14 @@ export function PostList({
   posts,
   viewerId,
   showAuthor = true,
+  pinnedId,
   emptyText,
   emptyAction,
 }: {
   posts: PostCard[];
   viewerId: string;
   showAuthor?: boolean;
+  pinnedId?: string | null;
   emptyText: string;
   emptyAction?: ReactNode;
 }) {
@@ -71,7 +74,7 @@ export function PostList({
   return (
     <ul className="divide-y divide-border">
       {posts.map((p) => (
-        <PostRow key={p.id} post={p} viewerId={viewerId} showAuthor={showAuthor} now={now} />
+        <PostRow key={p.id} post={p} viewerId={viewerId} showAuthor={showAuthor} now={now} pinned={pinnedId === p.id} />
       ))}
     </ul>
   );

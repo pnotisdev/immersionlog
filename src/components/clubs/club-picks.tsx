@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { proposePick, removePick, setPickStatus, toggleVote } from "@/actions/clubs";
 import type { MediaType, PickStatus } from "@/db/schema";
 import { MEDIA_TYPE_META } from "@/lib/media";
+import { mediaPath } from "@/lib/title-path";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -21,7 +22,7 @@ export interface PickView {
   votes: number;
   voted: boolean;
   proposer: { id: string; name: string };
-  mediaItem: { id: string; title: string; titleNative: string | null; coverUrl: string | null; type: MediaType };
+  mediaItem: { id: string; slug?: string | null; title: string; titleNative: string | null; coverUrl: string | null; type: MediaType };
 }
 
 export function ClubPicks({
@@ -67,7 +68,7 @@ export function ClubPicks({
           <Cover item={current.mediaItem} size="lg" />
           <div className="min-w-0 flex-1">
             <div className="section-label">Now reading / watching</div>
-            <Link href={`/media/${current.mediaItem.id}`} className="block truncate text-lg font-semibold hover:underline">
+            <Link href={mediaPath(current.mediaItem)} className="block truncate text-lg font-semibold hover:underline">
               {current.mediaItem.title}
             </Link>
             {current.mediaItem.titleNative && (
@@ -124,7 +125,7 @@ export function ClubPicks({
                 </button>
                 <Cover item={p.mediaItem} />
                 <div className="min-w-0 flex-1">
-                  <Link href={`/media/${p.mediaItem.id}`} className="block truncate text-sm font-medium hover:underline">
+                  <Link href={mediaPath(p.mediaItem)} className="block truncate text-sm font-medium hover:underline">
                     {p.mediaItem.title}
                   </Link>
                   <div className="truncate text-xs text-muted-foreground">
@@ -153,7 +154,7 @@ export function ClubPicks({
           <ul className="flex flex-wrap gap-1.5">
             {done.map((p) => (
               <li key={p.id}>
-                <Link href={`/media/${p.mediaItem.id}`}>
+                <Link href={mediaPath(p.mediaItem)}>
                   <Badge variant="secondary">{p.mediaItem.title}</Badge>
                 </Link>
               </li>

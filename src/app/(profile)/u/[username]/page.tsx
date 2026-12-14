@@ -1,13 +1,22 @@
 import type { CSSProperties } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ImageIcon, Link2 } from "lucide-react";
+import { inArray } from "drizzle-orm";
+import { ImageIcon, Link2, Settings } from "lucide-react";
+import { db } from "@/db";
+import { mediaItems } from "@/db/schema";
 import { getBannerChoice, resolveBanner } from "@/lib/banner-queries";
 import { coverTint } from "@/lib/cover-tint";
 import { dayKey, presetRange } from "@/lib/dates";
+import { jlptBandForDifficulty } from "@/lib/difficulty-elo";
 import { formatDuration, formatMonthYear, formatNumber, pluralize } from "@/lib/format";
+import { getGrammarProgress } from "@/lib/grammar-queries";
+import { getKanjiProgress } from "@/lib/kanji-queries";
+import { getLearnerProfile } from "@/lib/learner-picks";
+import { MEDIA_TYPE_META } from "@/lib/media";
 import { listRecentMilestones } from "@/lib/milestones-queries";
 import { countPublishedPosts, listPosts } from "@/lib/post-queries";
+import { accentTintOf, resolveProfileSections, sanitizeProfileConfig } from "@/lib/profile-config";
 import { platformLabel } from "@/lib/profile-links";
 import { getProgression } from "@/lib/progression-queries";
 import { getHeatmapActivity, getLibrary, getTopItems, getTypeBreakdown } from "@/lib/queries";
@@ -15,25 +24,28 @@ import { getPublicUser, getUserRank } from "@/lib/ranking-queries";
 import { getSiteUrl } from "@/lib/site";
 import { getFeed, getFollowCounts, isFollowing, listFollowConnections } from "@/lib/social-queries";
 import { getSession } from "@/lib/session";
+import { mediaPath, titlePath } from "@/lib/title-path";
 import { USERNAME_RE } from "@/lib/username";
 import { Panel, PanelLink } from "@/components/layout/panel";
 import { ActivityFeed } from "@/components/community/activity-feed";
+import { EmbedCard } from "@/components/community/embed-card";
 import { FollowButton } from "@/components/community/follow-button";
+import { ProfileCustomizer } from "@/components/community/profile-customizer";
 import { ProfileTabs } from "@/components/community/profile-tabs";
 import { MediaCard } from "@/components/library/media-card";
 import { ArtBanner } from "@/components/media/art-banner";
+import { Poster } from "@/components/media/poster";
 import { Rail } from "@/components/media/scroll-rail";
+import { PostList } from "@/components/posts/post-list";
 import { LevelPill } from "@/components/progression/level-card";
 import { MilestoneList } from "@/components/progression/milestone-list";
 import { Avatar } from "@/components/ranking/avatar";
 import { ActivityHeatmap } from "@/components/stats/activity-heatmap";
 import { SplitBar, StatStrip } from "@/components/stats/stat-strip";
-import { TypeBars } from "@/components/stats/type-bars";
 import { TopTitles } from "@/components/stats/top-titles";
+import { TypeBars } from "@/components/stats/type-bars";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
-import { EmbedCard } from "@/components/community/embed-card";
-import { PostList } from "@/components/posts/post-list";
 
 export async function generateMetadata(props: PageProps<"/u/[username]">) {
   const { username } = await props.params;
@@ -62,7 +74,31 @@ export default async function ProfilePage(props: PageProps<"/u/[username]">) {
   const month = presetRange("month", tz, now);
   const all = presetRange("all", tz, now);
 
-  const [progression, heat, breakdown, top, rank, counts, following, feed, library, followers, highlights, bannerChoice, recentPosts, postCount] = await Promise.all([
+  const cfg = sanitizeProfileConfig(u.profileConfig);
+  const sections = resolveProfileSections(cfg);
+  const favIds = sections.favorites && cfg.favorites?.length ? cfg.favorites : [];
+
+  const [
+    progression,
+    heat,
+    breakdown,
+    top,
+    rank,
+    counts,
+    following,
+    feed,
+    library,
+    followers,
+    highlights,
+    bannerChoice,
+    recentPosts,
+    postCount,
+    favoriteRows,
+    kanjiRows,
+    grammarRows,
+    learnerProfile,
+    allPostsForOwner,
+  ] = await Promise.all([
     getProgression(u.id, tz, now, u.streakGraceEnabled),
     getHeatmapActivity(u.id, tz, now),
     getTypeBreakdown(u.id, all.from, all.to),
@@ -70,16 +106,41 @@ export default async function ProfilePage(props: PageProps<"/u/[username]">) {
     getUserRank(u.id, { from: month.from, to: month.to }),
     getFollowCounts(u.id),
     isSelf || !viewer ? Promise.resolve(false) : isFollowing(viewer.id, u.id),
-    // getFeed only uses viewerId for own-post/kudos-given checks — both no-ops for a
-    // logged-out visitor, so "" is safe here (see src/lib/social-queries.ts:47-111).
     getFeed(viewer?.id ?? "", { ofUser: u.id, limit: 8 }),
     getLibrary(u.id),
     listFollowConnections(u.id, "followers", 10),
     listRecentMilestones(u.id, 6),
     getBannerChoice(u.id),
-    listPosts(viewer?.id ?? "", { authorId: u.id, limit: 3 }),
+    listPosts(viewer?.id ?? "", { authorId: u.id, limit: cfg.pinnedPostId ? 10 : 3 }),
     countPublishedPosts(u.id),
+    favIds.length > 0
+      ? db
+          .select({
+            id: mediaItems.id,
+            slug: mediaItems.slug,
+            title: mediaItems.title,
+            coverUrl: mediaItems.coverUrl,
+            type: mediaItems.type,
+            source: mediaItems.source,
+          })
+          .from(mediaItems)
+          .where(inArray(mediaItems.id, favIds))
+      : Promise.resolve([]),
+    sections.studyStats ? getKanjiProgress(u.id) : Promise.resolve([]),
+    sections.studyStats ? getGrammarProgress(u.id) : Promise.resolve([]),
+    sections.difficultyProfile ? getLearnerProfile(u.id).catch(() => null) : Promise.resolve(null),
+    isSelf ? listPosts(u.id, { authorId: u.id, limit: 30 }) : Promise.resolve(null),
   ]);
+
+  const favMap = new Map(favoriteRows.map((r) => [r.id, r]));
+  const favorites = favIds.map((id) => favMap.get(id)).filter((x): x is (typeof favoriteRows)[number] => Boolean(x));
+
+  const orderedPosts = (() => {
+    if (!cfg.pinnedPostId) return recentPosts.items.slice(0, 3);
+    const pinned = recentPosts.items.find((p) => p.id === cfg.pinnedPostId);
+    const rest = recentPosts.items.filter((p) => p.id !== cfg.pinnedPostId);
+    return (pinned ? [pinned, ...rest] : recentPosts.items).slice(0, 3);
+  })();
 
   const active = library.filter((e) => e.status === "active");
   const finished = library
@@ -87,13 +148,29 @@ export default async function ProfilePage(props: PageProps<"/u/[username]">) {
     .sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || (b.finishedAt ?? "").localeCompare(a.finishedAt ?? ""));
   // Their own pick, or art from whatever they've sunk the most hours into.
   const banner = resolveBanner(u.id, bannerChoice, top);
-  // The page takes the colour of the banner art (an upload has none to measure, so goes without).
-  const tint = banner.source === "upload" ? null : await coverTint(banner.url);
+  // Custom Japanese palette accent overrides auto tint (and works with uploaded banners too).
+  const tint =
+    cfg.accent === "none"
+      ? null
+      : cfg.accent && cfg.accent !== "auto"
+        ? accentTintOf(cfg.accent)
+        : banner.source === "upload"
+          ? null
+          : await coverTint(banner.url);
   const firstName = u.name.split(" ")[0];
   const currentYear = dayKey(now, tz).slice(0, 4);
 
+  const kanjiLearned = kanjiRows.length;
+  const grammarLearned = grammarRows.length;
+  const grammarBurned = grammarRows.filter((g) => g.burned).length;
+  const learnerLevel = learnerProfile?.level ?? null;
+  const showStudyPanel =
+    (sections.studyStats && (kanjiLearned > 0 || grammarLearned > 0)) ||
+    (sections.difficultyProfile && learnerLevel != null);
+
   const card = (e: (typeof library)[number]) => ({
     mediaItemId: e.mediaItemId,
+    slug: e.mediaItem.slug,
     title: e.mediaItem.title,
     titleNative: e.mediaItem.titleNative,
     coverUrl: e.mediaItem.coverUrl,
@@ -106,19 +183,35 @@ export default async function ProfilePage(props: PageProps<"/u/[username]">) {
     rating: e.rating,
   });
 
-  // Two controls at most, so the row fits beside the avatar on a 375px phone: the one
-  // thing to do (follow / edit) and sharing. Library and Report are tabs below.
+  const favHref = (f: (typeof favorites)[number]) => {
+    if (viewer) return mediaPath(f);
+    if (f.source !== "manual") return titlePath(f);
+    return `/u/${u.username}/library`;
+  };
+
   const actions = (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center justify-end gap-2">
       {isSelf ? (
-        <Button render={<Link href="/settings" />} nativeButton={false} variant="outline">
-          Edit profile
-        </Button>
+        <>
+          <ProfileCustomizer
+            initialBio={u.bio ?? ""}
+            initialLinks={u.profileLinks}
+            initialConfig={cfg}
+            libraryOptions={library.map((e) => ({
+              mediaItemId: e.mediaItemId,
+              title: e.mediaItem.title,
+              type: e.mediaItem.type,
+              coverUrl: e.mediaItem.coverUrl,
+            }))}
+            postOptions={(allPostsForOwner?.items ?? []).map((p) => ({ id: p.id, title: p.title }))}
+          />
+          <Button render={<Link href="/settings" />} nativeButton={false} variant="ghost" size="icon" aria-label="Account settings" title="Account settings">
+            <Settings className="size-4" />
+          </Button>
+        </>
       ) : viewer ? (
         <FollowButton userId={u.id} initialFollowing={following} />
       ) : (
-        // Logged-out visitor: "Follow" has nothing to act on yet, so it's a plain
-        // signup link styled the same as the real button.
         <Button render={<Link href="/signup" />} nativeButton={false}>
           Follow
         </Button>
@@ -127,19 +220,20 @@ export default async function ProfilePage(props: PageProps<"/u/[username]">) {
     </div>
   );
 
+  const hasIdentityChips = Boolean(cfg.jlptLevel || cfg.jlptTarget || cfg.learningSince || (cfg.focusTags && cfg.focusTags.length > 0));
+
   return (
     // isolate: the wash sits at z -10 inside this page, never behind the layout's own background.
     <div className="relative isolate grid gap-8" style={tint ? ({ "--tint": tint } as CSSProperties) : undefined}>
       {tint && <div aria-hidden className="cover-wash pointer-events-none absolute inset-x-0 -top-8 -z-10 h-[42rem]" />}
       <header>
-        <ArtBanner banner={banner} priority className="h-44 sm:h-72">
+        <ArtBanner banner={banner} priority position={cfg.bannerPosition ?? "center"} className="h-44 sm:h-72">
           {isSelf && (
             <Link
               href="/settings#banner"
               aria-label="Edit banner"
               className="absolute top-3 right-3 inline-flex h-8 items-center gap-1.5 rounded-sm bg-black/45 px-2.5 text-xs font-medium text-white backdrop-blur-sm transition-colors hover:bg-black/60 sm:px-3"
             >
-              {/* Icon-only on phones, where a label would sit on top of a centred cover. */}
               <ImageIcon className="size-3.5" /> <span className="hidden sm:inline">Edit banner</span>
             </Link>
           )}
@@ -154,8 +248,6 @@ export default async function ProfilePage(props: PageProps<"/u/[username]">) {
         <div className="mt-3 px-3 sm:px-6">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
             <h1 className="text-h1 font-semibold sm:text-[1.75rem] sm:leading-9">{u.name}</h1>
-            {/* One level chip, not three — reading/listening levels are a tooltip away, not
-                three chips of equal weight (redesign.md §5.7). */}
             <LevelPill
               info={progression.overall}
               title={`Reading Lv ${progression.reading.level} · Listening Lv ${progression.listening.level}`}
@@ -164,7 +256,37 @@ export default async function ProfilePage(props: PageProps<"/u/[username]">) {
           </div>
           <p className="mt-0.5 text-meta text-dim">@{u.username}</p>
 
-          {u.bio && <p className="mt-3 max-w-2xl text-sm leading-relaxed">{u.bio}</p>}
+          {cfg.tagline && (
+            <p
+              className="mt-1.5 text-sm font-medium text-foreground/85"
+              lang={/[\u3040-\u30ff\u4e00-\u9fff]/.test(cfg.tagline) ? "ja" : undefined}
+            >
+              {cfg.tagline}
+            </p>
+          )}
+
+          {hasIdentityChips && (
+            <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-xs">
+              {(cfg.jlptLevel || cfg.jlptTarget) && (
+                <span className="inline-flex items-center rounded-full border border-primary/30 bg-accent/60 px-2.5 py-0.5 font-medium text-accent-foreground">
+                  {cfg.jlptLevel ? (cfg.jlptLevel === "Native" ? "Native / Fluent" : `JLPT ${cfg.jlptLevel}`) : "Studying"}
+                  {cfg.jlptTarget && cfg.jlptTarget !== cfg.jlptLevel ? ` → ${cfg.jlptTarget}` : ""}
+                </span>
+              )}
+              {cfg.learningSince && (
+                <span className="inline-flex items-center rounded-full border border-border bg-surface px-2.5 py-0.5 text-muted-foreground">
+                  Learning since {cfg.learningSince}
+                </span>
+              )}
+              {cfg.focusTags?.map((tag) => (
+                <span key={tag} className="inline-flex items-center rounded-full border border-border bg-surface px-2.5 py-0.5 text-muted-foreground">
+                  {tag}
+                </span>
+              ))}
+            </div>
+          )}
+
+          {u.bio && <p className="mt-3 max-w-2xl whitespace-pre-line text-sm leading-relaxed">{u.bio}</p>}
 
           {u.profileLinks.length > 0 && (
             <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5">
@@ -184,7 +306,6 @@ export default async function ProfilePage(props: PageProps<"/u/[username]">) {
           )}
 
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
-            {/* Any zero count disappears rather than rendering "0 followers" (redesign.md §7). */}
             {counts.followers > 0 && (
               <span>
                 <span className="font-medium text-foreground tabular-nums">{formatNumber(counts.followers)}</span> followers
@@ -195,7 +316,6 @@ export default async function ProfilePage(props: PageProps<"/u/[username]">) {
                 <span className="font-medium text-foreground tabular-nums">{formatNumber(counts.following)}</span> following
               </span>
             )}
-            {/* Global rank stays hidden until the cohort has a handful of active learners. */}
             {rank.rank && rank.total >= 5 && (
               <Link href="/ranking" className="hover:text-foreground">
                 <span className="font-medium text-foreground">#{rank.rank}</span> this month
@@ -233,11 +353,36 @@ export default async function ProfilePage(props: PageProps<"/u/[username]">) {
         ]}
       />
 
-      {/* The heatmap is the most ownable object in the product — the hero of the
-          profile, not a footnote between two lists (redesign.md §3.3, §5.7). */}
-      <ActivityHeatmap activity={heat} />
+      {sections.heatmap && <ActivityHeatmap activity={heat} />}
 
-      {active.length > 0 && (
+      {sections.favorites && favorites.length > 0 && (
+        cfg.favoritesLayout === "grid3x3" ? (
+          <Panel plain title="Favorites" description="Curated favorites">
+            <div className="grid max-w-xl grid-cols-3 gap-2.5 sm:gap-3">
+              {favorites.slice(0, 9).map((f) => (
+                <Link key={f.id} href={favHref(f)} className="group relative block">
+                  <Poster src={f.coverUrl} title={f.title} type={f.type} sizes="180px" />
+                  <div className="pointer-events-none absolute inset-x-0 bottom-0 rounded-b-md bg-gradient-to-t from-black/80 via-black/40 to-transparent p-2 opacity-0 transition-opacity group-hover:opacity-100">
+                    <p className="line-clamp-2 text-xs font-medium text-white">{f.title}</p>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </Panel>
+        ) : (
+          <Rail title="Favorites" label="Favorite titles">
+            {favorites.slice(0, 9).map((f) => (
+              <Link key={f.id} href={favHref(f)} className="group block w-[152px] shrink-0">
+                <Poster src={f.coverUrl} title={f.title} type={f.type} sizes="152px" />
+                <p className="mt-1.5 line-clamp-2 h-10 text-h3 leading-snug font-semibold group-hover:text-primary">{f.title}</p>
+                <p className="truncate text-meta text-dim">{MEDIA_TYPE_META[f.type].label}</p>
+              </Link>
+            ))}
+          </Rail>
+        )
+      )}
+
+      {sections.currentlyImmersing && active.length > 0 && (
         <Rail title={isSelf ? "You're immersing in" : `${firstName} is immersing in`} label="Currently immersing in">
           {active.slice(0, 16).map((e) => (
             <div key={e.id} className="w-[152px] shrink-0">
@@ -247,38 +392,75 @@ export default async function ProfilePage(props: PageProps<"/u/[username]">) {
         </Rail>
       )}
 
+      {showStudyPanel && (
+        <Panel plain title="Japanese study & level">
+          <dl className="flex flex-wrap gap-x-10 gap-y-4">
+            {sections.studyStats && kanjiLearned > 0 && (
+              <div>
+                <dt className="text-meta text-dim">Jōyō kanji studied</dt>
+                <dd className="mt-0.5 text-h2 font-semibold tabular-nums">
+                  {formatNumber(kanjiLearned)} <span className="text-sm font-normal text-muted-foreground">/ 2,136</span>
+                </dd>
+              </div>
+            )}
+            {sections.studyStats && grammarLearned > 0 && (
+              <div>
+                <dt className="text-meta text-dim">Grammar points</dt>
+                <dd className="mt-0.5 text-h2 font-semibold tabular-nums">
+                  {formatNumber(grammarLearned)} learned
+                  {grammarBurned > 0 && <span className="text-sm font-normal text-muted-foreground"> · {formatNumber(grammarBurned)} burned</span>}
+                </dd>
+              </div>
+            )}
+            {sections.difficultyProfile && learnerLevel != null && (
+              <div>
+                <dt className="text-meta text-dim">Comfort difficulty</dt>
+                <dd className="mt-0.5 text-h2 font-semibold tabular-nums">
+                  {learnerLevel.toFixed(1)} / 5{" "}
+                  <span className="text-sm font-normal text-muted-foreground">· {jlptBandForDifficulty(learnerLevel).jlpt}</span>
+                </dd>
+              </div>
+            )}
+          </dl>
+        </Panel>
+      )}
+
       {/* Plain sections, not boxes: the heatmap above is the one framed object on the page. */}
       <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-12">
         <div className="grid gap-10">
-          {recentPosts.items.length > 0 && (
+          {orderedPosts.length > 0 && (
             <Panel
               plain
               title="Posts"
-              action={postCount > recentPosts.items.length ? <PanelLink href={`/u/${u.username}/posts`}>All {postCount}</PanelLink> : undefined}
+              action={postCount > orderedPosts.length ? <PanelLink href={`/u/${u.username}/posts`}>All {postCount}</PanelLink> : undefined}
             >
-              <PostList posts={recentPosts.items} viewerId={viewer?.id ?? ""} showAuthor={false} emptyText="" />
+              <PostList posts={orderedPosts} viewerId={viewer?.id ?? ""} showAuthor={false} pinnedId={cfg.pinnedPostId} emptyText="" />
             </Panel>
           )}
 
-          <Panel plain title="Most time spent on" description="All time">
-            <TopTitles
-              items={top.map((t) => ({ ...t, detail: `${t.count} session${t.count === 1 ? "" : "s"}` }))}
-              emptyText="No sessions logged yet."
-            />
-          </Panel>
+          {sections.topTitles && (
+            <Panel plain title="Most time spent on" description="All time">
+              <TopTitles
+                items={top.map((t) => ({ ...t, detail: `${t.count} session${t.count === 1 ? "" : "s"}` }))}
+                emptyText="No sessions logged yet."
+              />
+            </Panel>
+          )}
 
-          <Panel plain title="Recent sessions">
-            <ActivityFeed
-              items={feed.items}
-              viewerId={viewer?.id ?? ""}
-              showAuthor={false}
-              emptyText={isSelf ? "You haven't logged anything yet." : `${u.name} hasn't logged anything yet.`}
-            />
-          </Panel>
+          {sections.recentSessions && (
+            <Panel plain title="Recent sessions">
+              <ActivityFeed
+                items={feed.items}
+                viewerId={viewer?.id ?? ""}
+                showAuthor={false}
+                emptyText={isSelf ? "You haven't logged anything yet." : `${u.name} hasn't logged anything yet.`}
+              />
+            </Panel>
+          )}
         </div>
 
         <div className="grid gap-10">
-          {breakdown.length > 0 && (
+          {sections.mediaSplit && breakdown.length > 0 && (
             <Panel plain title={isSelf ? "What you immerse in" : `What ${firstName} immerses in`} description="All time">
               <SplitBar
                 segments={[
@@ -292,7 +474,7 @@ export default async function ProfilePage(props: PageProps<"/u/[username]">) {
             </Panel>
           )}
 
-          {finished.length > 0 && (
+          {sections.finished && finished.length > 0 && (
             <Panel
               plain
               title="Finished"
@@ -306,9 +488,7 @@ export default async function ProfilePage(props: PageProps<"/u/[username]">) {
             </Panel>
           )}
 
-          {/* Omitted entirely when there are none — a milestone list only exists once
-              someone's added one, never as an empty prompt. */}
-          {highlights.length > 0 && (
+          {sections.highlights && highlights.length > 0 && (
             <Panel plain title="Highlights">
               <MilestoneList milestones={highlights} />
             </Panel>

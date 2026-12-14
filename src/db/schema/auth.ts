@@ -1,4 +1,5 @@
 import { boolean, index, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import type { ProfileConfig } from "@/lib/profile-config";
 
 /** One link on a public profile — see src/lib/profile-links.ts for the platform allowlist and validation. */
 export interface ProfileLink {
@@ -24,6 +25,7 @@ export const user = pgTable("user", {
   // owns the length/platform limits enforced when saving.
   bio: text("bio"),
   profileLinks: jsonb("profile_links").$type<ProfileLink[]>().notNull().default([]),
+  profileConfig: jsonb("profile_config").$type<ProfileConfig>().notNull().default({}),
   // Public profile handle (/u/[username]) — see the better-auth `username` plugin in
   // src/lib/auth.ts and src/lib/username.ts for the format rules (3-20 chars, lowercase
   // alphanumeric + underscore). Nullable only so existing rows can be backfilled

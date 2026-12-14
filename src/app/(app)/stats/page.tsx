@@ -86,6 +86,7 @@ export default async function ReportsPage(props: PageProps<"/stats">) {
       durationSeconds: s.durationSeconds,
       mediaType: s.mediaType,
       mediaItemId: s.mediaItemId,
+      slug: s.mediaItem?.slug ?? null,
       title: s.mediaItem?.title ?? null,
       label: s.label,
       coverUrl: s.mediaItem?.coverUrl ?? null,

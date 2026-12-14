@@ -173,7 +173,7 @@ function LinksField({ links, onChange }: { links: ProfileLink[]; onChange: (next
           Add link
         </Button>
       )}
-      <p className="text-xs text-muted-foreground">AniList, VNDB, Bookmeter, Discord, X, or your own site. Up to {MAX_PROFILE_LINKS}.</p>
+      <p className="text-xs text-muted-foreground">AniList, VNDB, MAL, Jiten.moe, Bookmeter, Discord, X, GitHub, or your own site. Up to {MAX_PROFILE_LINKS}.</p>
     </div>
   );
 }

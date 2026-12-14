@@ -4,6 +4,7 @@ import { dayKey, presetRange } from "@/lib/dates";
 import { escapeHtml } from "@/lib/email-layout";
 import { formatDuration } from "@/lib/format";
 import { quantileStep } from "@/lib/heatmap-scale";
+import { getAccentPreset, sanitizeProfileConfig } from "@/lib/profile-config";
 import { levelFromSeconds } from "@/lib/progression";
 import { getProgression } from "@/lib/progression-queries";
 import { getHeatmapActivity, sumDuration } from "@/lib/queries";
@@ -73,10 +74,16 @@ function notFoundCard(theme: { bg: string; border: string; dim: string }) {
 
 export async function GET(request: Request, ctx: { params: Promise<{ username: string }> }) {
   const { username } = await ctx.params;
-  const theme = THEMES[new URL(request.url).searchParams.get("theme") === "light" ? "light" : "dark"];
-  if (!USERNAME_RE.test(username)) return notFoundCard(theme);
+  const mode = new URL(request.url).searchParams.get("theme") === "light" ? "light" : "dark";
+  const baseTheme = THEMES[mode];
+  if (!USERNAME_RE.test(username)) return notFoundCard(baseTheme);
   const u = await getPublicUser(username);
-  if (!u) return notFoundCard(theme);
+  if (!u) return notFoundCard(baseTheme);
+
+  const cfg = sanitizeProfileConfig(u.profileConfig);
+  const preset = getAccentPreset(cfg.accent);
+  const accentColor = (mode === "light" ? preset.light : preset.dark) ?? baseTheme.accent;
+  const theme = { ...baseTheme, accent: accentColor };
 
   const tz = u.timezone;
   const now = new Date();
@@ -140,7 +147,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ username: s
 <rect x="0.5" y="0.5" width="${W - 1}" height="${H - 1}" rx="10" fill="${theme.bg}" stroke="${theme.border}"/>
 ${sealRects}
 <text x="48" y="29" font-family="${FONT}" font-size="15.5" font-weight="600" fill="${theme.ink}">${escapeHtml(name)}</text>
-<text x="48" y="44" font-family="${FONT}" font-size="11" fill="${theme.dim}">immersionlog.com/u/${escapeHtml(u.username ?? "")}</text>
+<text x="48" y="44" font-family="${FONT}" font-size="11" fill="${theme.dim}">immersionlog.com/u/${escapeHtml(u.username ?? "")}${cfg.jlptLevel ? ` · ${escapeHtml(cfg.jlptLevel === "Native" ? "Fluent" : `JLPT ${cfg.jlptLevel}`)}` : ""}</text>
 <rect x="424" y="18" width="53" height="22" rx="6" fill="${theme.surface}" stroke="${theme.border}"/>
 <text x="450.5" y="33" text-anchor="middle" font-family="${FONT}" font-size="11" font-weight="600" fill="${theme.accent}">Lv. ${level}</text>
 <text x="${gridX}" y="62" font-family="${FONT}" font-size="10.5" fill="${theme.dim}">${escapeHtml(splitLabel)}</text>

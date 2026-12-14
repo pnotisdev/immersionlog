@@ -7,6 +7,7 @@ import { CATEGORY_META, CATEGORY_ORDER, typeColor, type Category } from "@/lib/c
 import { formatDuration, pluralize } from "@/lib/format";
 import { MEDIA_TYPE_META } from "@/lib/media";
 import type { TitleTotal } from "@/lib/report";
+import { mediaPath } from "@/lib/title-path";
 import { cn } from "@/lib/utils";
 
 type Tab = "categories" | "types" | "titles";
@@ -65,7 +66,7 @@ export function Breakdown({
             color: typeColor(t.mediaType),
             seconds: t.seconds,
             sub: `${MEDIA_TYPE_META[t.mediaType].label} · ${pluralize(t.sessions, "session")}`,
-            href: t.mediaItemId ? `/media/${t.mediaItemId}` : null,
+            href: t.mediaItemId ? mediaPath({ id: t.mediaItemId, slug: t.slug }) : null,
             cover: t.coverUrl,
           }));
   const limit = 10;

@@ -96,6 +96,7 @@ export async function LibraryBrowser({
 function toMediaCardData(e: Awaited<ReturnType<typeof getLibrary>>[number]): MediaCardData {
   return {
     mediaItemId: e.mediaItemId,
+    slug: e.mediaItem.slug,
     title: e.mediaItem.title,
     titleNative: e.mediaItem.titleNative,
     coverUrl: e.mediaItem.coverUrl,

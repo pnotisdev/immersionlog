@@ -22,6 +22,11 @@ const MEDIA_FIELDS = /* GraphQL */ `
   volumes
   duration
   format
+  genres
+  averageScore
+  season
+  seasonYear
+  studios(isMain: true) { nodes { name } }
   startDate { year }
   siteUrl
   description(asHtml: false)
@@ -82,6 +87,11 @@ interface AniListMedia {
   // Average per-episode runtime in minutes; anime only (AniList returns null for manga/LN).
   duration: number | null;
   format: string | null;
+  genres?: string[] | null;
+  averageScore?: number | null;
+  season?: string | null;
+  seasonYear?: number | null;
+  studios?: { nodes?: { name: string | null }[] } | null;
   startDate: { year: number | null } | null;
   siteUrl: string | null;
   description: string | null;
@@ -121,6 +131,16 @@ function toResult(m: AniListMedia, mediaType: AniListType): SearchResult {
     totalAmount = m.volumes;
     totalUnit = "volumes";
   }
+  const studios = (m.studios?.nodes ?? []).map((s) => s.name?.trim()).filter((n): n is string => Boolean(n));
+  const details: Record<string, string> = {};
+  if (studios.length) details.Studio = studios.slice(0, 2).join(", ");
+  if (m.season && m.seasonYear) {
+    const s = m.season.charAt(0) + m.season.slice(1).toLowerCase();
+    details.Season = `${s} ${m.seasonYear}`;
+  }
+  if (m.genres?.length) details.Genres = m.genres.slice(0, 4).join(", ");
+  if (typeof m.averageScore === "number" && m.averageScore > 0) details["AniList score"] = `${m.averageScore}/100`;
+
   return {
     source: "anilist",
     sourceId: String(m.id),
@@ -140,6 +160,7 @@ function toResult(m: AniListMedia, mediaType: AniListType): SearchResult {
       // Lets session logging default duration to "episodes logged × runtime" instead
       // of a flat guess (see defaultDurationSeconds in session-form.tsx).
       ...(mediaType === "anime" && m.duration ? { episodeMinutes: m.duration } : {}),
+      ...(Object.keys(details).length ? { details } : {}),
     },
   };
 }

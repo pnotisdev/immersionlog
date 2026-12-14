@@ -180,6 +180,7 @@ export async function getPublicUser(username: string) {
       createdAt: true,
       bio: true,
       profileLinks: true,
+      profileConfig: true,
     },
   });
   return u && u.publicProfile ? u : null;

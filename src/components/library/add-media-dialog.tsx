@@ -8,6 +8,7 @@ import { addFromSearch, addManual } from "@/actions/library";
 import { ENTRY_STATUSES, UNITS, type EntryStatus, type MediaType, type Unit } from "@/db/schema";
 import { effectiveSearchSource, MEDIA_TYPE_META, PICKABLE_MEDIA_TYPES, SOURCE_LABELS, STATUS_LABELS, UNIT_LABELS } from "@/lib/media";
 import type { SearchResult } from "@/lib/sources";
+import { mediaPath } from "@/lib/title-path";
 import { LinkHint, LinkImport, supportedSourcesLine } from "@/components/library/link-import";
 import { useMediaSearch } from "@/lib/use-media-search";
 import { TmdbLogo } from "@/components/media/tmdb-logo";
@@ -133,9 +134,9 @@ function AddMediaBody({ defaultType, onDone }: { defaultType: MediaType; onDone:
               type={type}
               status={status}
               onFallback={fallBackToManual}
-              onAdded={({ mediaItemId }) => {
+              onAdded={({ mediaItemId, slug }) => {
                 onDone();
-                router.push(`/media/${mediaItemId}`);
+                router.push(mediaPath({ id: mediaItemId, slug }));
               }}
             />
           </div>
@@ -169,7 +170,7 @@ function SearchTab({ type, status, onDone }: { type: MediaType; status: EntrySta
       }
       toast.success(`Added “${r.title}”`);
       onDone();
-      router.push(`/media/${res.data.mediaItemId}`);
+      router.push(mediaPath({ id: res.data.mediaItemId, slug: res.data.slug }));
     });
   }
 
@@ -260,7 +261,7 @@ function ManualTab({
       }
       toast.success("Added to library");
       onDone();
-      router.push(`/media/${res.data.mediaItemId}`);
+      router.push(mediaPath({ id: res.data.mediaItemId, slug: res.data.slug }));
     });
   }
 
