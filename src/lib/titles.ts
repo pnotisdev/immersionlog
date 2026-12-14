@@ -1,10 +1,12 @@
 import "server-only";
 import { and, desc, eq, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { immersionSessions, libraryEntries, type MediaType, mediaDifficultyVotes, mediaItems, user } from "@/db/schema";
+import { immersionSessions, libraryEntries, type MediaSource, type MediaType, mediaDifficultyVotes, mediaItems, type Unit, user } from "@/db/schema";
 import { cacheGet, cacheSet } from "@/lib/cache-store";
 import type { JitenStats } from "@/lib/sources/types";
+import { voicedVns } from "@/lib/sources/vndb";
 import { mediaPath, parseTitleParam, slugify, titlePath, titleSlug } from "./title-path";
+export { classifyLengthBand, extractTitleTags, isVoicedMetadata, type LengthBand, LENGTH_BAND_LABELS } from "./titles-filters";
 
 export { mediaPath, parseTitleParam, slugify, titlePath, titleSlug };
 
@@ -126,11 +128,15 @@ export function isIndexable(item: Item, stats: Pick<TitleStats, "learners" | "di
 export interface TitleListing {
   id: string;
   slug: string | null;
+  source: MediaSource;
+  sourceId: string | null;
   title: string;
   titleNative: string | null;
   type: MediaType;
   coverUrl: string | null;
   year: number | null;
+  totalAmount: number | null;
+  totalUnit: Unit | null;
   metadata: Record<string, unknown> | null;
   learners: number;
   seconds: number;
@@ -162,11 +168,15 @@ async function queryPublicTitles(opts: { type?: MediaType; excludeId?: string; l
     .select({
       id: mediaItems.id,
       slug: mediaItems.slug,
+      source: mediaItems.source,
+      sourceId: mediaItems.sourceId,
       title: mediaItems.title,
       titleNative: mediaItems.titleNative,
       type: mediaItems.type,
       coverUrl: mediaItems.coverUrl,
       year: mediaItems.year,
+      totalAmount: mediaItems.totalAmount,
+      totalUnit: mediaItems.totalUnit,
       metadata: mediaItems.metadata,
       createdAt: mediaItems.createdAt,
       learners: sql<number>`coalesce(${activity.learners}, 0)`.mapWith(Number),
@@ -223,20 +233,36 @@ function loadCachedTitles(cacheKey: string, fetchLimit: number, type?: MediaType
 export async function listPublicTitles(opts: { type?: MediaType; excludeId?: string; limit?: number } = {}): Promise<TitleListing[]> {
   // Unfiltered list (/titles and /sitemap.xml): share one 5-minute cached query up to 5000 rows.
   if (!opts.type && !opts.excludeId && (opts.limit ?? 5000) <= 5000) {
-    const all = await loadCachedTitles("public-titles:v1:all", 5000);
+    const all = await loadCachedTitles("public-titles:v2:all", 5000);
     return opts.limit ? all.slice(0, opts.limit) : all;
   }
   // Per-type related rails (/titles/[slug]): cache top 20 per type and filter excludeId in JS.
   if (opts.type && (opts.limit ?? 20) <= 19) {
-    const byType = await loadCachedTitles(`public-titles:v1:type:${opts.type}`, 20, opts.type);
+    const byType = await loadCachedTitles(`public-titles:v2:type:${opts.type}`, 20, opts.type);
     const filtered = opts.excludeId ? byType.filter((r) => r.id !== opts.excludeId) : byType;
     return opts.limit ? filtered.slice(0, opts.limit) : filtered;
   }
   // Fallback for large sitemap limits (>5000): still avoid uncached repeat hits in-process.
   if (!opts.type && !opts.excludeId) {
-    const key = `public-titles:v1:all:${opts.limit}`;
+    const key = `public-titles:v2:all:${opts.limit}`;
     const all = await loadCachedTitles(key, opts.limit ?? 45_000);
     return opts.limit ? all.slice(0, opts.limit) : all;
   }
   return queryPublicTitles(opts);
+}
+
+const VOICED_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Cached batch check for VNDB visual novels with Japanese voice acting. */
+export async function getVoicedVndbSet(ids: string[]): Promise<Set<string>> {
+  const valid = [...new Set(ids)].filter((id) => /^v\d{1,7}$/.test(id)).sort().slice(0, 100);
+  if (!valid.length) return new Set();
+  const key = `voiced-vn:v1:${valid.join(",")}`;
+  const cached = await cacheGet<string[]>(key, VOICED_TTL_MS).catch(() => undefined);
+  if (cached) return new Set(cached);
+  const found = await voicedVns(valid).catch(() => new Set<string>());
+  if (found.size > 0) {
+    cacheSet(key, [...found]).catch(() => undefined);
+  }
+  return found;
 }

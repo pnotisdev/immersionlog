@@ -74,6 +74,18 @@ describe("findImporter", () => {
     ["https://www.dlsite.com/maniax/work/=/product_id/RJ01234567.html", "dlsite", "maniax:RJ01234567"],
     ["https://www.dlsite.com/home/announce/=/product_id/VJ010101.html", "dlsite", "home:VJ010101"],
     ["https://mangadex.org/title/6b958848-c885-4735-9201-12ee77a9cb02/senpai-wa-otokonoko", "mangadex", "6b958848-c885-4735-9201-12ee77a9cb02"],
+    ["https://booth.pm/ja/items/5123456", "booth", "5123456"],
+    ["https://mycircle.booth.pm/items/5123456", "booth", "5123456"],
+    ["https://www.melonbooks.co.jp/detail/detail.php?product_id=2198765", "melonbooks", "2198765"],
+    ["https://ecs.toranoana.jp/tora/ec/item/040031012345/", "toranoana", "040031012345"],
+    ["https://www.pixiv.net/novel/show.php?id=19876543", "pixiv", "novel:19876543"],
+    ["https://www.pixiv.net/novel/series/8765432", "pixiv", "novel_series:8765432"],
+    ["https://comic.pixiv.net/works/9876", "pixiv", "comic:9876"],
+    ["https://www.aozora.gr.jp/cards/000081/card456.html", "aozora", "000081:456"],
+    ["https://www.aozora.gr.jp/cards/000081/files/456_15050.html", "aozora", "000081:456"],
+    ["http://erogamescape.dyndns.org/~ap2/ero/toukei_kaiseki/game.php?game=12345", "erogamescape", "12345"],
+    ["https://feeds.rebuild.fm/rebuildfm", "podcast_rss", "feeds.rebuild.fm/rebuildfm"],
+    ["https://nihongoconteppei.com/feed/podcast/", "podcast_rss", "nihongoconteppei.com/feed/podcast"],
   ])("routes %s", (url, source, sourceId) => {
     const found = findImporter(url);
     expect(found?.importer.source).toBe(source);
@@ -88,6 +100,8 @@ describe("findImporter", () => {
 describe("matchImporterHost (client hint)", () => {
   it("matches hosts only", () => {
     expect(matchImporterHost("https://bookwalker.jp/anything")).toBe("bookwalker");
+    expect(matchImporterHost("https://circle.booth.pm/items/123")).toBe("booth");
+    expect(matchImporterHost("https://booth.pm.evil.com/items/123")).toBeNull();
     expect(matchImporterHost("https://bookwalker.jp.evil.com/")).toBeNull();
     expect(matchImporterHost("ftp://bookwalker.jp/")).toBeNull();
     expect(matchImporterHost("garbage")).toBeNull();

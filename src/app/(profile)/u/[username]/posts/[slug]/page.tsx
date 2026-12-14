@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, PenLine } from "lucide-react";
 import { formatDuration } from "@/lib/format";
+import { getPostComments } from "@/lib/comment-queries";
 import { getPost, immersedBefore } from "@/lib/post-queries";
 import { postExcerpt, postPath } from "@/lib/posts";
 import { getPublicUser } from "@/lib/ranking-queries";
@@ -10,6 +11,7 @@ import { getSession } from "@/lib/session";
 import { USERNAME_RE } from "@/lib/username";
 import { KudosButton } from "@/components/community/kudos-button";
 import { PostBody } from "@/components/posts/post-body";
+import { PostComments } from "@/components/posts/post-comments";
 import { ReportPostButton } from "@/components/posts/report-post-button";
 import { Avatar } from "@/components/ranking/avatar";
 import { Button } from "@/components/ui/button";
@@ -56,7 +58,10 @@ export default async function PostPage(props: PageProps<"/u/[username]/posts/[sl
   const isAuthor = viewer?.id === u.id;
   // Drafts (only ever loaded for their author) date from their last edit.
   const at = post.publishedAt ?? post.updatedAt;
-  const hoursIn = await immersedBefore(u.id, at);
+  const [hoursIn, comments] = await Promise.all([
+    immersedBefore(u.id, at),
+    post.publishedAt && !post.hidden ? getPostComments(post.id) : Promise.resolve([]),
+  ]);
 
   return (
     <article className="mx-auto max-w-[44rem]">
@@ -122,6 +127,15 @@ export default async function PostPage(props: PageProps<"/u/[username]/posts/[sl
           </Link>{" "}
           to follow them and write your own posts.
         </p>
+      )}
+
+      {post.publishedAt && !post.hidden && (
+        <PostComments
+          postId={post.id}
+          postAuthorId={u.id}
+          viewerId={viewer?.id ?? null}
+          initialComments={comments}
+        />
       )}
     </article>
   );

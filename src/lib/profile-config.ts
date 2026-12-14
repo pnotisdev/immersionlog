@@ -51,6 +51,7 @@ export interface ProfileSectionsConfig {
   mediaSplit: boolean;
   finished: boolean;
   highlights: boolean;
+  seasonalBingo: boolean;
 }
 
 export const DEFAULT_PROFILE_SECTIONS: ProfileSectionsConfig = {
@@ -64,6 +65,7 @@ export const DEFAULT_PROFILE_SECTIONS: ProfileSectionsConfig = {
   mediaSplit: true,
   finished: true,
   highlights: true,
+  seasonalBingo: true,
 };
 
 export interface ProfileConfig {

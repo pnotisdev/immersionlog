@@ -29,8 +29,10 @@ let clockTimer = 0;
 
 function show(view) {
   for (const v of VIEWS) $(v).hidden = v !== view;
-  $("footer").hidden = view === "connect" || view === "loading";
-  $("today").hidden = view === "connect" || view === "loading";
+  const connected = view !== "connect" && view !== "loading";
+  $("footer").hidden = !connected;
+  $("today").hidden = !connected;
+  $("auto-bar").hidden = !connected;
 }
 
 let messageTimer = 0;
@@ -289,6 +291,7 @@ const IMPORTABLE = [
   /^youtu\.be$/,
   /^open\.spotify\.com$/,
   /^anilist\.co$/,
+  /^vndb\.org$/,
   /^jiten\.moe$/,
   /(^|\.)imdb\.com$/,
   /^bookmeter\.com$/,
@@ -297,14 +300,27 @@ const IMPORTABLE = [
   /^shonenjumpplus\.com$/,
   /^(www\.)?backloggd\.com$/,
   /(^|\.)dmm\.co\.jp$/,
+  /(^|\.)dlsite\.com$/,
+  /(^|\.)mangadex\.org$/,
+  /(^|\.)syosetu\.com$/,
+  /(^|\.)kakuyomu\.jp$/,
+  /^myanimelist\.net$/,
+  /(^|\.)pixiv\.net$/,
+  /(^|\.)booth\.pm$/,
+  /(^|\.)melonbooks\.co\.jp$/,
+  /(^|\.)toranoana\.jp$/,
+  /(^|\.)aozora\.gr\.jp$/,
+  /(^|\.)erogamescape\.(?:dyndns\.)?org$/,
 ];
 const GUESS = [
   [/(^|\.)youtube\.com$|^youtu\.be$|(^|\.)nicovideo\.jp$/, "youtube"],
   [/^open\.spotify\.com$|(^|\.)podcasts\.apple\.com$/, "podcast"],
   [/(^|\.)crunchyroll\.com$|(^|\.)hidive\.com$|(^|\.)abema\.tv$|(^|\.)netflix\.com$|(^|\.)animelon\.com$|(^|\.)jimaku\.cc$|^killergerbah\.github\.io$|asbplayer/, "anime"],
-  [/^bookwalker\.jp$|(^|\.)cmoa\.jp$|^shonenjumpplus\.com$|(^|\.)comic-walker\.com$|(^|\.)mangadex\.org$|mokuro/, "manga"],
-  [/^reader\.ttsu\.app$/, "book"],
-  [/(^|\.)syosetu\.com$|(^|\.)kakuyomu\.jp$/, "light_novel"],
+  [/^bookwalker\.jp$|(^|\.)cmoa\.jp$|^shonenjumpplus\.com$|(^|\.)comic-walker\.com$|(^|\.)mangadex\.org$|(^|\.)melonbooks\.co\.jp$|(^|\.)toranoana\.jp$|mokuro/, "manga"],
+  [/^reader\.ttsu\.app$|(^|\.)aozora\.gr\.jp$|(^|\.)bookmeter\.com$/, "book"],
+  [/(^|\.)syosetu\.com$|(^|\.)kakuyomu\.jp$|(^|\.)pixiv\.net$/, "light_novel"],
+  [/(^|\.)vndb\.org$|(^|\.)erogamescape/, "visual_novel"],
+  [/(^|\.)booth\.pm$|(^|\.)dlsite\.com$/, "drama_cd"],
   [/(^|\.)nhk\.or\.jp$|(^|\.)nhk\.jp$/, "news"],
 ];
 
@@ -467,10 +483,89 @@ $("discard-btn").addEventListener("click", (e) => {
   act(btn, "discard", {}, "Timer discarded.");
 });
 
+const SITE_LABELS = {
+  youtube: "YouTube",
+  netflix: "Netflix",
+  crunchyroll: "Crunchyroll",
+  asbplayer: "asbplayer",
+  ttsu: "Ttsu Reader",
+  mokuro: "Mokuro",
+  syosetu: "Syosetu",
+  kakuyomu: "Kakuyomu",
+  mangadex: "MangaDex",
+};
+
+async function renderAutoStatus() {
+  try {
+    const res = await ext.runtime.sendMessage({ type: "getAutoStatus" });
+    if (!res?.ok) return;
+    const { settings, session, queued } = res;
+    $("auto-enabled").checked = Boolean(settings.enabled);
+    $("auto-idle").value = String(settings.idleSeconds || 120);
+
+    const sitesWrap = $("auto-sites");
+    if (!sitesWrap.childElementCount) {
+      for (const [k, label] of Object.entries(SITE_LABELS)) {
+        const lbl = document.createElement("label");
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.checked = settings.sites?.[k] !== false;
+        cb.addEventListener("change", () => {
+          ext.runtime.sendMessage({ type: "updateAutoSettings", patch: { sites: { [k]: cb.checked } } });
+        });
+        const span = document.createElement("span");
+        span.textContent = label;
+        lbl.append(cb, span);
+        sitesWrap.append(lbl);
+      }
+    }
+
+    const status = $("auto-status");
+    const flushBtn = $("auto-flush");
+    if (!settings.enabled) {
+      status.textContent = "Auto-tracking paused.";
+      flushBtn.hidden = true;
+    } else if (session && session.activeSeconds >= 10) {
+      const parts = [session.title, formatDuration(session.activeSeconds)];
+      if (session.amount > 0 && session.amountUnit) parts.push(`${session.amount} ${session.amountUnit}`);
+      if (session.lookups > 0) parts.push(`${session.lookups} lookups`);
+      status.textContent = parts.join(" · ");
+      flushBtn.hidden = session.activeSeconds < 30;
+    } else {
+      status.textContent = queued ? `${queued} queued offline (retrying automatically)` : "Watching for YouTube, Netflix, Ttsu, Syosetu, MangaDex…";
+      flushBtn.hidden = true;
+    }
+  } catch {
+    /* background sleeping or unavailable */
+  }
+}
+
+$("auto-enabled").addEventListener("change", async (e) => {
+  await ext.runtime.sendMessage({ type: "updateAutoSettings", patch: { enabled: e.target.checked } });
+  renderAutoStatus();
+});
+$("auto-idle").addEventListener("change", async (e) => {
+  await ext.runtime.sendMessage({ type: "updateAutoSettings", patch: { idleSeconds: Number(e.target.value) } });
+});
+$("auto-gear").addEventListener("click", () => {
+  $("auto-settings").hidden = !$("auto-settings").hidden;
+});
+$("auto-flush").addEventListener("click", async () => {
+  const res = await ext.runtime.sendMessage({ type: "flushAutoNow" });
+  if (res?.flushed) {
+    say(`Logged ${formatDuration(res.seconds)}.`, "ok");
+    await load();
+  } else {
+    say("Need at least 30–60s of active time to save.", "error");
+  }
+  renderAutoStatus();
+});
+
 (async function init() {
   if (await getKey()) {
     show("loading");
     await load();
+    renderAutoStatus();
   } else {
     show("connect");
   }

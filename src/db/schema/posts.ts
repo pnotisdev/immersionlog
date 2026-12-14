@@ -74,6 +74,27 @@ export const postKudos = pgTable(
   (t) => [primaryKey({ columns: [t.postId, t.userId] }), index("post_kudos_user_idx").on(t.userId)],
 );
 
+/** A comment/reply on a published journal post. */
+export const postComments = pgTable(
+  "post_comments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => posts.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    hidden: boolean("hidden").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("post_comments_post_created_idx").on(t.postId, t.createdAt),
+    index("post_comments_user_idx").on(t.userId),
+  ],
+);
+
 /** A member flagging a post for admins. One per (post, reporter); cleared when an admin dismisses them. */
 export const postReports = pgTable(
   "post_reports",
@@ -92,4 +113,9 @@ export const postReports = pgTable(
 
 export const postsRelations = relations(posts, ({ one }) => ({
   user: one(user, { fields: [posts.userId], references: [user.id] }),
+}));
+
+export const postCommentsRelations = relations(postComments, ({ one }) => ({
+  post: one(posts, { fields: [postComments.postId], references: [posts.id] }),
+  user: one(user, { fields: [postComments.userId], references: [user.id] }),
 }));

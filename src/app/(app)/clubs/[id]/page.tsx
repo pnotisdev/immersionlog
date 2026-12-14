@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Globe, Lock, Users } from "lucide-react";
-import { presetRange } from "@/lib/dates";
+import { dayKey, presetRange } from "@/lib/dates";
 import { formatDuration } from "@/lib/format";
 import { getClub, getClubLeaderboard, getClubPicks, getMembership } from "@/lib/club-queries";
+import { getClubSchedule } from "@/lib/club-schedule-queries";
 import { PERIOD_LABELS, RANKING_PERIODS, type RankingPeriod } from "@/lib/ranking-params";
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -12,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { EditClubButton, JoinLeaveButton } from "@/components/clubs/club-dialogs";
 import { ClubPicks } from "@/components/clubs/club-picks";
+import { ClubSchedule } from "@/components/clubs/club-schedule";
 import { DiscordPostButton } from "@/components/clubs/discord-post-button";
 import { JoinCode } from "@/components/clubs/join-code";
 import { Avatar } from "@/components/ranking/avatar";
@@ -42,7 +44,13 @@ export default async function ClubPage(props: PageProps<"/clubs/[id]">) {
   if ((club.visibility === "private" || club.hidden) && !isMember) notFound();
 
   const range = presetRange(period, tz);
-  const [board, picks, library] = await Promise.all([getClubLeaderboard(id, range.from, range.to), isMember ? getClubPicks(id, user.id) : [], isMember ? getLibraryPicks(user.id) : []]);
+  const todayKey = dayKey(new Date(), tz);
+  const [board, picks, library, schedule] = await Promise.all([
+    getClubLeaderboard(id, range.from, range.to),
+    isMember ? getClubPicks(id, user.id) : [],
+    isMember ? getLibraryPicks(user.id) : [],
+    getClubSchedule(id, user.id, isMember),
+  ]);
 
   return (
     <div className="grid gap-6">
@@ -100,6 +108,20 @@ export default async function ClubPage(props: PageProps<"/clubs/[id]">) {
           </div>
         )}
       </div>
+
+      <ClubSchedule
+        clubId={club.id}
+        initialWeeks={schedule}
+        picks={picks.map((p) => ({ id: p.id, title: p.mediaItem.title, status: p.status }))}
+        memberCount={club.members.length}
+        viewerId={user.id}
+        viewerName={user.name}
+        viewerUsername={user.username ?? ""}
+        viewerImage={user.image ?? null}
+        isMember={isMember}
+        isOwner={isOwner}
+        todayKey={todayKey}
+      />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Card>

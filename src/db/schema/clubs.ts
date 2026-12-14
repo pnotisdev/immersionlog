@@ -1,5 +1,5 @@
 import { relations } from "drizzle-orm";
-import { boolean, index, pgEnum, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, pgEnum, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { mediaItems } from "./app";
 import { user } from "./auth";
 
@@ -105,6 +105,61 @@ export const clubPickVotes = pgTable(
   (t) => [primaryKey({ columns: [t.pickId, t.userId] })],
 );
 
+/** A weekly reading/watching milestone in a club schedule (e.g. Week 1: Ch. 1–2 / 35k chars). */
+export const clubScheduleWeeks = pgTable(
+  "club_schedule_weeks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    clubId: uuid("club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    pickId: uuid("pick_id").references(() => clubPicks.id, { onDelete: "set null" }),
+    weekNumber: integer("week_number").notNull(),
+    title: text("title").notNull(),
+    target: text("target").notNull(),
+    startDate: text("start_date"),
+    endDate: text("end_date"),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("club_schedule_weeks_club_idx").on(t.clubId, t.weekNumber)],
+);
+
+/** One member's completion checkbox on a club schedule week. */
+export const clubScheduleCheckins = pgTable(
+  "club_schedule_checkins",
+  {
+    weekId: uuid("week_id")
+      .notNull()
+      .references(() => clubScheduleWeeks.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    completedAt: timestamp("completed_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.weekId, t.userId] }), index("club_schedule_checkins_user_idx").on(t.userId)],
+);
+
+/** A discussion message scoped to one club reading schedule week, with optional spoiler flag. */
+export const clubScheduleComments = pgTable(
+  "club_schedule_comments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    weekId: uuid("week_id")
+      .notNull()
+      .references(() => clubScheduleWeeks.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    hasSpoiler: boolean("has_spoiler").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("club_schedule_comments_week_idx").on(t.weekId, t.createdAt)],
+);
+
 export const clubsRelations = relations(clubs, ({ one, many }) => ({
   owner: one(user, { fields: [clubs.ownerId], references: [user.id] }),
   members: many(clubMembers),
@@ -126,4 +181,22 @@ export const clubPicksRelations = relations(clubPicks, ({ one, many }) => ({
 export const clubPickVotesRelations = relations(clubPickVotes, ({ one }) => ({
   pick: one(clubPicks, { fields: [clubPickVotes.pickId], references: [clubPicks.id] }),
   user: one(user, { fields: [clubPickVotes.userId], references: [user.id] }),
+}));
+
+export const clubScheduleWeeksRelations = relations(clubScheduleWeeks, ({ one, many }) => ({
+  club: one(clubs, { fields: [clubScheduleWeeks.clubId], references: [clubs.id] }),
+  pick: one(clubPicks, { fields: [clubScheduleWeeks.pickId], references: [clubPicks.id] }),
+  creator: one(user, { fields: [clubScheduleWeeks.createdBy], references: [user.id] }),
+  checkins: many(clubScheduleCheckins),
+  comments: many(clubScheduleComments),
+}));
+
+export const clubScheduleCheckinsRelations = relations(clubScheduleCheckins, ({ one }) => ({
+  week: one(clubScheduleWeeks, { fields: [clubScheduleCheckins.weekId], references: [clubScheduleWeeks.id] }),
+  user: one(user, { fields: [clubScheduleCheckins.userId], references: [user.id] }),
+}));
+
+export const clubScheduleCommentsRelations = relations(clubScheduleComments, ({ one }) => ({
+  week: one(clubScheduleWeeks, { fields: [clubScheduleComments.weekId], references: [clubScheduleWeeks.id] }),
+  user: one(user, { fields: [clubScheduleComments.userId], references: [user.id] }),
 }));

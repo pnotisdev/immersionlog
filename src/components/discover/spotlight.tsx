@@ -23,15 +23,18 @@ export function Spotlight({
   characterCount,
   speechSpeed,
   tint,
+  inLibrary = false,
 }: {
   item: SearchResult;
   difficulty: number | null;
   characterCount: number | null;
   speechSpeed: number | null;
   tint: string | null;
+  inLibrary?: boolean;
 }) {
   const { open, pending: opening } = useOpenMedia(item);
-  const { add, added, pending: adding } = useAddToLibrary(item);
+  const { add, added: justAdded, pending: adding } = useAddToLibrary(item);
+  const added = inLibrary || justAdded;
   const stats: [string, string][] = [];
   if (difficulty != null) stats.push(["Difficulty", `${difficulty.toFixed(1)} / 5`]);
   if (characterCount != null) stats.push(["Characters", formatCompact(characterCount)]);
@@ -95,7 +98,7 @@ export function Spotlight({
               {opening && <Loader2 className="animate-spin" />} View title
             </Button>
             <Button variant="outline" onClick={() => add(false)} disabled={adding || added}>
-              {added ? <Check /> : <Plus />} {added ? "Added to library" : "Add to library"}
+              {added ? <Check /> : <Plus />} {inLibrary ? "In library" : added ? "Added to library" : "Add to library"}
             </Button>
           </div>
         </div>

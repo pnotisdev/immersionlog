@@ -3,7 +3,8 @@ import { IMPORT_HOSTS } from "./hosts";
 import { cleanDescription, FETCH_TIMEOUT_MS, ImportError, type SearchResponse, type SearchResult, type UrlImporter, yearFrom } from "./types";
 
 const ENDPOINT = "https://api.vndb.org/kana/vn";
-const FIELDS = "id,title,alttitle,image.url,image.sexual,image.violence,released,length_minutes,description,rating,votecount,developers.name";
+const FIELDS =
+  "id,title,alttitle,image.url,image.sexual,image.violence,released,length_minutes,description,rating,votecount,developers.name,tags.name,tags.spoiler,tags.rating";
 
 interface VndbVn {
   id: string; // "v17"
@@ -16,6 +17,7 @@ interface VndbVn {
   rating?: number | null;
   votecount?: number | null;
   developers?: { name: string | null }[];
+  tags?: { name: string | null; spoiler?: number; rating?: number }[];
 }
 
 async function post(body: Record<string, unknown>): Promise<VndbVn[]> {
@@ -30,7 +32,7 @@ async function post(body: Record<string, unknown>): Promise<VndbVn[]> {
   return json.results;
 }
 
-function toResult(vn: VndbVn, opts: { allowAdultCover?: boolean } = {}): SearchResult {
+function toResult(vn: VndbVn, opts: { allowAdultCover?: boolean; voiced?: boolean } = {}): SearchResult {
   // VNDB flags covers 0-2 for sexual/violent content. Browse shelves stay strictly safe;
   // search/lookup/import keep the cover marked with #adult so opted-in learners can view it.
   const explicitCover = Boolean(vn.image && (vn.image.sexual >= 1 || vn.image.violence >= 1));
@@ -43,6 +45,13 @@ function toResult(vn: VndbVn, opts: { allowAdultCover?: boolean } = {}): SearchR
       : vn.image.url;
 
   const devs = (vn.developers ?? []).map((d) => d.name?.trim()).filter((n): n is string => Boolean(n));
+  const tags = (vn.tags ?? [])
+    .filter((t) => t.name && (t.spoiler ?? 0) === 0 && (t.rating ?? 0) >= 2)
+    .sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0))
+    .map((t) => t.name!.trim())
+    .filter(Boolean)
+    .slice(0, 6);
+
   const details: Record<string, string> = {};
   if (devs.length) details.Developer = devs.slice(0, 3).join(", ");
   if (typeof vn.rating === "number" && vn.rating > 0) {
@@ -52,6 +61,8 @@ function toResult(vn: VndbVn, opts: { allowAdultCover?: boolean } = {}): SearchR
     const hrs = Math.round((vn.length_minutes / 60) * 10) / 10;
     details["Est. length"] = hrs >= 1 ? `${hrs} h` : `${vn.length_minutes} min`;
   }
+  if (opts.voiced) details.Voice = "Fully voiced (JP)";
+  if (tags.length) details.Tags = tags.slice(0, 5).join(", ");
 
   return {
     source: "vndb",
@@ -68,6 +79,8 @@ function toResult(vn: VndbVn, opts: { allowAdultCover?: boolean } = {}): SearchR
     totalUnit: null,
     metadata: {
       lengthMinutes: vn.length_minutes,
+      ...(tags.length ? { tags } : {}),
+      ...(opts.voiced ? { voiced: true } : {}),
       ...(explicitCover ? { adult: true } : {}),
       ...(Object.keys(details).length ? { details } : {}),
     },
@@ -142,5 +155,17 @@ export async function browseVndbVoiced(limit = 24): Promise<SearchResult[]> {
     sort: "votecount",
     reverse: true,
   });
-  return results.map((vn) => toResult(vn, { allowAdultCover: false })).filter((r) => r.coverUrl);
+  return results.map((vn) => toResult(vn, { allowAdultCover: false, voiced: true })).filter((r) => r.coverUrl);
+}
+
+/** Of these VNDB ids ("v11"), the VNs with at least one voiced Japanese release (voiced >= 3). */
+export async function voicedVns(ids: string[]): Promise<Set<string>> {
+  const valid = [...new Set(ids)].filter((id) => /^v\d{1,7}$/.test(id)).slice(0, 100);
+  if (!valid.length) return new Set();
+  const byId = valid.length === 1 ? ["id", "=", valid[0]] : ["or", ...valid.map((id) => ["id", "=", id])];
+  const results = await post({
+    filters: ["and", byId, ["release", "=", ["and", ["voiced", ">=", 3], ["lang", "=", "ja"]]]],
+    results: 100,
+  });
+  return new Set(results.map((vn) => vn.id));
 }

@@ -10,13 +10,17 @@ import { cn } from "@/lib/utils";
  *   directly from the visitor's browser without proxying through Node.
  */
 export function shouldBypassImageOptimizer(src: string): boolean {
-  return src.includes("books.google.com/") || src.includes("t.vndb.org/");
+  return src.includes("books.google.com/") || src.includes("t.vndb.org/") || src.includes("pximg.net/");
 }
 
 export const isGoogleBooksImage = shouldBypassImageOptimizer;
 
 export function isVndbImage(src: string): boolean {
   return src.includes("t.vndb.org/");
+}
+
+export function needsNoReferrer(src: string): boolean {
+  return isVndbImage(src) || src.includes("pximg.net/");
 }
 
 /**
@@ -50,7 +54,7 @@ export function Poster({
           sizes={sizes}
           priority={priority}
           unoptimized={shouldBypassImageOptimizer(src)}
-          referrerPolicy={isVndbImage(src) ? "no-referrer" : undefined}
+          referrerPolicy={needsNoReferrer(src) ? "no-referrer" : undefined}
           className="object-cover transition-transform duration-200 group-hover:scale-[1.015]"
         />
       ) : (
@@ -87,7 +91,7 @@ export function Thumb({
           fill
           sizes="48px"
           unoptimized={shouldBypassImageOptimizer(src)}
-          referrerPolicy={isVndbImage(src) ? "no-referrer" : undefined}
+          referrerPolicy={needsNoReferrer(src) ? "no-referrer" : undefined}
           className="object-cover"
         />
       ) : (

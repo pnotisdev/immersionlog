@@ -2,11 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Share2 } from "lucide-react";
 import { toast } from "sonner";
 import { removeEntry, updateEntry, updateMediaItem } from "@/actions/library";
 import { ENTRY_STATUSES, UNITS, type EntryStatus, type MediaType, type Unit } from "@/db/schema";
 import { STATUS_LABELS, UNIT_LABELS } from "@/lib/media";
+import { FinishedShareDialog, type FinishedShareProps } from "@/components/media/finished-share-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -35,7 +36,17 @@ export interface EntryEditorData {
   canEditTotal: boolean;
 }
 
-export function EntryEditor({ entry, entries, tz }: { entry: EntryEditorData; entries: LibraryPick[]; tz: string }) {
+export function EntryEditor({
+  entry,
+  entries,
+  tz,
+  finishShare,
+}: {
+  entry: EntryEditorData;
+  entries: LibraryPick[];
+  tz: string;
+  finishShare?: Omit<FinishedShareProps, "username"> & { username: string | null };
+}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [status, setStatus] = useState<EntryStatus>(entry.status);
@@ -47,6 +58,7 @@ export function EntryEditor({ entry, entries, tz }: { entry: EntryEditorData; en
   const [finishedAt, setFinishedAt] = useState(entry.finishedAt ?? "");
   const [total, setTotal] = useState(entry.totalAmount ? String(entry.totalAmount) : "");
   const [totalUnit, setTotalUnit] = useState<Unit | null>(entry.totalUnit);
+  const [finishOpen, setFinishOpen] = useState(false);
   // Set after a save that increased progress: prompts to log the time behind it,
   // since bumping this number alone doesn't — see the createSession delta-sync in
   // src/actions/sessions.ts, which is the *other* direction this stays in sync.
@@ -100,6 +112,7 @@ export function EntryEditor({ entry, entries, tz }: { entry: EntryEditorData; en
 
   function save() {
     const newProgress = Math.min(Number(progress) || 0, maxProgress ?? Infinity);
+    const justFinished = entry.status !== "finished" && status === "finished";
     // A fresh entry has no unit yet, so the first time one's picked isn't a "change" to
     // reconcile — the whole new value is the delta. Only an actual swap between two
     // already-set units (e.g. episodes -> chapters) is genuinely ambiguous and skipped.
@@ -123,18 +136,24 @@ export function EntryEditor({ entry, entries, tz }: { entry: EntryEditorData; en
         if (!r2.ok) toast.error(r2.error);
       }
       toast.success("Saved");
-      // Refreshing now would re-key EntryEditor on the entry's new updatedAt (see the
-      // page's `key={entry.updatedAt...}`) and remount it mid-dialog, wiping logPrompt
-      // and closing the prompt before it can be used. Defer the refresh until the
-      // dialog is actually done with (closeLogPrompt) instead.
-      if (delta > 0 && unit) setLogPrompt({ amount: delta, unit });
-      else router.refresh();
+      if (justFinished && finishShare?.username) {
+        setFinishOpen(true);
+      } else if (delta > 0 && unit) {
+        setLogPrompt({ amount: delta, unit });
+      } else {
+        router.refresh();
+      }
     });
   }
 
   function closeLogPrompt() {
     setLogPrompt(null);
     router.refresh();
+  }
+
+  function closeFinishDialog(nextOpen: boolean) {
+    setFinishOpen(nextOpen);
+    if (!nextOpen) router.refresh();
   }
 
   function remove() {
@@ -275,14 +294,29 @@ export function EntryEditor({ entry, entries, tz }: { entry: EntryEditorData; en
         <Textarea id="e-notes" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Difficulty, where to find it, thoughts…" />
       </div>
 
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <Button variant="ghost" size="sm" onClick={remove} disabled={pending} className="text-muted-foreground">
           Remove from library
         </Button>
-        <Button onClick={save} disabled={pending}>
-          {pending ? "Saving…" : "Save"}
-        </Button>
+        <div className="flex items-center gap-2">
+          {entry.status === "finished" && finishShare?.username && (
+            <Button type="button" variant="outline" size="sm" onClick={() => setFinishOpen(true)}>
+              <Share2 className="size-3.5" /> Share finish card
+            </Button>
+          )}
+          <Button onClick={save} disabled={pending}>
+            {pending ? "Saving…" : "Save"}
+          </Button>
+        </div>
       </div>
+
+      {finishShare?.username && (
+        <FinishedShareDialog
+          open={finishOpen}
+          onOpenChange={closeFinishDialog}
+          share={{ ...finishShare, username: finishShare.username }}
+        />
+      )}
 
       <SessionDialog
         open={logPrompt !== null}

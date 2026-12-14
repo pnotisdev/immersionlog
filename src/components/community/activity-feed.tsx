@@ -6,7 +6,7 @@ import { mediaPath } from "@/lib/title-path";
 import { EmptyState } from "@/components/layout/empty-state";
 import { Avatar } from "@/components/ranking/avatar";
 import { Thumb } from "@/components/media/poster";
-import { KudosButton } from "./kudos-button";
+import { FeedMetaActions } from "./session-comments";
 
 /** One session, told as a sentence: who, what they did, how much, how long ago. */
 function FeedRow({ item, viewerId, now, inset, showAuthor }: { item: FeedItem; viewerId: string; now: Date; inset: boolean; showAuthor: boolean }) {
@@ -42,19 +42,21 @@ function FeedRow({ item, viewerId, now, inset, showAuthor }: { item: FeedItem; v
           )}
         </p>
 
-        {/* The heart sits at the end of the meta line rather than on a row of its own;
-            on your own sessions it only shows once someone has given one. */}
-        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-meta text-dim">
-          <span>
-            <span className="font-medium text-foreground/80 tabular-nums">{formatDuration(item.durationSeconds)}</span>
-            {amount && <> · {amount}</>} · {MEDIA_TYPE_META[item.mediaType].label} · {relativeTime(item.startedAt, now)}
-          </span>
-          {(item.userId !== viewerId || item.kudos > 0) && (
-            <KudosButton sessionId={item.sessionId} initialCount={item.kudos} initialGiven={item.kudosByViewer} disabled={item.userId === viewerId} />
-          )}
-        </div>
-
-        {item.notes && <p className="mt-1.5 line-clamp-2 text-sm text-muted-foreground italic">“{item.notes}”</p>}
+        <FeedMetaActions
+          sessionId={item.sessionId}
+          sessionOwnerId={item.userId}
+          viewerId={viewerId}
+          metaLabel={
+            <>
+              <span className="font-medium text-foreground/80 tabular-nums">{formatDuration(item.durationSeconds)}</span>
+              {amount && <> · {amount}</>} · {MEDIA_TYPE_META[item.mediaType].label} · {relativeTime(item.startedAt, now)}
+            </>
+          }
+          notes={item.notes}
+          initialKudos={item.kudos}
+          initialGiven={item.kudosByViewer}
+          initialComments={item.comments}
+        />
       </div>
 
       {item.mediaItemId && (

@@ -1,0 +1,277 @@
+"use strict";
+
+const API_BASE = "https://immersionlog.com";
+const KEY_RE = /^ilx_[A-Za-z0-9_-]{43}$/;
+const ext = globalThis.browser ?? globalThis.chrome;
+
+const DEFAULT_SETTINGS = {
+  enabled: true,
+  idleSeconds: 120,
+  minSeconds: 60,
+  sites: {
+    youtube: true,
+    netflix: true,
+    crunchyroll: true,
+    asbplayer: true,
+    ttsu: true,
+    syosetu: true,
+    kakuyomu: true,
+    mangadex: true,
+    mokuro: true,
+  },
+};
+
+const MAX_SESSION_CHUNK_SEC = 15 * 60; // flush checkpoints every 15 min of active time
+const ALARM_NAME = "immersionlog-auto-flush";
+
+let lock = Promise.resolve();
+function serialized(fn) {
+  const next = lock.then(fn, fn);
+  lock = next.catch(() => {});
+  return next;
+}
+
+async function getSettings() {
+  const { autoSettings } = await ext.storage.local.get("autoSettings");
+  if (!autoSettings || typeof autoSettings !== "object") return { ...DEFAULT_SETTINGS, sites: { ...DEFAULT_SETTINGS.sites } };
+  return {
+    ...DEFAULT_SETTINGS,
+    ...autoSettings,
+    sites: { ...DEFAULT_SETTINGS.sites, ...(autoSettings.sites || {}) },
+  };
+}
+
+async function getKey() {
+  const { key } = await ext.storage.local.get("key");
+  return typeof key === "string" && KEY_RE.test(key) ? key : null;
+}
+
+async function queryIdle(thresholdSec) {
+  if (!ext.idle?.queryState) return "active";
+  try {
+    return await new Promise((resolve) => {
+      ext.idle.queryState(Math.max(15, thresholdSec), (state) => resolve(state || "active"));
+    });
+  } catch {
+    return "active";
+  }
+}
+
+async function updateBadge(session) {
+  if (!ext.action?.setBadgeText) return;
+  try {
+    if (!session || session.activeSeconds < 15) {
+      await ext.action.setBadgeText({ text: "" });
+      return;
+    }
+    const mins = Math.max(1, Math.round(session.activeSeconds / 60));
+    await ext.action.setBadgeText({ text: `${mins}m` });
+    await ext.action.setBadgeBackgroundColor({ color: "#c6491f" });
+  } catch {
+    /* ignore badge errors */
+  }
+}
+
+async function postWebhook(payload) {
+  const key = await getKey();
+  if (!key) return { ok: false, transient: false };
+
+  try {
+    const res = await fetch(`${API_BASE}/api/ext/webhook`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${key}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+      credentials: "omit",
+      cache: "no-store",
+      redirect: "error",
+    });
+    if (res.status === 401) return { ok: false, transient: false };
+    if (!res.ok) return { ok: false, transient: res.status >= 500 || res.status === 429 };
+    const json = await res.json();
+    return { ok: Boolean(json?.ok), transient: false };
+  } catch {
+    return { ok: false, transient: true };
+  }
+}
+
+async function flushQueue() {
+  const { pendingQueue } = await ext.storage.local.get("pendingQueue");
+  if (!Array.isArray(pendingQueue) || pendingQueue.length === 0) return;
+
+  const remaining = [];
+  for (const item of pendingQueue) {
+    const r = await postWebhook(item);
+    if (!r.ok && r.transient) remaining.push(item);
+  }
+  await ext.storage.local.set({ pendingQueue: remaining.slice(-50) });
+}
+
+async function flushCurrentSession(settings) {
+  const { autoSession } = await ext.storage.local.get("autoSession");
+  if (!autoSession) return { flushed: false };
+
+  await ext.storage.local.remove("autoSession");
+  await updateBadge(null);
+
+  if (autoSession.activeSeconds < (settings?.minSeconds ?? 60)) {
+    return { flushed: false };
+  }
+
+  const payload = {
+    tool: autoSession.tool || "extension",
+    mediaType: autoSession.mediaType,
+    title: autoSession.title,
+    url: autoSession.url || undefined,
+    durationSeconds: Math.min(86400, Math.round(autoSession.activeSeconds)),
+    amount: autoSession.amount > 0 ? Math.round(autoSession.amount) : undefined,
+    amountUnit: autoSession.amount > 0 ? autoSession.amountUnit : undefined,
+    lookups: autoSession.lookups > 0 ? Math.round(autoSession.lookups) : undefined,
+    startedAt: autoSession.startedAt,
+  };
+
+  const res = await postWebhook(payload);
+  if (!res.ok && res.transient) {
+    const { pendingQueue } = await ext.storage.local.get("pendingQueue");
+    const next = Array.isArray(pendingQueue) ? [...pendingQueue, payload].slice(-50) : [payload];
+    await ext.storage.local.set({ pendingQueue: next });
+  } else {
+    await flushQueue();
+  }
+  return { flushed: true, seconds: payload.durationSeconds };
+}
+
+async function handleHeartbeat(msg) {
+  const settings = await getSettings();
+  if (!settings.enabled) return;
+  if (msg.site && settings.sites[msg.site] === false) return;
+  if (!(await getKey())) return;
+
+  const idleState = await queryIdle(settings.idleSeconds);
+  const { autoSession } = await ext.storage.local.get("autoSession");
+
+  // If switching to another show/book, flush the previous session cleanly first.
+  if (autoSession && autoSession.key !== msg.key) {
+    await flushCurrentSession(settings);
+  }
+
+  const current = autoSession && autoSession.key === msg.key ? autoSession : null;
+  if (!msg.active || idleState !== "active") {
+    if (msg.forceFlush && current) {
+      await flushCurrentSession(settings);
+    }
+    return;
+  }
+
+  const nowIso = new Date().toISOString();
+  const next = current ?? {
+    key: msg.key,
+    site: msg.site,
+    tool: msg.tool || "extension",
+    mediaType: msg.mediaType,
+    url: msg.url || null,
+    title: msg.title || "Untitled",
+    startedAt: nowIso,
+    activeSeconds: 0,
+    amount: 0,
+    amountUnit: msg.amountUnit || null,
+    lookups: 0,
+    lastTickAt: Date.now(),
+  };
+
+  next.title = msg.title || next.title;
+  next.activeSeconds += Math.max(0, Math.min(30, Number(msg.deltaSeconds) || 0));
+  if (msg.deltaAmount > 0) {
+    next.amount += msg.deltaAmount;
+    if (msg.amountUnit) next.amountUnit = msg.amountUnit;
+  }
+  if (msg.deltaLookups > 0) {
+    next.lookups += msg.deltaLookups;
+  }
+  next.lastTickAt = Date.now();
+
+  await ext.storage.local.set({ autoSession: next });
+  await updateBadge(next);
+
+  if (msg.forceFlush || next.activeSeconds >= MAX_SESSION_CHUNK_SEC) {
+    await flushCurrentSession(settings);
+  }
+}
+
+async function checkAlarms() {
+  const settings = await getSettings();
+  const { autoSession } = await ext.storage.local.get("autoSession");
+  if (autoSession && Date.now() - (autoSession.lastTickAt || 0) >= settings.idleSeconds * 1000) {
+    await flushCurrentSession(settings);
+  } else {
+    await flushQueue();
+  }
+}
+
+if (ext.alarms) {
+  ext.alarms.create(ALARM_NAME, { periodInMinutes: 1 });
+  ext.alarms.onAlarm.addListener((alarm) => {
+    if (alarm.name === ALARM_NAME) serialized(checkAlarms);
+  });
+}
+
+ext.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (!msg || typeof msg.type !== "string") return false;
+
+  if (msg.type === "heartbeat") {
+    serialized(() => handleHeartbeat(msg)).then(() => sendResponse({ ok: true }));
+    return true;
+  }
+
+  if (msg.type === "getAutoStatus") {
+    Promise.all([getSettings(), ext.storage.local.get(["autoSession", "pendingQueue"])]).then(([settings, stored]) => {
+      sendResponse({
+        ok: true,
+        settings,
+        session: stored.autoSession ?? null,
+        queued: Array.isArray(stored.pendingQueue) ? stored.pendingQueue.length : 0,
+      });
+    });
+    return true;
+  }
+
+  if (msg.type === "updateAutoSettings") {
+    serialized(async () => {
+      const prev = await getSettings();
+      const merged = {
+        ...prev,
+        ...msg.patch,
+        sites: { ...prev.sites, ...(msg.patch?.sites || {}) },
+      };
+      await ext.storage.local.set({ autoSettings: merged });
+      sendResponse({ ok: true, settings: merged });
+    });
+    return true;
+  }
+
+  if (msg.type === "flushAutoNow") {
+    serialized(async () => {
+      const settings = await getSettings();
+      const res = await flushCurrentSession(settings);
+      sendResponse({ ok: true, ...res });
+    });
+    return true;
+  }
+
+  if (msg.type === "trackMokuroTab") {
+    const tabId = msg.tabId;
+    if (!tabId || !ext.scripting?.executeScript) {
+      sendResponse({ ok: false });
+      return false;
+    }
+    ext.scripting
+      .executeScript({ target: { tabId }, files: ["content.js"] })
+      .then(() => sendResponse({ ok: true }))
+      .catch(() => sendResponse({ ok: false }));
+    return true;
+  }
+
+  return false;
+});

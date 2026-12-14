@@ -1,8 +1,12 @@
 import "server-only";
 import { load } from "cheerio";
 import type { EntryStatus, MediaType } from "@/db/schema";
+import { markAdultCover } from "@/lib/adult-cover";
 import type { ExternalItemInput } from "@/lib/media-upsert";
-import { cleanDescription, FETCH_TIMEOUT_MS } from "./types";
+import { IMPORT_HOSTS } from "./hosts";
+import { absUrl, firstInt } from "./html";
+import { safeFetchJson, safeFetchText } from "./http";
+import { cleanDescription, FETCH_TIMEOUT_MS, ImportError } from "./types";
 
 const ANILIST_ENDPOINT = "https://graphql.anilist.co";
 const MAX_IMPORT_ITEMS = 250;
@@ -336,4 +340,448 @@ export async function resolveMalList(
     });
   }
   return { matched, unmatched };
+}
+
+// --- MAL public username JSON list ------------------------------------------------
+
+interface MalJsonRow {
+  status?: number;
+  score?: number;
+  anime_id?: number;
+  anime_title?: string | number;
+  num_watched_episodes?: number;
+  manga_id?: number;
+  manga_title?: string | number;
+  num_read_chapters?: number;
+}
+
+export function mapMalNumericStatus(code: number | undefined): EntryStatus {
+  switch (code) {
+    case 1:
+      return "active";
+    case 2:
+      return "finished";
+    case 3:
+      return "paused";
+    case 4:
+      return "dropped";
+    default:
+      return "planning";
+  }
+}
+
+async function fetchMalJsonSlice(username: string, kind: "animelist" | "mangalist"): Promise<MalJsonRow[]> {
+  const url = `https://myanimelist.net/${kind}/${encodeURIComponent(username)}/load.json?offset=0&status=7`;
+  try {
+    const rows = await safeFetchJson<unknown>(url, { allowedHosts: ["myanimelist.net"], maxBytes: 4 * 1024 * 1024 });
+    return Array.isArray(rows) ? (rows as MalJsonRow[]) : [];
+  } catch (err) {
+    if (err instanceof ImportError && (err.code === "not_found" || err.detail === 400 || err.detail === 403)) {
+      return [];
+    }
+    throw err;
+  }
+}
+
+/** Fetches a public MyAnimeList user's anime & manga lists via load.json and resolves via AniList. */
+export async function fetchMalUserList(
+  username: string,
+  includePlanning = true,
+): Promise<{ matched: ImportedListEntry[]; unmatched: number }> {
+  const clean = username.trim().replace(/^@/, "");
+  if (!/^[A-Za-z0-9_-]{2,32}$/.test(clean)) {
+    throw new Error("Enter a valid MyAnimeList username (2-32 letters, numbers, _ or -).");
+  }
+  const [animeRows, mangaRows] = await Promise.all([
+    fetchMalJsonSlice(clean, "animelist"),
+    fetchMalJsonSlice(clean, "mangalist"),
+  ]);
+
+  const parsed: MalParsedEntry[] = [];
+  for (const r of animeRows) {
+    if (!r.anime_id || !Number.isInteger(r.anime_id)) continue;
+    const score = typeof r.score === "number" ? r.score : 0;
+    parsed.push({
+      malId: r.anime_id,
+      kind: "ANIME",
+      title: String(r.anime_title ?? `MAL #${r.anime_id}`),
+      status: mapMalNumericStatus(r.status),
+      progress: Math.max(0, Math.floor(r.num_watched_episodes ?? 0)),
+      rating: score >= 1 && score <= 10 ? Math.round(score) : null,
+    });
+  }
+  for (const r of mangaRows) {
+    if (!r.manga_id || !Number.isInteger(r.manga_id)) continue;
+    const score = typeof r.score === "number" ? r.score : 0;
+    parsed.push({
+      malId: r.manga_id,
+      kind: "MANGA",
+      title: String(r.manga_title ?? `MAL Manga #${r.manga_id}`),
+      status: mapMalNumericStatus(r.status),
+      progress: Math.max(0, Math.floor(r.num_read_chapters ?? 0)),
+      rating: score >= 1 && score <= 10 ? Math.round(score) : null,
+    });
+  }
+  if (parsed.length === 0) return { matched: [], unmatched: 0 };
+  return resolveMalList(parsed, includePlanning);
+}
+
+// --- VNDB user list (Kana API) ----------------------------------------------------
+
+const VNDB_API_BASE = "https://api.vndb.org/kana";
+const VNDB_ULIST_FIELDS =
+  "id,vote,labels.id,labels.label,vn.id,vn.title,vn.alttitle,vn.image.url,vn.image.sexual,vn.image.violence,vn.released,vn.length_minutes,vn.description,vn.rating,vn.developers.name";
+
+interface VndbUlistItem {
+  id: string;
+  vote: number | null;
+  labels?: { id: number; label: string }[];
+  vn?: {
+    id: string;
+    title: string;
+    alttitle: string | null;
+    image: { url: string; sexual: number; violence: number } | null;
+    released: string | null;
+    length_minutes: number | null;
+    description: string | null;
+    rating?: number | null;
+    developers?: { name: string | null }[];
+  } | null;
+}
+
+export function mapVndbLabelsToStatus(labels: { id: number; label: string }[] | undefined): EntryStatus {
+  const ids = new Set((labels ?? []).map((l) => l.id));
+  if (ids.has(1)) return "active";
+  if (ids.has(2)) return "finished";
+  if (ids.has(3)) return "paused";
+  if (ids.has(4)) return "dropped";
+  if (ids.has(5)) return "planning";
+  const names = (labels ?? []).map((l) => l.label.toLowerCase());
+  if (names.some((n) => n.includes("playing"))) return "active";
+  if (names.some((n) => n.includes("finished"))) return "finished";
+  if (names.some((n) => n.includes("stalled"))) return "paused";
+  if (names.some((n) => n.includes("dropped"))) return "dropped";
+  return "planning";
+}
+
+export function normalizeVndbVote(vote: number | null | undefined): number | null {
+  if (!vote || vote <= 0) return null;
+  return Math.max(1, Math.min(10, Math.round(vote / 10)));
+}
+
+async function resolveVndbUserId(usernameOrId: string): Promise<string | null> {
+  const clean = usernameOrId.trim().replace(/^@/, "");
+  if (/^u\d{1,9}$/i.test(clean)) return clean.toLowerCase();
+  const data = await safeFetchJson<Record<string, { id?: string } | null>>(
+    `${VNDB_API_BASE}/user?q=${encodeURIComponent(clean)}`,
+    { allowedHosts: ["api.vndb.org"] },
+  );
+  const entry = Object.values(data).find((v) => v && typeof v.id === "string");
+  return entry?.id ?? null;
+}
+
+/** Fetches a public VNDB user's visual novel list (up to 250 items). */
+export async function fetchVndbUserList(usernameOrId: string, includePlanning = true): Promise<ImportedListEntry[]> {
+  const clean = usernameOrId.trim();
+  if (!clean || clean.length > 64) throw new Error("Enter a VNDB username or u12345 user ID.");
+  const userId = await resolveVndbUserId(clean);
+  if (!userId) return [];
+
+  const entries: ImportedListEntry[] = [];
+  for (let page = 1; page <= 3; page++) {
+    const res = await fetch(`${VNDB_API_BASE}/ulist`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        user: userId,
+        fields: VNDB_ULIST_FIELDS,
+        results: 100,
+        page,
+        sort: "vote",
+        reverse: true,
+      }),
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
+    if (res.status === 404) break;
+    if (!res.ok) throw new Error(`VNDB responded ${res.status}`);
+    const json = (await res.json()) as { results?: VndbUlistItem[]; more?: boolean };
+    for (const row of json.results ?? []) {
+      const vn = row.vn;
+      if (!vn) continue;
+      const status = mapVndbLabelsToStatus(row.labels);
+      if (!includePlanning && status === "planning") continue;
+
+      const explicitCover = Boolean(vn.image && (vn.image.sexual >= 1 || vn.image.violence >= 1));
+      const coverUrl = vn.image ? (explicitCover ? markAdultCover(vn.image.url) : vn.image.url) : null;
+      const devs = (vn.developers ?? []).map((d) => d.name?.trim()).filter((n): n is string => Boolean(n));
+      const details: Record<string, string> = {};
+      if (devs.length) details.Developer = devs.slice(0, 3).join(", ");
+      if (typeof vn.rating === "number" && vn.rating > 0) details["VNDB rating"] = `${(vn.rating / 10).toFixed(2)}/10`;
+      if (typeof vn.length_minutes === "number" && vn.length_minutes > 0) {
+        const hrs = Math.round((vn.length_minutes / 60) * 10) / 10;
+        details["Est. length"] = hrs >= 1 ? `${hrs} h` : `${vn.length_minutes} min`;
+      }
+      const yearMatch = /^(\d{4})/.exec(vn.released ?? "");
+
+      entries.push({
+        item: {
+          source: "vndb",
+          sourceId: vn.id,
+          mediaType: "visual_novel",
+          title: vn.title,
+          titleNative: vn.alttitle,
+          coverUrl,
+          bannerUrl: null,
+          year: yearMatch ? Number(yearMatch[1]) : null,
+          description: cleanDescription(vn.description),
+          externalUrl: `https://vndb.org/${vn.id}`,
+          totalAmount: null,
+          totalUnit: null,
+          metadata: {
+            lengthMinutes: vn.length_minutes,
+            ...(explicitCover ? { adult: true } : {}),
+            ...(Object.keys(details).length ? { details } : {}),
+          },
+        },
+        status,
+        progress: 0,
+        rating: normalizeVndbVote(row.vote),
+      });
+    }
+    if (!json.more || entries.length >= MAX_IMPORT_ITEMS) break;
+  }
+
+  return entries.sort((a, b) => STATUS_PRIORITY[a.status] - STATUS_PRIORITY[b.status]).slice(0, MAX_IMPORT_ITEMS);
+}
+
+// --- LearnNatively public reading list ---------------------------------------------
+
+const LEARN_NATIVELY_COVER_HOSTS = new Set(["d1b14unh5d6w7g.cloudfront.net", "images-na.ssl-images-amazon.com", "learnnatively.com"]);
+
+function inferNativelyType(typeLabel: string): MediaType {
+  const s = typeLabel.toLowerCase();
+  if (s.includes("manga")) return "manga";
+  if (s.includes("light novel")) return "light_novel";
+  if (s.includes("graded reader")) return "graded_reader";
+  return "book";
+}
+
+/** Pure HTML parser for LearnNatively user shelf pages (`/user/<name>/jpn/books/`). */
+export function parseLearnNativelyHtml(html: string, defaultStatus: EntryStatus): ImportedListEntry[] {
+  const $ = load(html);
+  const out: ImportedListEntry[] = [];
+  const seen = new Set<string>();
+
+  $("a[href*='/book/']").each((_, linkEl) => {
+    const href = $(linkEl).attr("href") ?? "";
+    const idMatch = /\/book\/([a-z0-9-]+)\/?/i.exec(href);
+    if (!idMatch) return;
+    const bookId = idMatch[1];
+    if (seen.has(bookId)) return;
+
+    const card = $(linkEl).closest("li, article, .book-card, .book-item, .library-item, .card, div[class*='book']");
+    const scope = card.length ? card : $(linkEl).parent();
+
+    const title =
+      scope.find("h3, h4, .book-title, .title, [data-book-title]").first().text().replace(/\s+/g, " ").trim() ||
+      $(linkEl).text().replace(/\s+/g, " ").trim();
+    if (!title || title.length < 2) return;
+    seen.add(bookId);
+
+    const typeText = scope.find(".book-type, .media-type, .badge, .tag").text();
+    const mediaType = inferNativelyType(typeText);
+
+    const levelMatch = /\bL(\d{1,2})\b/i.exec(scope.text());
+    const ratingAttr = scope.attr("data-rating") ?? scope.find("[data-rating]").attr("data-rating");
+    const rawRating = ratingAttr ? Number(ratingAttr) : null;
+    const rating =
+      rawRating && Number.isFinite(rawRating) && rawRating > 0
+        ? Math.max(1, Math.min(10, Math.round(rawRating <= 5 ? rawRating * 2 : rawRating)))
+        : null;
+
+    const rawCover = scope.find("img").first().attr("src") ?? null;
+    let coverUrl = absUrl(rawCover, "https://learnnatively.com/");
+    if (coverUrl && !LEARN_NATIVELY_COVER_HOSTS.has(new URL(coverUrl).hostname)) coverUrl = null;
+
+    const details: Record<string, string> = {};
+    if (levelMatch) details["Natively level"] = `Level ${levelMatch[1]}`;
+    const pages = firstInt(scope.find(".page-count, .pages").text());
+    if (pages) details["Page count"] = String(pages);
+
+    out.push({
+      item: {
+        source: "learnnatively",
+        sourceId: bookId,
+        mediaType,
+        title,
+        titleNative: title,
+        coverUrl,
+        bannerUrl: null,
+        year: null,
+        description: null,
+        externalUrl: `https://learnnatively.com/book/${bookId}/`,
+        totalAmount: pages,
+        totalUnit: pages ? "pages" : null,
+        metadata: {
+          language: "ja",
+          ...(Object.keys(details).length ? { details } : {}),
+        },
+      },
+      status: defaultStatus,
+      progress: 0,
+      rating,
+    });
+  });
+
+  return out;
+}
+
+/** Fetches a public LearnNatively Japanese library for a username. */
+export async function fetchLearnNativelyList(username: string, includePlanning = true): Promise<ImportedListEntry[]> {
+  const clean = username.trim().replace(/^@/, "");
+  if (!/^[A-Za-z0-9_.-]{1,40}$/.test(clean)) {
+    throw new Error("Enter a valid LearnNatively username.");
+  }
+
+  const statuses: [string, EntryStatus][] = [
+    ["reading", "active"],
+    ["finished", "finished"],
+    ["stopped", "dropped"],
+    ...(includePlanning ? ([["wish_list", "planning"]] as [string, EntryStatus][]) : []),
+  ];
+
+  const byId = new Map<string, ImportedListEntry>();
+  for (const [param, status] of statuses) {
+    const url = `https://learnnatively.com/user/${encodeURIComponent(clean)}/jpn/books/?status=${param}`;
+    try {
+      const { text: html } = await safeFetchText(url, { allowedHosts: ["learnnatively.com"] });
+      for (const entry of parseLearnNativelyHtml(html, status)) {
+        const prev = byId.get(entry.item.sourceId);
+        if (!prev || STATUS_PRIORITY[entry.status] < STATUS_PRIORITY[prev.status]) {
+          byId.set(entry.item.sourceId, entry);
+        }
+      }
+    } catch (err) {
+      if (err instanceof ImportError && err.code === "not_found") continue;
+      throw err;
+    }
+  }
+
+  return [...byId.values()]
+    .sort((a, b) => STATUS_PRIORITY[a.status] - STATUS_PRIORITY[b.status])
+    .slice(0, MAX_IMPORT_ITEMS);
+}
+
+// --- Bookmeter (読書メーター) public shelf ----------------------------------------
+
+const BOOKMETER_COVER_HOSTS = new Set(["m.media-amazon.com", "img.bookmeter.com"]);
+
+/** Extracts numeric user ID from "123456" or "https://bookmeter.com/users/123456". */
+export function extractBookmeterUserId(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (/^\d{1,12}$/.test(trimmed)) return trimmed;
+  try {
+    const u = new URL(trimmed);
+    if (u.hostname.toLowerCase() !== "bookmeter.com") return null;
+    const m = /^\/users\/(\d{1,12})(?:\/|$)/.exec(u.pathname);
+    return m ? m[1] : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Pure HTML parser for Bookmeter user shelf pages (`/users/<id>/books/reading`, `read`, `wish`). */
+export function parseBookmeterShelfHtml(html: string, status: EntryStatus): ImportedListEntry[] {
+  const $ = load(html);
+  const out: ImportedListEntry[] = [];
+  const seen = new Set<string>();
+
+  $("a[href^='/books/'], a[href^='https://bookmeter.com/books/']").each((_, linkEl) => {
+    const href = $(linkEl).attr("href") ?? "";
+    const m = /\/books\/(\d{1,12})(?:\/|$)/.exec(href);
+    if (!m) return;
+    const bookId = m[1];
+    if (seen.has(bookId)) return;
+
+    const card = $(linkEl).closest("li.group__book, li.book-list__item, .book-list__book, li, article");
+    const scope = card.length ? card : $(linkEl).parent();
+
+    const title =
+      scope.find(".detail__title a, .book__title a, .title a").first().text().replace(/\s+/g, " ").trim() ||
+      $(linkEl).attr("title")?.trim() ||
+      $(linkEl).text().replace(/\s+/g, " ").trim();
+    if (!title || title.length < 1) return;
+    seen.add(bookId);
+
+    const author = scope.find(".detail__authors a, .detail__author, .book__author").first().text().replace(/\s+/g, " ").trim() || null;
+    const pages = firstInt(scope.find(".detail__page, .page").first().text());
+    const rawCover = scope.find("img").first().attr("src") ?? null;
+    let coverUrl = absUrl(rawCover, "https://bookmeter.com/");
+    if (coverUrl && !BOOKMETER_COVER_HOSTS.has(new URL(coverUrl).hostname)) coverUrl = null;
+
+    const details: Record<string, string> = {};
+    if (author) details.Author = author;
+    if (pages) details["Page count"] = String(pages);
+
+    out.push({
+      item: {
+        source: "bookmeter",
+        sourceId: bookId,
+        mediaType: "book",
+        title,
+        titleNative: title,
+        coverUrl,
+        bannerUrl: null,
+        year: null,
+        description: null,
+        externalUrl: `https://bookmeter.com/books/${bookId}`,
+        totalAmount: pages,
+        totalUnit: pages ? "pages" : null,
+        metadata: {
+          language: "ja",
+          ...(Object.keys(details).length ? { details } : {}),
+        },
+      },
+      status,
+      progress: 0,
+      rating: null,
+    });
+  });
+
+  return out;
+}
+
+/** Fetches a public Bookmeter user's reading, read, and optional wish shelves. */
+export async function fetchBookmeterUserList(userIdOrUrl: string, includePlanning = true): Promise<ImportedListEntry[]> {
+  const userId = extractBookmeterUserId(userIdOrUrl);
+  if (!userId) {
+    throw new Error("Enter a numeric Bookmeter user ID or profile URL (https://bookmeter.com/users/123456).");
+  }
+
+  const shelves: [string, EntryStatus][] = [
+    ["reading", "active"],
+    ["read", "finished"],
+    ...(includePlanning ? ([["wish", "planning"]] as [string, EntryStatus][]) : []),
+  ];
+
+  const byId = new Map<string, ImportedListEntry>();
+  for (const [shelf, status] of shelves) {
+    const url = `https://bookmeter.com/users/${userId}/books/${shelf}`;
+    try {
+      const { text: html } = await safeFetchText(url, { allowedHosts: IMPORT_HOSTS.bookmeter });
+      for (const entry of parseBookmeterShelfHtml(html, status)) {
+        const prev = byId.get(entry.item.sourceId);
+        if (!prev || STATUS_PRIORITY[entry.status] < STATUS_PRIORITY[prev.status]) {
+          byId.set(entry.item.sourceId, entry);
+        }
+      }
+    } catch (err) {
+      if (err instanceof ImportError && err.code === "not_found") continue;
+      throw err;
+    }
+  }
+
+  return [...byId.values()]
+    .sort((a, b) => STATUS_PRIORITY[a.status] - STATUS_PRIORITY[b.status])
+    .slice(0, MAX_IMPORT_ITEMS);
 }

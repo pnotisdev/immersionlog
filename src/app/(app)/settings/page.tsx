@@ -7,6 +7,7 @@ import { requireUser } from "@/lib/session";
 import { BannerField } from "@/components/auth/banner-field";
 import { CsvExportButtons, DeleteAccountDialog, ExportDataButton } from "@/components/auth/account-actions";
 import { ExtensionKeys } from "@/components/auth/extension-keys";
+import { IntegrationsCard } from "@/components/auth/integrations-card";
 import { SettingsForm } from "@/components/auth/settings-form";
 import { ConnectedApps } from "@/components/auth/connected-apps";
 import { AnkiConnectCard } from "@/components/anki/anki-connect-card";
@@ -74,14 +75,15 @@ export default async function SettingsPage() {
       </section>
 
       <section id="extension" className="mt-10 max-w-xl scroll-mt-24">
-        <SectionHeader title="Browser extension" />
+        <SectionHeader title="Browser extension (v2.0)" />
         <p className="mb-3 text-sm text-muted-foreground">
-          Start, stop and log immersion from your browser&apos;s toolbar, and log the tab you&apos;re on (a YouTube video
-          becomes the real title). Install it, then connect it with a key from here.
+          Auto-tracks active playback and reading (with idle pause, character/page counts, and Yomitan lookups) on YouTube,
+          Netflix, Crunchyroll, asbplayer, Ttsu Reader, Syosetu, Kakuyomu, MangaDex, and local Mokuro pages — plus one-click
+          manual timer controls.
         </p>
         <p className="mb-3 text-sm">
           <a href="/downloads/immersionlog-extension.zip" download className="font-medium text-primary underline underline-offset-4">
-            Download the extension
+            Download extension v2.0 (.zip)
           </a>{" "}
           <span className="text-muted-foreground">
             · Chrome/Edge/Brave: unzip, then Load unpacked in chrome://extensions with Developer mode on. Firefox: Load Temporary Add-on in
@@ -89,6 +91,11 @@ export default async function SettingsPage() {
           </span>
         </p>
         <ExtensionKeys connected={extensionKeys} />
+      </section>
+
+      <section id="integrations" className="mt-10 max-w-2xl scroll-mt-24">
+        <SectionHeader title="Native tool integrations (mpv · Ttsu · Mokuro · Yomitan)" />
+        <IntegrationsCard />
       </section>
 
       <section id="anki" className="mt-10 max-w-2xl scroll-mt-24">

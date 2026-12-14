@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
+import { getUserOwnedMediaKeys } from "@/lib/learner-picks";
 import { getShelf, isShelfKey, SHELF_KEYS, SHELF_META } from "@/lib/sources/browse";
 import { requireUser } from "@/lib/session";
 import { EmptyState } from "@/components/layout/empty-state";
@@ -14,11 +15,11 @@ export async function generateMetadata(props: PageProps<"/discover/[shelf]">) {
 }
 
 export default async function ShelfPage(props: PageProps<"/discover/[shelf]">) {
-  await requireUser();
+  const user = await requireUser();
   const { shelf: key } = await props.params;
   if (!isShelfKey(key)) notFound();
 
-  const shelf = await getShelf(key);
+  const [shelf, owned] = await Promise.all([getShelf(key), getUserOwnedMediaKeys(user.id)]);
 
   return (
     <div>
@@ -43,7 +44,12 @@ export default async function ShelfPage(props: PageProps<"/discover/[shelf]">) {
       ) : (
         <div className="grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-4 lg:grid-cols-6">
           {shelf.items.map((item) => (
-            <DiscoverTile key={`${item.source}:${item.sourceId}`} item={item} className="w-full" />
+            <DiscoverTile
+              key={`${item.source}:${item.sourceId}`}
+              item={item}
+              inLibrary={owned.sourceKeys.has(`${item.source}:${item.sourceId}`)}
+              className="w-full"
+            />
           ))}
         </div>
       )}

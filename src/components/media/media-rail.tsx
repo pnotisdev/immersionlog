@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { Check } from "lucide-react";
 import type { MediaType } from "@/db/schema";
 import { mediaPath } from "@/lib/title-path";
 import { cn } from "@/lib/utils";
@@ -13,6 +14,7 @@ export interface RailItem {
   coverUrl: string | null;
   type: MediaType;
   meta?: string;
+  inLibrary?: boolean;
 }
 
 /** Section heading + horizontally scrollable poster rail for items already in the database. */
@@ -35,8 +37,19 @@ export function MediaRail({
   return (
     <Rail title={title} description={description} label={label} action={action} className={className}>
       {items.map((item) => (
-        <Link key={item.mediaItemId} href={mediaPath({ id: item.mediaItemId, slug: item.slug })} className="group w-[132px] shrink-0">
-          <Poster src={item.coverUrl} title={item.title} type={item.type} sizes="132px" />
+        <Link
+          key={item.mediaItemId}
+          href={mediaPath({ id: item.mediaItemId, slug: item.slug })}
+          className={cn("group w-[132px] shrink-0", item.inLibrary && "opacity-60 transition-opacity hover:opacity-100")}
+        >
+          <div className="relative">
+            <Poster src={item.coverUrl} title={item.title} type={item.type} sizes="132px" />
+            {item.inLibrary && (
+              <span className="absolute top-1.5 left-1.5 inline-flex items-center gap-0.5 rounded bg-background/85 px-1.5 py-0.5 text-[10px] font-medium text-foreground shadow-sm backdrop-blur-xs">
+                <Check className="size-2.5 text-primary" /> In library
+              </span>
+            )}
+          </div>
           <p className="mt-1.5 line-clamp-2 h-10 text-h3 leading-snug font-semibold group-hover:text-primary">
             {item.title}
           </p>

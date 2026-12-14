@@ -17,7 +17,16 @@ import { MEDIA_TYPE_META } from "@/lib/media";
 import { upsertExternalItem } from "@/lib/media-upsert";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { requireUser } from "@/lib/session";
-import { fetchAniListUserList, parseMalXml, resolveMalList, type ImportedListEntry } from "@/lib/sources/list-import";
+import {
+  fetchAniListUserList,
+  fetchBookmeterUserList,
+  fetchLearnNativelyList,
+  fetchMalUserList,
+  fetchVndbUserList,
+  parseMalXml,
+  resolveMalList,
+  type ImportedListEntry,
+} from "@/lib/sources/list-import";
 import type { ActionResult } from "./types";
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
@@ -73,27 +82,95 @@ async function saveImportedList(
   return { imported, skipped };
 }
 
-/** Imports a public AniList user's anime, manga, and light novel lists. */
-export async function importAniListAction(
-  username: string,
-  includePlanning = true,
+async function runUserListImport(
+  input: string,
+  emptyError: string,
+  label: string,
+  fetcher: (clean: string) => Promise<ImportedListEntry[]>,
 ): Promise<ActionResult<{ imported: number; skipped: number }>> {
   const user = await requireUser();
   if (!bulkImportLimiter(user.id).allowed) {
     return { ok: false, error: "Please wait a minute before starting another import." };
   }
-  const clean = username.trim().replace(/^@/, "");
-  if (!clean) return { ok: false, error: "Enter your AniList username." };
+  const clean = input.trim().replace(/^@/, "");
+  if (!clean) return { ok: false, error: emptyError };
 
   try {
-    const entries = await fetchAniListUserList(clean, includePlanning);
+    const entries = await fetcher(clean);
     if (entries.length === 0) {
-      return { ok: false, error: `No public AniList entries found for "${clean}". Make sure the profile is public.` };
+      return { ok: false, error: `No public ${label} entries found for "${clean}".` };
     }
     const counts = await saveImportedList(user.id, entries);
     return { ok: true, data: counts };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Could not import from AniList." };
+    return { ok: false, error: err instanceof Error ? err.message : `Could not import from ${label}.` };
+  }
+}
+
+/** Imports a public AniList user's anime, manga, and light novel lists. */
+export async function importAniListAction(
+  username: string,
+  includePlanning = true,
+): Promise<ActionResult<{ imported: number; skipped: number }>> {
+  return runUserListImport(username, "Enter your AniList username.", "AniList", (clean) =>
+    fetchAniListUserList(clean, includePlanning),
+  );
+}
+
+/** Imports a public VNDB user's visual novel list. */
+export async function importVndbAction(
+  usernameOrId: string,
+  includePlanning = true,
+): Promise<ActionResult<{ imported: number; skipped: number }>> {
+  return runUserListImport(usernameOrId, "Enter your VNDB username or u12345 user ID.", "VNDB", (clean) =>
+    fetchVndbUserList(clean, includePlanning),
+  );
+}
+
+/** Imports a public LearnNatively user's Japanese reading list. */
+export async function importLearnNativelyAction(
+  username: string,
+  includePlanning = true,
+): Promise<ActionResult<{ imported: number; skipped: number }>> {
+  return runUserListImport(username, "Enter your LearnNatively username.", "LearnNatively", (clean) =>
+    fetchLearnNativelyList(clean, includePlanning),
+  );
+}
+
+/** Imports a public Bookmeter (読書メーター) user's shelves. */
+export async function importBookmeterAction(
+  userIdOrUrl: string,
+  includePlanning = true,
+): Promise<ActionResult<{ imported: number; skipped: number }>> {
+  return runUserListImport(
+    userIdOrUrl,
+    "Enter your numeric Bookmeter user ID or profile URL.",
+    "Bookmeter",
+    (clean) => fetchBookmeterUserList(clean, includePlanning),
+  );
+}
+
+/** Imports a public MyAnimeList username directly via public JSON lists resolved on AniList. */
+export async function importMalUserAction(
+  username: string,
+  includePlanning = true,
+): Promise<ActionResult<{ imported: number; skipped: number; unmatched: number }>> {
+  const user = await requireUser();
+  if (!bulkImportLimiter(user.id).allowed) {
+    return { ok: false, error: "Please wait a minute before starting another import." };
+  }
+  const clean = username.trim().replace(/^@/, "");
+  if (!clean) return { ok: false, error: "Enter your MyAnimeList username." };
+
+  try {
+    const { matched, unmatched } = await fetchMalUserList(clean, includePlanning);
+    if (matched.length === 0) {
+      return { ok: false, error: `No public MyAnimeList entries found for "${clean}".` };
+    }
+    const counts = await saveImportedList(user.id, matched);
+    return { ok: true, data: { ...counts, unmatched } };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Could not import from MyAnimeList." };
   }
 }
 

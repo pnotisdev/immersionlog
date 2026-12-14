@@ -2,17 +2,47 @@
   "manifest_version": 3,
   "name": "immersionlog",
   "short_name": "immersionlog",
-  "version": "1.1.0",
-  "description": "Time and log your Japanese immersion from the toolbar: start, pause and stop timers, log time you already spent, or log the tab you're on.",
+  "version": "2.0.0",
+  "description": "Auto-track Japanese immersion across YouTube, Netflix, Crunchyroll, asbplayer, Ttsu Reader, Mokuro, Syosetu, Kakuyomu, and MangaDex.",
   "homepage_url": "https://immersionlog.com/",
   "action": {
     "default_title": "immersionlog",
     "default_popup": "popup.html",
     "default_icon": { "16": "icons/icon-16.png", "32": "icons/icon-32.png" }
   },
-  "icons": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png", "96": "icons/icon-96.png", "128": "icons/icon-128.png" },
-  "permissions": ["storage", "activeTab"],
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "96": "icons/icon-96.png",
+    "128": "icons/icon-128.png"
+  },
+  "permissions": ["storage", "activeTab", "idle", "alarms", "scripting"],
   "host_permissions": ["https://immersionlog.com/*"],
+  "optional_host_permissions": ["http://localhost/*", "http://127.0.0.1/*"],
+  "background": {
+    "service_worker": "background.js",
+    "scripts": ["background.js"]
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.youtube.com/*",
+        "https://m.youtube.com/*",
+        "https://www.netflix.com/*",
+        "https://www.crunchyroll.com/*",
+        "https://killergerbah.github.io/asbplayer/*",
+        "https://asbplayer.dev/*",
+        "https://reader.ttsu.app/*",
+        "https://ncode.syosetu.com/*",
+        "https://novel18.syosetu.com/*",
+        "https://kakuyomu.jp/*",
+        "https://mangadex.org/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
   "content_security_policy": {
     "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://immersionlog.com; base-uri 'none'; form-action 'none'; object-src 'none'"
   },

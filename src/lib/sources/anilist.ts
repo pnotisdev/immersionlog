@@ -157,6 +157,7 @@ function toResult(m: AniListMedia, mediaType: AniListType): SearchResult {
     metadata: {
       format: m.format,
       romaji: m.title.romaji,
+      ...(m.genres?.length ? { genres: m.genres.slice(0, 8) } : {}),
       // Lets session logging default duration to "episodes logged × runtime" instead
       // of a flat guess (see defaultDurationSeconds in session-form.tsx).
       ...(mediaType === "anime" && m.duration ? { episodeMinutes: m.duration } : {}),

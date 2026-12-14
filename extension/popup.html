@@ -82,6 +82,30 @@
       </form>
     </section>
 
+    <!-- Auto-tracking bar (shown when connected) -->
+    <div id="auto-bar" class="auto-bar" hidden>
+      <div class="row gap">
+        <label class="auto-toggle grow">
+          <input id="auto-enabled" type="checkbox" />
+          <span>Auto-track</span>
+        </label>
+        <button id="auto-flush" type="button" class="ghost tiny" hidden>Log now</button>
+        <button id="auto-gear" type="button" class="ghost tiny" title="Auto-tracking settings">⚙</button>
+      </div>
+      <p id="auto-status" class="muted small truncate"></p>
+      <div id="auto-settings" class="auto-settings" hidden>
+        <label class="row gap small">
+          <span class="grow">Pause if idle</span>
+          <select id="auto-idle">
+            <option value="60">1 min</option>
+            <option value="120">2 min</option>
+            <option value="300">5 min</option>
+          </select>
+        </label>
+        <div id="auto-sites" class="auto-sites"></div>
+      </div>
+    </div>
+
     <p id="message" class="message" role="status" hidden></p>
 
     <footer id="footer" class="bottom" hidden>

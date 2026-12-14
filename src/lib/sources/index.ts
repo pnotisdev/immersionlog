@@ -3,12 +3,15 @@ import { markAdultCover } from "@/lib/adult-cover";
 import { cacheGet, cacheSet } from "@/lib/cache-store";
 import { effectiveSearchSource, MEDIA_TYPE_META } from "@/lib/media";
 import { anilistImporter, searchAniList } from "./anilist";
+import { aozoraImporter } from "./aozora";
 import { backloggdImporter } from "./backloggd";
 import { bookmeterImporter } from "./bookmeter";
 import { bookwalkerImporter } from "./bookwalker";
+import { boothImporter } from "./booth";
 import { cmoaImporter } from "./cmoa";
 import { dlsiteImporter } from "./dlsite";
 import { dmmImporter } from "./dmm";
+import { erogamescapeImporter } from "./erogamescape";
 import { getGoogleBook, searchGoogleBooks } from "./google-books";
 import { getNdlBook, hasJapanese, searchNdl } from "./ndl";
 import { imdbImporter } from "./imdb";
@@ -16,10 +19,14 @@ import { getJikan, jikanImporter, searchJikan } from "./jikan";
 import { deckToResult, getJitenDeck, jitenImporter, searchJiten } from "./jiten";
 import { kakuyomuImporter } from "./kakuyomu";
 import { mangadexImporter } from "./mangadex";
+import { melonbooksImporter } from "./melonbooks";
+import { pixivImporter } from "./pixiv";
+import { podcastRssImporter } from "./podcast-rss";
 import { shonenJumpPlusImporter } from "./shonenjumpplus";
 import { spotifyImporter } from "./spotify";
 import { getSyosetu, searchSyosetu, syosetuImporter } from "./syosetu";
 import { getTmdb, searchTmdb } from "./tmdb";
+import { toranoanaImporter } from "./toranoana";
 import {
   type ImportMetadata,
   type ImportOptions,
@@ -188,7 +195,13 @@ export const URL_IMPORTERS: readonly UrlImporter[] = [
   jikanImporter,
   syosetuImporter,
   kakuyomuImporter,
+  pixivImporter,
+  aozoraImporter,
   mangadexImporter,
+  boothImporter,
+  melonbooksImporter,
+  toranoanaImporter,
+  erogamescapeImporter,
   dlsiteImporter,
   jitenImporter,
   imdbImporter,
@@ -200,6 +213,7 @@ export const URL_IMPORTERS: readonly UrlImporter[] = [
   dmmImporter,
   youtubeImporter,
   spotifyImporter,
+  podcastRssImporter,
 ];
 
 export interface FoundImporter {
@@ -222,7 +236,7 @@ export function findImporter(rawUrl: string, importers: readonly UrlImporter[] =
   if (url.protocol !== "https:" && url.protocol !== "http:") return null;
   if (url.username || url.password || (url.port && url.port !== "443" && url.port !== "80")) return null;
   const host = url.hostname.toLowerCase();
-  const importer = importers.find((i) => i.hosts.includes(host));
+  const importer = importers.find((i) => (i.matchHost ? i.matchHost(host) : i.hosts.includes(host)));
   if (!importer) return null;
   if (url.protocol === "http:") {
     url = new URL(url.toString().replace(/^http:/, "https:"));

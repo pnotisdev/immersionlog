@@ -27,7 +27,49 @@ export const IMPORT_HOSTS: Record<ImportSource, readonly string[]> = {
   kakuyomu: ["kakuyomu.jp", "www.kakuyomu.jp"],
   mangadex: ["mangadex.org", "www.mangadex.org"],
   jikan: ["myanimelist.net", "www.myanimelist.net"],
+  booth: ["booth.pm"],
+  melonbooks: ["www.melonbooks.co.jp", "melonbooks.co.jp"],
+  toranoana: ["ecs.toranoana.jp", "ec.toranoana.jp"],
+  pixiv: ["www.pixiv.net", "pixiv.net", "comic.pixiv.net"],
+  aozora: ["www.aozora.gr.jp", "aozora.gr.jp"],
+  erogamescape: ["erogamescape.dyndns.org", "erogamescape.org", "www.erogamescape.org"],
+  podcast_rss: [
+    "anchor.fm",
+    "feeds.rebuild.fm",
+    "nihongoconteppei.com",
+    "nihongoconteppeiz.com",
+    "feeds.transistor.fm",
+    "feeds.buzzsprout.com",
+    "rss.buzzsprout.com",
+    "feeds.megaphone.fm",
+    "feeds.simplecast.com",
+    "feeds.acast.com",
+    "feeds.soundcloud.com",
+    "feeds.libsyn.com",
+    "feeds.captivate.fm",
+    "feeds.redcircle.com",
+    "feed.podbean.com",
+    "rss.art19.com",
+    "www.omnycontent.com",
+    "omnycontent.com",
+    "audioboom.com",
+    "listen.style",
+    "rss.listen.style",
+    "stand.fm",
+    "api.substack.com",
+    "feeds.fireside.fm",
+    "feeds.feedburner.com",
+    "pinecast.com",
+    "feeds.castos.com",
+    "feeds.blubrry.com",
+    "rss.castbox.fm",
+  ],
 };
+
+/** Hostname check for BOOTH (root `booth.pm` or any `<shop>.booth.pm` subdomain). */
+export function isBoothHost(host: string): boolean {
+  return host === "booth.pm" || (host.endsWith(".booth.pm") && host.length > ".booth.pm".length);
+}
 
 /** Hostname-only check, safe on the client. Returns the source that would handle `raw`. */
 export function matchImporterHost(raw: string): ImportSource | null {
@@ -39,6 +81,7 @@ export function matchImporterHost(raw: string): ImportSource | null {
   }
   if (url.protocol !== "https:" && url.protocol !== "http:") return null;
   const host = url.hostname.toLowerCase();
+  if (isBoothHost(host)) return "booth";
   for (const [source, hosts] of Object.entries(IMPORT_HOSTS) as [ImportSource, readonly string[]][]) {
     if (hosts.includes(host)) return source;
   }

@@ -4,7 +4,16 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition, type ChangeEvent, type FormEvent } from "react";
 import { FileUp, Loader2, Upload } from "lucide-react";
 import { toast } from "sonner";
-import { importAniListAction, importJsonBackupAction, importMalXmlAction, importSessionsCsvAction } from "@/actions/bulk-import";
+import {
+  importAniListAction,
+  importBookmeterAction,
+  importJsonBackupAction,
+  importLearnNativelyAction,
+  importMalUserAction,
+  importMalXmlAction,
+  importSessionsCsvAction,
+  importVndbAction,
+} from "@/actions/bulk-import";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -33,7 +42,7 @@ export function BulkImportDialog({
           <DialogHeader>
             <DialogTitle>Import or restore data</DialogTitle>
             <DialogDescription>
-              Restore an immersionlog JSON backup, or bring in history from AniList, MyAnimeList, Toggl Track, or CSV. Existing entries are never overwritten.
+              Restore a JSON backup, or bring in your library and logs from AniList, MyAnimeList, VNDB, LearnNatively, Bookmeter, Toggl Track, or CSV.
             </DialogDescription>
           </DialogHeader>
           {open && <BulkImportBody onDone={() => setOpen(false)} />}
@@ -47,21 +56,55 @@ function BulkImportBody({ onDone }: { onDone: () => void }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [aniUser, setAniUser] = useState("");
+  const [malUser, setMalUser] = useState("");
+  const [vndbUser, setVndbUser] = useState("");
+  const [nativelyUser, setNativelyUser] = useState("");
+  const [bookmeterUser, setBookmeterUser] = useState("");
   const [includePlanning, setIncludePlanning] = useState(false);
 
-  function submitAniList(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+  function submitListAction(
+    action: () => Promise<
+      | { ok: true; data: { imported: number; skipped: number; unmatched?: number } }
+      | { ok: false; error: string }
+    >,
+  ) {
     startTransition(async () => {
-      const res = await importAniListAction(aniUser, includePlanning);
+      const res = await action();
       if (!res.ok) {
         toast.error(res.error);
         return;
       }
-      const { imported, skipped } = res.data;
-      toast.success(`Imported ${imported} ${imported === 1 ? "title" : "titles"}${skipped ? ` (${skipped} already in library)` : ""}`);
+      const { imported, skipped, unmatched } = res.data;
+      const notes = [skipped ? `${skipped} already in library` : null, unmatched ? `${unmatched} unmatched` : null].filter(Boolean).join(", ");
+      toast.success(`Imported ${imported} ${imported === 1 ? "title" : "titles"}${notes ? ` (${notes})` : ""}`);
       router.refresh();
       onDone();
     });
+  }
+
+  function submitAniList(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    submitListAction(() => importAniListAction(aniUser, includePlanning));
+  }
+
+  function submitMalUser(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    submitListAction(() => importMalUserAction(malUser, includePlanning));
+  }
+
+  function submitVndb(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    submitListAction(() => importVndbAction(vndbUser, includePlanning));
+  }
+
+  function submitLearnNatively(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    submitListAction(() => importLearnNativelyAction(nativelyUser, includePlanning));
+  }
+
+  function submitBookmeter(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    submitListAction(() => importBookmeterAction(bookmeterUser, includePlanning));
   }
 
   async function onMalFile(e: ChangeEvent<HTMLInputElement>) {
@@ -141,9 +184,9 @@ function BulkImportBody({ onDone }: { onDone: () => void }) {
 
   return (
     <Tabs defaultValue="backup" className="mt-1">
-      <TabsList className="w-full">
+      <TabsList className="h-auto w-full flex-wrap gap-1">
         <TabsTrigger value="backup" className="flex-1">
-          Backup (JSON)
+          Backup
         </TabsTrigger>
         <TabsTrigger value="csv" className="flex-1">
           CSV / Toggl
@@ -153,6 +196,15 @@ function BulkImportBody({ onDone }: { onDone: () => void }) {
         </TabsTrigger>
         <TabsTrigger value="mal" className="flex-1">
           MAL
+        </TabsTrigger>
+        <TabsTrigger value="vndb" className="flex-1">
+          VNDB
+        </TabsTrigger>
+        <TabsTrigger value="natively" className="flex-1">
+          Natively
+        </TabsTrigger>
+        <TabsTrigger value="bookmeter" className="flex-1">
+          Bookmeter
         </TabsTrigger>
       </TabsList>
 
@@ -220,10 +272,64 @@ function BulkImportBody({ onDone }: { onDone: () => void }) {
 
       <TabsContent value="mal" className="pt-3">
         <div className="grid gap-4">
-          <p className="text-sm text-muted-foreground">
-            Export your anime or manga list from MyAnimeList (<span className="font-medium text-foreground">Profile → List Export</span>, unzipped{" "}
-            <code className="font-mono text-xs">.xml</code>), then upload it here.
-          </p>
+          <form onSubmit={submitMalUser} className="grid gap-3">
+            <div className="grid gap-1.5">
+              <Label htmlFor="mal-username">MyAnimeList username</Label>
+              <Input
+                id="mal-username"
+                value={malUser}
+                onChange={(e) => setMalUser(e.target.value)}
+                placeholder="e.g. mika"
+                required
+                disabled={pending}
+              />
+              <p className="text-xs text-muted-foreground">Imports anime and manga directly from your public MAL profile.</p>
+            </div>
+            <label className="flex items-center gap-2 text-sm text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={includePlanning}
+                onChange={(e) => setIncludePlanning(e.target.checked)}
+                disabled={pending}
+                className="size-4 rounded border-input accent-primary"
+              />
+              Include &ldquo;Plan to Watch / Read&rdquo; entries
+            </label>
+            <Button type="submit" disabled={pending || !malUser.trim()}>
+              {pending ? <Loader2 className="animate-spin" /> : <Upload />}
+              {pending ? "Importing…" : "Import by MAL username"}
+            </Button>
+          </form>
+
+          <div className="flex items-center gap-2 text-xs text-dim">
+            <span className="h-px flex-1 bg-border" />
+            <span>or upload MAL .xml export</span>
+            <span className="h-px flex-1 bg-border" />
+          </div>
+
+          <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-line-strong px-4 py-6 text-center transition-colors hover:bg-muted/50">
+            {pending ? <Loader2 className="size-5 animate-spin text-primary" /> : <FileUp className="size-5 text-muted-foreground" />}
+            <span className="text-sm font-medium">{pending ? "Importing MAL list…" : "Choose MAL .xml file"}</span>
+            <span className="text-xs text-dim">Max 10 MB · Up to 250 titles</span>
+            <input type="file" accept=".xml,text/xml,application/xml" onChange={onMalFile} disabled={pending} className="sr-only" />
+          </label>
+        </div>
+      </TabsContent>
+
+      <TabsContent value="vndb" className="pt-3">
+        <form onSubmit={submitVndb} className="grid gap-4">
+          <div className="grid gap-1.5">
+            <Label htmlFor="vndb-username">VNDB username or user ID</Label>
+            <Input
+              id="vndb-username"
+              value={vndbUser}
+              onChange={(e) => setVndbUser(e.target.value)}
+              placeholder="e.g. username or u12345"
+              required
+              disabled={pending}
+            />
+            <p className="text-xs text-muted-foreground">Imports up to 250 visual novels and votes from your public VNDB list.</p>
+          </div>
           <label className="flex items-center gap-2 text-sm text-muted-foreground">
             <input
               type="checkbox"
@@ -232,15 +338,75 @@ function BulkImportBody({ onDone }: { onDone: () => void }) {
               disabled={pending}
               className="size-4 rounded border-input accent-primary"
             />
-            Include &ldquo;Plan to Watch / Read&rdquo; entries
+            Include &ldquo;Wishlist&rdquo; entries
           </label>
-          <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-line-strong px-4 py-7 text-center transition-colors hover:bg-muted/50">
-            {pending ? <Loader2 className="size-5 animate-spin text-primary" /> : <FileUp className="size-5 text-muted-foreground" />}
-            <span className="text-sm font-medium">{pending ? "Importing MAL list…" : "Choose MAL .xml file"}</span>
-            <span className="text-xs text-dim">Max 10 MB · Up to 250 titles</span>
-            <input type="file" accept=".xml,text/xml,application/xml" onChange={onMalFile} disabled={pending} className="sr-only" />
+          <Button type="submit" disabled={pending || !vndbUser.trim()}>
+            {pending ? <Loader2 className="animate-spin" /> : <Upload />}
+            {pending ? "Importing…" : "Import from VNDB"}
+          </Button>
+        </form>
+      </TabsContent>
+
+      <TabsContent value="natively" className="pt-3">
+        <form onSubmit={submitLearnNatively} className="grid gap-4">
+          <div className="grid gap-1.5">
+            <Label htmlFor="natively-username">LearnNatively username</Label>
+            <Input
+              id="natively-username"
+              value={nativelyUser}
+              onChange={(e) => setNativelyUser(e.target.value)}
+              placeholder="e.g. mika"
+              required
+              disabled={pending}
+            />
+            <p className="text-xs text-muted-foreground">Imports Japanese books, manga, and light novels from your public LearnNatively shelves.</p>
+          </div>
+          <label className="flex items-center gap-2 text-sm text-muted-foreground">
+            <input
+              type="checkbox"
+              checked={includePlanning}
+              onChange={(e) => setIncludePlanning(e.target.checked)}
+              disabled={pending}
+              className="size-4 rounded border-input accent-primary"
+            />
+            Include &ldquo;Wish list&rdquo; entries
           </label>
-        </div>
+          <Button type="submit" disabled={pending || !nativelyUser.trim()}>
+            {pending ? <Loader2 className="animate-spin" /> : <Upload />}
+            {pending ? "Importing…" : "Import from LearnNatively"}
+          </Button>
+        </form>
+      </TabsContent>
+
+      <TabsContent value="bookmeter" className="pt-3">
+        <form onSubmit={submitBookmeter} className="grid gap-4">
+          <div className="grid gap-1.5">
+            <Label htmlFor="bookmeter-user">Bookmeter (読書メーター) user ID or profile URL</Label>
+            <Input
+              id="bookmeter-user"
+              value={bookmeterUser}
+              onChange={(e) => setBookmeterUser(e.target.value)}
+              placeholder="e.g. 123456 or https://bookmeter.com/users/123456"
+              required
+              disabled={pending}
+            />
+            <p className="text-xs text-muted-foreground">Imports reading, finished, and wish-list books from a public Bookmeter profile.</p>
+          </div>
+          <label className="flex items-center gap-2 text-sm text-muted-foreground">
+            <input
+              type="checkbox"
+              checked={includePlanning}
+              onChange={(e) => setIncludePlanning(e.target.checked)}
+              disabled={pending}
+              className="size-4 rounded border-input accent-primary"
+            />
+            Include &ldquo;読みたい本&rdquo; (Planning) shelf
+          </label>
+          <Button type="submit" disabled={pending || !bookmeterUser.trim()}>
+            {pending ? <Loader2 className="animate-spin" /> : <Upload />}
+            {pending ? "Importing…" : "Import from Bookmeter"}
+          </Button>
+        </form>
       </TabsContent>
     </Tabs>
   );

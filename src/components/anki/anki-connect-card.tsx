@@ -191,7 +191,7 @@ export function AnkiConnectCard({ variant = "full" }: { variant?: "full" | "comp
 
   if (variant === "compact" && !snapshot && !loading) {
     return (
-      <Panel className="flex flex-wrap items-center justify-between gap-3">
+      <Panel bodyClassName="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm font-medium">Local AnkiConnect</p>
           <p className="mt-0.5 text-xs text-muted-foreground">
@@ -211,7 +211,7 @@ export function AnkiConnectCard({ variant = "full" }: { variant?: "full" | "comp
   }
 
   return (
-    <Panel className="grid gap-4">
+    <Panel bodyClassName="grid gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <span
@@ -289,7 +289,7 @@ export function AnkiConnectCard({ variant = "full" }: { variant?: "full" | "comp
       )}
 
       {snapshot && (
-        <div className="grid gap-4">
+        <div className="grid gap-5">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <Metric label="Reviewed today" value={formatNumber(snapshot.reviewedToday)} />
             <Metric label="Study time today" value={formatDuration(snapshot.studySecondsToday)} />
@@ -298,22 +298,32 @@ export function AnkiConnectCard({ variant = "full" }: { variant?: "full" | "comp
           </div>
 
           {snapshot.recentDays.length > 0 && (
-            <div className="grid gap-1.5">
+            <div className="grid gap-2">
               <p className="text-xs text-muted-foreground">Reviews over the last {snapshot.recentDays.length} days</p>
-              <div className="flex h-12 items-end gap-1.5">
+              <div className="grid grid-cols-7 gap-2">
                 {(() => {
                   const max = Math.max(1, ...snapshot.recentDays.map((d) => d.count));
-                  return snapshot.recentDays.map((d) => (
-                    <div key={d.date} className="flex flex-1 flex-col items-center gap-1" title={`${d.date}: ${d.count} reviews`}>
-                      <div className="flex w-full flex-1 items-end rounded-xs bg-muted/50">
-                        <div
-                          className="w-full rounded-xs bg-primary/80"
-                          style={{ height: `${Math.max(d.count > 0 ? 12 : 4, Math.round((d.count / max) * 100))}%` }}
-                        />
+                  const lastIdx = snapshot.recentDays.length - 1;
+                  return snapshot.recentDays.map((d, idx) => {
+                    const barHeightPx = Math.max(d.count > 0 ? 6 : 2, Math.round((d.count / max) * 56));
+                    const isLatest = idx === lastIdx;
+                    return (
+                      <div key={d.date} className="flex flex-col items-center gap-1" title={`${d.date}: ${d.count} reviews`}>
+                        <span className="text-[10px] text-muted-foreground tabular-nums">
+                          {d.count > 0 ? formatNumber(d.count) : "0"}
+                        </span>
+                        <div className="flex h-14 w-full items-end rounded-xs bg-muted/40">
+                          <div
+                            className={`w-full rounded-xs transition-all ${
+                              d.count === 0 ? "bg-muted-foreground/25" : isLatest ? "bg-primary" : "bg-primary/65"
+                            }`}
+                            style={{ height: `${barHeightPx}px` }}
+                          />
+                        </div>
+                        <span className="text-[10px] text-dim tabular-nums">{d.date.slice(5)}</span>
                       </div>
-                      <span className="text-[10px] text-dim tabular-nums">{d.date.slice(5)}</span>
-                    </div>
-                  ));
+                    );
+                  });
                 })()}
               </div>
             </div>

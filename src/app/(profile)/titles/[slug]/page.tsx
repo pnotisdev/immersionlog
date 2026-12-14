@@ -8,7 +8,8 @@ import { getDifficultyContext } from "@/lib/difficulty-queries";
 import { formatDuration, formatNumber } from "@/lib/format";
 import { getLinguisticProfile } from "@/lib/linguistic-difficulty";
 import { MEDIA_TYPE_META, SOURCE_LABELS, UNIT_LABELS } from "@/lib/media";
-import { existingItemsFor, getTitleComparison, type TitleComparison } from "@/lib/learner-picks";
+import { existingItemsFor, getTitleComparison } from "@/lib/learner-picks";
+import { getMediaReviews } from "@/lib/review-queries";
 import { getSession } from "@/lib/session";
 import { absoluteUrl, breadcrumbs, JsonLd, SCHEMA_TYPE } from "@/lib/seo";
 import {
@@ -28,6 +29,7 @@ import { DifficultyCompare } from "@/components/media/difficulty-compare";
 import { ExternalLinks, safeLinks } from "@/components/media/external-links";
 import { JitenCard } from "@/components/media/jiten-card";
 import { LinguisticProfile } from "@/components/media/linguistic-profile";
+import { MediaReviews } from "@/components/media/media-reviews";
 import { Poster } from "@/components/media/poster";
 import { Rail } from "@/components/media/scroll-rail";
 import { TitleHeader } from "@/components/media/title-header";
@@ -123,11 +125,12 @@ export default async function TitlePage(props: PageProps<"/titles/[slug]">) {
   // by their URL fragment and banners don't carry it, so those titles go without.
   const banner = item.bannerUrl && !isAdult(item) ? item.bannerUrl : null;
 
-  const [comparison, tint, linguistic, diffContext]: [TitleComparison | null, string | null, Awaited<ReturnType<typeof getLinguisticProfile>>, Awaited<ReturnType<typeof getDifficultyContext>>] = await Promise.all([
+  const [comparison, tint, linguistic, diffContext, reviewsData] = await Promise.all([
     jiten ? getTitleComparison(jiten, item.type) : null,
     isAdult(item) ? null : coverTint(item.coverUrl),
     jiten ? getLinguisticProfile(jiten, item.type).catch(() => null) : null,
     getDifficultyContext(item.id),
+    getMediaReviews(item.id, session?.user?.id),
   ]);
   const easierItems = comparison ? await existingItemsFor(comparison.easier) : new Map();
   const speech = comparison?.slowerThan != null ? (jiten?.speechSpeed ?? null) : null;
@@ -411,6 +414,15 @@ export default async function TitlePage(props: PageProps<"/titles/[slug]">) {
           )}
         </Panel>
       )}
+
+      <MediaReviews
+        mediaItemId={item.id}
+        initialReviews={reviewsData.reviews}
+        initialMyReview={reviewsData.myReview}
+        viewerId={session?.user?.id ?? null}
+        canWrite={signedIn}
+        signInHref={!signedIn ? `/login?next=${encodeURIComponent(mediaPath(item))}` : undefined}
+      />
 
       <section aria-labelledby="title-faq">
         <h2 id="title-faq" className="section-title">

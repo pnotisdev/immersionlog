@@ -4,7 +4,7 @@ import { MEDIA_TYPES } from "@/db/schema";
 import { formatDuration, formatNumber } from "@/lib/format";
 import { MEDIA_TYPE_META } from "@/lib/media";
 import { absoluteUrl, breadcrumbs, JsonLd } from "@/lib/seo";
-import { jitenOf, listPublicTitles, titlePath } from "@/lib/titles";
+import { classifyLengthBand, extractTitleTags, getVoicedVndbSet, isVoicedMetadata, jitenOf, listPublicTitles, titlePath } from "@/lib/titles";
 import { type CatalogTitleGroup, TitleCatalogFilter } from "@/components/titles/title-catalog-filter";
 
 const title = "Japanese titles: difficulty, length and time to finish";
@@ -23,6 +23,11 @@ export const revalidate = 600;
 
 export default async function TitlesPage() {
   const titles = await listPublicTitles({ limit: 600 });
+  const vndbIds = titles
+    .filter((x) => x.source === "vndb" && x.sourceId && !isVoicedMetadata(x.metadata))
+    .map((x) => x.sourceId!);
+  const voicedSet = await getVoicedVndbSet(vndbIds);
+
   const groups: CatalogTitleGroup[] = MEDIA_TYPES.map((t) => {
     const matching = titles.filter((x) => x.type === t);
     return {
@@ -30,8 +35,23 @@ export default async function TitlesPage() {
       label: MEDIA_TYPE_META[t].label,
       items: matching.map((item) => {
         const j = jitenOf(item);
-        const chars = j?.characterCount ?? null;
+        const chars = j?.characterCount ?? (typeof item.metadata?.characterCount === "number" ? item.metadata.characterCount : null);
+        const lengthMinutes = typeof item.metadata?.lengthMinutes === "number" ? item.metadata.lengthMinutes : null;
+        const format = typeof item.metadata?.format === "string" ? item.metadata.format : null;
         const difficulty = j?.difficulty ?? null;
+        const voiced =
+          item.type === "visual_novel" &&
+          (isVoicedMetadata(item.metadata) || (item.source === "vndb" && !!item.sourceId && voicedSet.has(item.sourceId)));
+        const lengthBand = classifyLengthBand({
+          type: item.type,
+          totalAmount: item.totalAmount,
+          totalUnit: item.totalUnit,
+          characterCount: chars,
+          lengthMinutes,
+          format,
+        });
+        const tags = extractTitleTags(item.metadata);
+
         const summaryLine = [
           difficulty != null ? `${difficulty.toFixed(1)}/5` : null,
           chars ? `${formatNumber(chars)} chars` : null,
@@ -49,6 +69,9 @@ export default async function TitlesPage() {
           difficulty,
           characterCount: chars,
           learners: item.learners,
+          lengthBand,
+          tags,
+          voiced,
         };
       }),
     };

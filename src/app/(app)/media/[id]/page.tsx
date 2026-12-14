@@ -13,8 +13,10 @@ import { MEDIA_TYPE_META, SOURCE_LABELS, UNIT_LABELS } from "@/lib/media";
 import { listMilestonesForEntry } from "@/lib/milestones-queries";
 import { getReadingMetrics } from "@/lib/progression-queries";
 import { getLibraryEntry, getSessionsForItem, resolveMediaItem } from "@/lib/queries";
+import { getMediaReviews } from "@/lib/review-queries";
 import { getMediaCommunity } from "@/lib/social-queries";
 import { isAdult, mediaPath, titlePath } from "@/lib/titles";
+import { getSiteUrl } from "@/lib/site";
 import { requireUser } from "@/lib/session";
 import { jpdbEnabled } from "@/lib/sources/jpdb";
 import type { JitenStats } from "@/lib/sources/types";
@@ -30,6 +32,7 @@ import { ExternalLinks, safeLinks } from "@/components/media/external-links";
 import { JitenCard } from "@/components/media/jiten-card";
 import { JpdbLinkControl } from "@/components/media/jpdb-link";
 import { LinguisticProfile } from "@/components/media/linguistic-profile";
+import { MediaReviews } from "@/components/media/media-reviews";
 import { TitleHeader } from "@/components/media/title-header";
 import { TmdbLogo } from "@/components/media/tmdb-logo";
 import { Panel } from "@/components/layout/panel";
@@ -85,6 +88,7 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
     learnerProfile,
     readingMetrics,
     kanjiRows,
+    reviewsData,
   ] = await Promise.all([
     getLibraryEntry(user.id, id),
     getSessionsForItem(user.id, id),
@@ -100,6 +104,7 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
     getLearnerProfile(user.id).catch(() => null),
     getReadingMetrics(user.id, new Date(0), new Date()),
     getKanjiProgress(user.id),
+    getMediaReviews(id, user.id),
   ]);
   const timer =
     rawTimer && rawTimer.mediaItemId
@@ -294,6 +299,19 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
                   // API-sourced lengths are authoritative; only fill in when the source had none.
                   canEditTotal: canEditItemTotal(item, user.id),
                 }}
+                finishShare={{
+                  username: user.username ?? null,
+                  siteUrl: getSiteUrl(),
+                  mediaItemId: item.id,
+                  slug: item.slug,
+                  title: item.title,
+                  titleNative: item.titleNative,
+                  totalSeconds,
+                  jitenDifficulty: jiten?.difficulty ?? null,
+                  difficultyStats: difficulty,
+                  myVote,
+                  comparisonCandidates: compCandidates,
+                }}
               />
             ) : (
               <p className="text-sm text-muted-foreground">Add it to track status and progress.</p>
@@ -346,6 +364,17 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
       </div>
 
       {linguistic && <LinguisticProfile profile={linguistic} />}
+
+      {!isOthersManualItem(item, user.id) && (
+        <MediaReviews
+          mediaItemId={item.id}
+          initialReviews={reviewsData.reviews}
+          initialMyReview={reviewsData.myReview}
+          viewerId={user.id}
+          canWrite
+          defaultStatus={entry?.status ?? null}
+        />
+      )}
     </div>
   );
 }

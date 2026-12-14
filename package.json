@@ -2,11 +2,18 @@
   "name": "immersionlog",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
+  "homepage": "https://immersionlog.com",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pnotisdev/immersionlog.git"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start -H 127.0.0.1",
     "lint": "eslint",
+    "deploy": "bash scripts/deploy.sh",
     "db:push": "drizzle-kit push",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",

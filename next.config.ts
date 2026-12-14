@@ -31,6 +31,8 @@ const CONTENT_SECURITY_POLICY = [
 ].join("; ");
 
 const nextConfig: NextConfig = {
+  // Separate blue/green build directories allow building the next release without touching live chunks.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   // Don't advertise the framework in responses.
   poweredByHeader: false,
   // PGlite ships WASM and postgres.js opens sockets — keep both out of the server bundle.
@@ -95,6 +97,34 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "cdn.myanimelist.net" }, // Jikan / MyAnimeList covers
       { protocol: "https", hostname: "img.dlsite.jp" }, // DLsite covers
       { protocol: "https", hostname: "uploads.mangadex.org" }, // MangaDex covers
+      { protocol: "https", hostname: "*.pximg.net" }, // BOOTH & pixiv covers
+      { protocol: "https", hostname: "embed.pixiv.net" },
+      { protocol: "https", hostname: "melonbooks.akamaized.net" }, // Melonbooks covers
+      { protocol: "https", hostname: "www.melonbooks.co.jp" },
+      { protocol: "https", hostname: "ecdnimg.toranoana.jp" }, // Toranoana covers
+      { protocol: "https", hostname: "ecs.toranoana.jp" },
+      { protocol: "https", hostname: "pics.dmm.co.jp" }, // Erogamescape / DMM covers
+      { protocol: "https", hostname: "erogamescape.dyndns.org" },
+      { protocol: "https", hostname: "d1b14unh5d6w7g.cloudfront.net" }, // LearnNatively covers
+      { protocol: "https", hostname: "images-na.ssl-images-amazon.com" },
+      { protocol: "https", hostname: "learnnatively.com" },
+      // Podcast artwork CDNs (consolidated under Next.js 50-pattern cap)
+      { protocol: "https", hostname: "d3t3ozftmdmh3i.cloudfront.net" },
+      { protocol: "https", hostname: "d3ctxlq1ktw2nl.cloudfront.net" },
+      { protocol: "https", hostname: "images.transistor.fm" },
+      { protocol: "https", hostname: "cdn.rebuild.fm" },
+      { protocol: "https", hostname: "storage.buzzsprout.com" },
+      { protocol: "https", hostname: "megaphone.imgix.net" },
+      { protocol: "https", hostname: "image.simplecastcdn.com" },
+      { protocol: "https", hostname: "assets.pippa.io" },
+      { protocol: "https", hostname: "pbcdn1.podbean.com" },
+      { protocol: "https", hostname: "ssl-static.libsyn.com" },
+      { protocol: "https", hostname: "artwork.captivate.fm" },
+      { protocol: "https", hostname: "media.redcircle.com" },
+      { protocol: "https", hostname: "is1-ssl.mzstatic.com" },
+      { protocol: "https", hostname: "image.listen.style" },
+      { protocol: "https", hostname: "cdn.stand.fm" },
+      { protocol: "https", hostname: "substackcdn.com" },
     ],
   },
 };

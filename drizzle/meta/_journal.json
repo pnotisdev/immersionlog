@@ -169,6 +169,20 @@
       "when": 1797200000000,
       "tag": "0023_slugs_difficulty_profiles_sources",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797300000000,
+      "tag": "0024_community_reviews_comments_schedules",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797400000000,
+      "tag": "0025_otaku_importers_and_rss",
+      "breakpoints": true
     }
   ]
 }

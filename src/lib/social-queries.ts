@@ -12,6 +12,7 @@ import {
   type MediaType,
   type Unit,
 } from "@/db/schema";
+import { getSessionCommentsMap, type CommentView } from "./comment-queries";
 import { levelFromSeconds, type LevelInfo } from "./progression";
 
 export interface FeedItem {
@@ -34,6 +35,7 @@ export interface FeedItem {
   notes: string | null;
   kudos: number;
   kudosByViewer: boolean;
+  comments: CommentView[];
 }
 
 export interface FeedPage {
@@ -103,13 +105,18 @@ export async function getFeed(
 
   const page = rows.slice(0, limit);
   const ids = page.map((r) => r.sessionId);
-  const [counts, mine] = await Promise.all([kudosCounts(ids), kudosByUser(viewerId, ids)]);
+  const [counts, mine, commentsMap] = await Promise.all([
+    kudosCounts(ids),
+    kudosByUser(viewerId, ids),
+    getSessionCommentsMap(ids),
+  ]);
 
   return {
     items: page.map((r) => ({
       ...r,
       kudos: counts.get(r.sessionId) ?? 0,
       kudosByViewer: mine.has(r.sessionId),
+      comments: commentsMap.get(r.sessionId) ?? [],
     })),
     nextCursor: rows.length > limit ? page[page.length - 1].startedAt.toISOString() : null,
   };

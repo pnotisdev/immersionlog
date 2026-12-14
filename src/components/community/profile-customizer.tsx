@@ -58,6 +58,7 @@ const SECTION_LABELS: { key: keyof ProfileSectionsConfig; label: string; hint: s
   { key: "mediaSplit", label: "Reading / listening & media types", hint: "All-time breakdown" },
   { key: "finished", label: "Finished titles", hint: "Recently completed works" },
   { key: "highlights", label: "Highlights", hint: "Milestones you've saved" },
+  { key: "seasonalBingo", label: "Seasonal Immersion Bingo", hint: "Auto-tracked 3×3 challenge board" },
 ];
 
 export function ProfileCustomizer({

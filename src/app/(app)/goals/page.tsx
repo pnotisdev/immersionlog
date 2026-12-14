@@ -1,6 +1,9 @@
 import Link from "next/link";
+import { getSeasonalBingo } from "@/lib/bingo-queries";
 import { getGoalsWithProgress } from "@/lib/queries";
+import { getSiteUrl } from "@/lib/site";
 import { requireUser } from "@/lib/session";
+import { SeasonalBingo } from "@/components/community/seasonal-bingo";
 import { GoalMenu, NewGoalButton, StarterGoalCards } from "@/components/goals/goal-actions";
 import { GoalCard } from "@/components/goals/goal-card";
 import { PageHeader } from "@/components/layout/page-header";
@@ -9,7 +12,11 @@ export const metadata = { title: "Goals" };
 
 export default async function GoalsPage() {
   const user = await requireUser();
-  const goals = await getGoalsWithProgress(user.id, user.timezone ?? "UTC");
+  const tz = user.timezone ?? "UTC";
+  const [goals, bingo] = await Promise.all([
+    getGoalsWithProgress(user.id, tz),
+    getSeasonalBingo(user.id, tz),
+  ]);
 
   const active = goals
     .filter((g) => g.isActive)
@@ -91,6 +98,10 @@ export default async function GoalsPage() {
           {section("Past", past)}
         </div>
       )}
+
+      <div className="mt-10">
+        <SeasonalBingo bingo={bingo} username={user.username ?? null} siteUrl={getSiteUrl()} />
+      </div>
     </div>
   );
 }

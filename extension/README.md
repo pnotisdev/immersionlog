@@ -1,6 +1,12 @@
-# immersionlog browser extension
+# immersionlog browser extension (v2.0)
 
-Track Japanese immersion from the browser toolbar: start, pause and stop the timer, log time you already spent, or log the tab you're on (a YouTube video, a Spotify episode, an AniList/BOOK☆WALKER/Bookmeter page… is turned into its real title by the server).
+Track Japanese immersion from the browser toolbar or automatically while you watch and read on curated Japanese immersion sites:
+
+- **Toolbar tracker:** start, pause, and stop timers, log past time, or resolve the active tab into its real media entry.
+- **Auto-tracking (v2.0):** detects active playback/reading with idle gating, Yomitan popup lookup counting, chapter character counts (Syosetu / Kakuyomu / Ttsu), and page flips (MangaDex / Mokuro) on:
+  - YouTube, Netflix, Crunchyroll, asbplayer
+  - Ttsu Reader (`reader.ttsu.app`), Syosetu, Kakuyomu, MangaDex
+  - Local Mokuro pages (opt-in via active tab or `localhost`)
 
 Works in Firefox (128+) and Chromium browsers (Chrome, Edge, Brave, Vivaldi). Manifest V3, no build step, no dependencies.
 
@@ -30,7 +36,7 @@ On immersionlog.com go to **Settings → Browser extension**, click **Create a c
 ## Security
 
 - **One origin.** The extension talks only to `https://immersionlog.com`: it's the only host permission and the only `connect-src` in its content security policy. No content scripts, no `<all_urls>`, no remote code, no `eval`.
-- **Minimal permissions.** `storage` (to keep the key) and `activeTab` (to read the current tab's URL and title, and only while you have the popup open from the toolbar).
+- **Minimal permissions.** `storage` (settings & key), `idle` / `alarms` (pause when AFK and flush checkpoints), `activeTab` / `scripting` (read or attach the tracker to the active tab only on click), and scoped `content_scripts` strictly limited to 9 immersion sites. No `<all_urls>`, no remote code, no analytics.
 - **A narrow key.** The connection key is not your password or your site session. It only works on the extension API (`/api/ext/*`) — start/stop/log time and read what the popup shows — and is refused everywhere else, including data export and settings. It's sent only in an `Authorization` header with cookies omitted, so websites can't make use of it. The server stores only a SHA-256 hash of it. Keys expire after 180 days without use and can be revoked any time.
 - **No HTML from outside.** Everything from the server or the tab reaches the popup as text (`textContent` / form values), never parsed as HTML.
 - **Server-side checks.** Every action goes through the same validation and rate limits as the website.

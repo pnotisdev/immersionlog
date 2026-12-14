@@ -2,10 +2,11 @@ import type { CSSProperties } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { inArray } from "drizzle-orm";
-import { ImageIcon, Link2, Settings } from "lucide-react";
+import { Download, ImageIcon, Link2, Settings } from "lucide-react";
 import { db } from "@/db";
 import { mediaItems } from "@/db/schema";
 import { getBannerChoice, resolveBanner } from "@/lib/banner-queries";
+import { getSeasonalBingo } from "@/lib/bingo-queries";
 import { coverTint } from "@/lib/cover-tint";
 import { dayKey, presetRange } from "@/lib/dates";
 import { jlptBandForDifficulty } from "@/lib/difficulty-elo";
@@ -32,6 +33,7 @@ import { EmbedCard } from "@/components/community/embed-card";
 import { FollowButton } from "@/components/community/follow-button";
 import { ProfileCustomizer } from "@/components/community/profile-customizer";
 import { ProfileTabs } from "@/components/community/profile-tabs";
+import { SeasonalBingo } from "@/components/community/seasonal-bingo";
 import { MediaCard } from "@/components/library/media-card";
 import { ArtBanner } from "@/components/media/art-banner";
 import { Poster } from "@/components/media/poster";
@@ -98,6 +100,7 @@ export default async function ProfilePage(props: PageProps<"/u/[username]">) {
     grammarRows,
     learnerProfile,
     allPostsForOwner,
+    seasonalBingo,
   ] = await Promise.all([
     getProgression(u.id, tz, now, u.streakGraceEnabled),
     getHeatmapActivity(u.id, tz, now),
@@ -130,6 +133,7 @@ export default async function ProfilePage(props: PageProps<"/u/[username]">) {
     sections.studyStats ? getGrammarProgress(u.id) : Promise.resolve([]),
     sections.difficultyProfile ? getLearnerProfile(u.id).catch(() => null) : Promise.resolve(null),
     isSelf ? listPosts(u.id, { authorId: u.id, limit: 30 }) : Promise.resolve(null),
+    sections.seasonalBingo ? getSeasonalBingo(u.id, tz, now) : Promise.resolve(null),
   ]);
 
   const favMap = new Map(favoriteRows.map((r) => [r.id, r]));
@@ -357,7 +361,24 @@ export default async function ProfilePage(props: PageProps<"/u/[username]">) {
 
       {sections.favorites && favorites.length > 0 && (
         cfg.favoritesLayout === "grid3x3" ? (
-          <Panel plain title="Favorites" description="Curated favorites">
+          <Panel
+            plain
+            title="Favorites"
+            description="Curated favorites"
+            action={
+              u.username ? (
+                <div className="flex items-center gap-2">
+                  <a
+                    href={`/u/${u.username}/favorites-3x3.png?download=1`}
+                    className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+                  >
+                    <Download className="size-3.5" /> 3×3 PNG
+                  </a>
+                  <CopyButton value={`${getSiteUrl()}/u/${u.username}/favorites-3x3.png`} label="Share image" copiedLabel="Copied" size="sm" />
+                </div>
+              ) : undefined
+            }
+          >
             <div className="grid max-w-xl grid-cols-3 gap-2.5 sm:gap-3">
               {favorites.slice(0, 9).map((f) => (
                 <Link key={f.id} href={favHref(f)} className="group relative block">
@@ -370,7 +391,20 @@ export default async function ProfilePage(props: PageProps<"/u/[username]">) {
             </div>
           </Panel>
         ) : (
-          <Rail title="Favorites" label="Favorite titles">
+          <Rail
+            title="Favorites"
+            label="Favorite titles"
+            action={
+              u.username ? (
+                <a
+                  href={`/u/${u.username}/favorites-3x3.png?download=1`}
+                  className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  <Download className="size-3.5" /> Download 3×3 PNG
+                </a>
+              ) : undefined
+            }
+          >
             {favorites.slice(0, 9).map((f) => (
               <Link key={f.id} href={favHref(f)} className="group block w-[152px] shrink-0">
                 <Poster src={f.coverUrl} title={f.title} type={f.type} sizes="152px" />
@@ -390,6 +424,10 @@ export default async function ProfilePage(props: PageProps<"/u/[username]">) {
             </div>
           ))}
         </Rail>
+      )}
+
+      {seasonalBingo && (isSelf || seasonalBingo.completedCount > 0) && (
+        <SeasonalBingo bingo={seasonalBingo} username={u.username} siteUrl={getSiteUrl()} />
       )}
 
       {showStudyPanel && (
@@ -439,7 +477,21 @@ export default async function ProfilePage(props: PageProps<"/u/[username]">) {
           )}
 
           {sections.topTitles && (
-            <Panel plain title="Most time spent on" description="All time">
+            <Panel
+              plain
+              title="Most time spent on"
+              description="All time"
+              action={
+                isSelf && favorites.length === 0 && top.length >= 3 && u.username ? (
+                  <a
+                    href={`/u/${u.username}/favorites-3x3.png?download=1`}
+                    className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    <Download className="size-3.5" /> 3×3 PNG
+                  </a>
+                ) : undefined
+              }
+            >
               <TopTitles
                 items={top.map((t) => ({ ...t, detail: `${t.count} session${t.count === 1 ? "" : "s"}` }))}
                 emptyText="No sessions logged yet."

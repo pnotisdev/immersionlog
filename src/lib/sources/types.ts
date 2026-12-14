@@ -50,8 +50,8 @@ export function yearFrom(dateish: string | number | null | undefined): number | 
 }
 
 /** Sources that can turn a pasted link into a SearchResult (src/lib/sources/index.ts). */
-// JPDB is link-only (its terms forbid automated access), so it has no importer.
-export type ImportSource = Exclude<MediaSource, "manual" | "tmdb" | "google_books" | "ndl" | "jpdb">;
+// JPDB is link-only (its terms forbid automated access), and LearnNatively is bulk-import only.
+export type ImportSource = Exclude<MediaSource, "manual" | "tmdb" | "google_books" | "ndl" | "jpdb" | "learnnatively">;
 
 export interface ParsedImportUrl {
   sourceId: string;
@@ -63,6 +63,8 @@ export interface UrlImporter {
   source: ImportSource;
   /** Exact hostnames this importer accepts (see ./hosts.ts). Also the fetch allowlist. */
   hosts: readonly string[];
+  /** Optional custom hostname matcher (e.g. `*.booth.pm` shop subdomains). */
+  matchHost?: (host: string) => boolean;
   /** Extra hosts the importer may fetch from besides `hosts` (APIs, feeds). Never user-chosen. */
   fetchHosts?: readonly string[];
   /** immersionlog media types this importer can produce. */

@@ -539,3 +539,32 @@ export async function existingItemsFor(picks: LearnerPick[], database: Db = defa
   }
   return out;
 }
+
+export interface OwnedMediaKeys {
+  mediaItemIds: Set<string>;
+  sourceKeys: Set<string>;
+}
+
+/** Fast lookup set for dimming items already in the user's library across /discover rails. */
+export async function getUserOwnedMediaKeys(userId: string, database: Db = defaultDb): Promise<OwnedMediaKeys> {
+  const rows = await database
+    .select({
+      mediaItemId: mediaItems.id,
+      source: mediaItems.source,
+      sourceId: mediaItems.sourceId,
+      metadata: mediaItems.metadata,
+    })
+    .from(libraryEntries)
+    .innerJoin(mediaItems, eq(mediaItems.id, libraryEntries.mediaItemId))
+    .where(eq(libraryEntries.userId, userId));
+
+  const mediaItemIds = new Set<string>();
+  const sourceKeys = new Set<string>();
+  for (const r of rows) {
+    mediaItemIds.add(r.mediaItemId);
+    if (r.source && r.sourceId) sourceKeys.add(`${r.source}:${r.sourceId}`);
+    const jitenDeckId = (r.metadata?.jiten as { deckId?: number } | undefined)?.deckId;
+    if (typeof jitenDeckId === "number") sourceKeys.add(`jiten:${jitenDeckId}`);
+  }
+  return { mediaItemIds, sourceKeys };
+}

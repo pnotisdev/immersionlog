@@ -118,8 +118,16 @@ async function readCapped(res: Response, maxBytes: number): Promise<Uint8Array> 
   return out;
 }
 
-function decode(bytes: Uint8Array, contentType: string): string {
-  const charset = /charset=["']?([\w-]+)/i.exec(contentType)?.[1];
+export function decodeBodyBytes(bytes: Uint8Array, contentType = ""): string {
+  let charset = /charset=["']?([\w-]+)/i.exec(contentType)?.[1];
+  if (!charset) {
+    // Pages like Aozora Bunko or Erogamescape often omit the HTTP charset header
+    // and declare Shift_JIS / EUC-JP in <meta charset=...> or <?xml encoding=...>.
+    const head = new TextDecoder("ascii").decode(bytes.subarray(0, 1024));
+    charset =
+      /<meta[^>]+charset=["']?\s*([\w-]+)/i.exec(head)?.[1] ??
+      /<\?xml[^>]+encoding=["']([\w-]+)["']/i.exec(head)?.[1];
+  }
   try {
     return new TextDecoder(charset ?? "utf-8").decode(bytes);
   } catch {
@@ -194,7 +202,7 @@ async function fetchOnce(input: string | URL, opts: SafeFetchOptions): Promise<S
 
       const contentType = res.headers.get("content-type") ?? "";
       if (!CONTENT_TYPE_OK[accept].test(contentType)) throw new ImportError("upstream_type", contentType || "none");
-      return { text: decode(body, contentType), url, contentType };
+      return { text: decodeBodyBytes(body, contentType), url, contentType };
     }
   } catch (err) {
     if (err instanceof ImportError) throw err;

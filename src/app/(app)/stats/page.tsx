@@ -1,28 +1,41 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { subMonths } from "date-fns";
+import { subDays, subMonths } from "date-fns";
 import { dayKey, presetRange } from "@/lib/dates";
 import { formatCompact, formatDate, formatDuration, formatMonthYear, formatNumber, pluralize } from "@/lib/format";
 import { getGrammarHeatmap, getGrammarProgress } from "@/lib/grammar-queries";
-import { unitLabel } from "@/lib/media";
+import { getKanjiProgress } from "@/lib/kanji-queries";
+import { MEDIA_TYPE_META, unitLabel } from "@/lib/media";
 import type { Unit } from "@/db/schema";
-import { CATEGORY_META, categoryOf, parseCategory, typesInCategory } from "@/lib/categories";
+import { CATEGORY_META, categoryOf, parseCategory, typeColor, typesInCategory } from "@/lib/categories";
 import { getGroupTotals, getProgression, sumDurationForTypes } from "@/lib/progression-queries";
-import { getHeatmapActivity, getLifetimeStats, getSessionsInRange, sumDuration } from "@/lib/queries";
+import { getHeatmapActivity, getLibrary, getLifetimeStats, getSessionsInRange, sumDuration } from "@/lib/queries";
 import { formatKeyRange, previousRange, resolveRange } from "@/lib/range-params";
 import { buildReport, percentDelta } from "@/lib/report";
+import {
+  buildCompletionSummary,
+  buildDifficultyInsights,
+  buildPaceInsights,
+  buildReadingInsights,
+  type InsightSession,
+} from "@/lib/report-insights";
 import { requireUser } from "@/lib/session";
+import { jitenOf } from "@/lib/titles";
 import { cn } from "@/lib/utils";
 import { Panel } from "@/components/layout/panel";
 import { GrammarActivity } from "@/components/grammar/grammar-activity";
 import { MonthCompare } from "@/components/progression/month-compare";
 import { Breakdown } from "@/components/reports/breakdown";
+import { DifficultyProfile } from "@/components/reports/difficulty-profile";
 import { Distribution } from "@/components/reports/distribution";
 import { RangeBar } from "@/components/reports/range-bar";
+import { ReadingSpeedChart } from "@/components/reports/reading-speed-chart";
+import { SessionDepth } from "@/components/reports/session-depth";
 import { CategoryLegend, StackedBars } from "@/components/reports/stacked-bars";
 import { StatTile } from "@/components/reports/stat-tile";
 import { ActivityHeatmap } from "@/components/stats/activity-heatmap";
 import { AnkiConnectCard } from "@/components/anki/anki-connect-card";
+import { Progress } from "@/components/ui/progress";
 
 export const metadata = { title: "Reports" };
 
@@ -57,7 +70,20 @@ export default async function ReportsPage(props: PageProps<"/stats">) {
   const lastMonthTo = subMonths(now, 1);
   const lastMonthLabel = formatKeyRange(dayKey(lastMonthFrom, tz), dayKey(lastMonthTo, tz), dayKey(now, tz));
 
-  const [allSessions, prevSeconds, lifetime, progression, heat, monthTotals, lastMonthTotals, grammarHeat, grammar] = await Promise.all([
+  const [
+    allSessions,
+    prevSeconds,
+    lifetime,
+    progression,
+    heat,
+    monthTotals,
+    lastMonthTotals,
+    grammarHeat,
+    grammar,
+    rolling30DaySeconds,
+    libraryRows,
+    kanji,
+  ] = await Promise.all([
     getSessionsInRange(user.id, range.from, range.to),
     prev
       ? category
@@ -71,6 +97,9 @@ export default async function ReportsPage(props: PageProps<"/stats">) {
     getGroupTotals(user.id, lastMonthFrom, lastMonthTo),
     getGrammarHeatmap(user.id, tz, now),
     getGrammarProgress(user.id),
+    sumDuration(user.id, subDays(now, 30), now),
+    getLibrary(user.id),
+    getKanjiProgress(user.id),
   ]);
 
   const sessions = category ? allSessions.filter((s) => categoryOf(s.mediaType) === category) : allSessions;
@@ -98,6 +127,48 @@ export default async function ReportsPage(props: PageProps<"/stats">) {
     tz,
     now,
   });
+
+  const insightSessions: InsightSession[] = sessions.map((s) => {
+    const j = s.mediaItem ? jitenOf(s.mediaItem) : null;
+    return {
+      startedAt: s.startedAt,
+      durationSeconds: s.durationSeconds,
+      mediaType: s.mediaType,
+      mediaItemId: s.mediaItemId,
+      slug: s.mediaItem?.slug ?? null,
+      title: s.mediaItem?.title ?? null,
+      label: s.label,
+      amount: s.amount,
+      amountUnit: s.amountUnit,
+      notes: s.notes,
+      jitenDifficulty: j?.difficulty ?? null,
+      jitenSpeechSpeed: j?.speechSpeed ?? null,
+    };
+  });
+
+  const readingInsights = buildReadingInsights({
+    sessions: insightSessions,
+    buckets: report.buckets,
+    bucketing: report.bucketing,
+    tz,
+  });
+  const difficultyInsights = buildDifficultyInsights(insightSessions);
+  const paceInsights = buildPaceInsights({
+    sessions: insightSessions,
+    elapsedDays: report.elapsedDays,
+    activeDays: report.activeDays,
+    tz,
+    lifetimeSeconds: lifetime.seconds,
+    rolling30DaySeconds,
+    now,
+  });
+  const currentYear = dayKey(now, tz).slice(0, 4);
+  const completions = buildCompletionSummary(
+    libraryRows.map((r) => ({ status: r.status, finishedAt: r.finishedAt, mediaType: r.mediaItem.type })),
+    currentYear,
+  );
+  const kanjiBurned = kanji.filter((k) => k.burned).length;
+  const kanjiPct = Math.min(100, Math.round((kanji.length / 2136) * 100));
 
   const perDay = report.elapsedDays > 0 ? report.total / report.elapsedDays : 0;
   const delta = prev && prevSeconds != null ? percentDelta(report.total, prevSeconds) : null;
@@ -258,13 +329,71 @@ export default async function ReportsPage(props: PageProps<"/stats">) {
               />
             ))}
           </Panel>
+
+          {(readingInsights.totalCharacters > 0 || readingInsights.byMedium.length > 0) && (
+            <Panel
+              title="Reading speed & output"
+              description={
+                readingInsights.deltaPct != null
+                  ? `${readingInsights.deltaPct > 0 ? "+" : ""}${readingInsights.deltaPct}% reading pace vs. first half of period`
+                  : "Characters & pages per hour across reading sessions"
+              }
+            >
+              <ReadingSpeedChart insights={readingInsights} />
+            </Panel>
+          )}
+
+          {difficultyInsights.totalTrackedSeconds > 0 && (
+            <Panel
+              title="Difficulty comfort zone"
+              description="Time spent across Jiten.moe linguistic difficulty levels"
+            >
+              <DifficultyProfile insights={difficultyInsights} />
+            </Panel>
+          )}
         </>
+      )}
+
+      {(report.total > 0 || lifetime.seconds > 0) && (
+        <Panel title="Session depth & milestone pace" description="How long you sit per session and when you hit the next milestone">
+          <SessionDepth insights={paceInsights} />
+        </Panel>
       )}
 
       <section className="grid gap-3">
         <h2 className="section-title">This month so far</h2>
         <MonthCompare current={monthTotals} previous={lastMonthTotals} previousLabel={lastMonthLabel} />
       </section>
+
+      {completions.finishedTotal > 0 && (
+        <Panel
+          title="Library completions"
+          description={`${pluralize(completions.finishedThisYear, "title")} finished in ${currentYear} · ${pluralize(completions.activeCount, "title")} in progress`}
+          action={
+            <Link href="/library?status=finished" className="text-xs text-primary underline-offset-4 hover:underline">
+              View finished
+            </Link>
+          }
+          bodyClassName="flex flex-wrap items-center gap-x-6 gap-y-3"
+        >
+          <div>
+            <p className="text-xs text-muted-foreground">Total finished</p>
+            <p className="mt-0.5 text-xl font-semibold tabular-nums">{formatNumber(completions.finishedTotal)}</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {completions.byType.slice(0, 6).map((item) => (
+              <span
+                key={item.mediaType}
+                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background/60 px-3 py-1 text-xs"
+              >
+                <span className="size-2 rounded-full" style={{ background: typeColor(item.mediaType) }} aria-hidden />
+                <span>{MEDIA_TYPE_META[item.mediaType].label}</span>
+                <span className="font-semibold tabular-nums">{item.count}</span>
+              </span>
+            ))}
+          </div>
+        </Panel>
+      )}
 
       <div className="grid gap-2">
         <ActivityHeatmap activity={heat} />
@@ -292,12 +421,39 @@ export default async function ReportsPage(props: PageProps<"/stats">) {
         </div>
       </div>
 
-      {/* Grammar reviews are study, not immersion, so none of the time above includes them. */}
+      {/* Grammar & Kanji reviews are study, not immersion, so none of the time above includes them. */}
       {(grammar.length > 0 || grammarHeat.days.length > 0) && (
         <section className="grid gap-3">
           <h2 className="section-title">Grammar</h2>
           <GrammarActivity activity={grammarHeat} learned={grammar.length} burned={grammar.filter((g) => g.burned).length} />
         </section>
+      )}
+
+      {kanji.length > 0 && (
+        <Panel
+          title="Kanji SRS"
+          description="Jōyō kanji progress kept separate from immersion time"
+          action={
+            <Link href="/kanji" className="text-xs text-primary underline-offset-4 hover:underline">
+              Open Kanji SRS
+            </Link>
+          }
+          bodyClassName="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
+        >
+          <div>
+            <div className="mb-1.5 flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
+              <span>
+                <span className="text-base font-semibold text-foreground tabular-nums">{formatNumber(kanji.length)}</span> / 2,136 jōyō
+                kanji learned
+              </span>
+              <span className="tabular-nums">{kanjiPct}%</span>
+            </div>
+            <Progress value={kanjiPct} />
+          </div>
+          <p className="text-xs text-muted-foreground tabular-nums">
+            <span className="font-medium text-foreground">{formatNumber(kanjiBurned)}</span> burned
+          </p>
+        </Panel>
       )}
 
       <section className="grid gap-3">

@@ -20,7 +20,7 @@ import { countChars } from "@/lib/characters";
 const SOURCES = {
   luna: { label: "LunaTranslator", url: "ws://localhost:2333/api/ws/text/origin", hint: "Settings → Network service: enable the HTTP/WebSocket server (default port 2333)." },
   textractor: { label: "Textractor (websocket extension)", url: "ws://localhost:6677", hint: "Install the textractor_websocket extension; it listens on port 6677." },
-  custom: { label: "Custom WebSocket URL", url: "", hint: "Any server that sends one line of text per message." },
+  custom: { label: "Custom WebSocket URL", url: "", hint: "Any WebSocket bridge (e.g. Mokuro/Ttsu/OCR forwarders) sending one line of text per message." },
 } as const;
 type SourceKey = keyof typeof SOURCES;
 const SOURCE_ITEMS: Record<string, string> = Object.fromEntries(Object.entries(SOURCES).map(([k, v]) => [k, v.label]));
@@ -70,6 +70,7 @@ interface Persisted {
   afk: number;
   pick: PickerValue;
   lines: Line[];
+  lookups?: number;
 }
 
 export function Texthooker({ entries }: { entries: LibraryPick[] }) {
@@ -88,11 +89,14 @@ export function Texthooker({ entries }: { entries: LibraryPick[] }) {
     return { mediaItemId: preset?.mediaItemId ?? null, mediaType: preset?.type ?? "visual_novel", label: "" };
   });
   const [lines, setLines] = useState<Line[]>([]);
+  const [lookups, setLookups] = useState(0);
   const [status, setStatus] = useState<"idle" | "connecting" | "connected" | "error">("idle");
   const [hydrated, setHydrated] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
   const nextId = useRef(1);
   const listRef = useRef<HTMLDivElement>(null);
+  const yomitanOpenRef = useRef(false);
+  const lastLookupAtRef = useRef(0);
 
   // Restore an in-progress hook after a reload. localStorage is only readable on the client,
   // so this has to run after hydration; deferring a tick keeps it out of the effect body itself.
@@ -106,6 +110,7 @@ export function Texthooker({ entries }: { entries: LibraryPick[] }) {
           if (typeof p.customUrl === "string") setCustomUrl(p.customUrl);
           if (typeof p.afk === "number") setAfk(p.afk);
           if (p.pick) setPick(p.pick);
+          if (typeof p.lookups === "number" && p.lookups >= 0) setLookups(p.lookups);
           if (Array.isArray(p.lines) && p.lines.length) {
             setLines(p.lines);
             nextId.current = Math.max(...p.lines.map((l) => l.id)) + 1;
@@ -123,11 +128,44 @@ export function Texthooker({ entries }: { entries: LibraryPick[] }) {
   useEffect(() => {
     if (!hydrated) return;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ source, customUrl, afk, pick, lines } satisfies Persisted));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ source, customUrl, afk, pick, lines, lookups } satisfies Persisted));
     } catch {
       /* storage full or blocked */
     }
-  }, [hydrated, source, customUrl, afk, pick, lines]);
+  }, [hydrated, source, customUrl, afk, pick, lines, lookups]);
+
+  // Passive Yomitan / Yomichan popup observer so dictionary lookups/min are tracked automatically.
+  useEffect(() => {
+    if (typeof document === "undefined" || !document.documentElement) return;
+    const isPopupOpen = () => {
+      const popups = document.querySelectorAll("iframe.yomitan-popup, iframe.yomichan-popup");
+      for (const el of popups) {
+        const style = window.getComputedStyle(el);
+        if (style.display !== "none" && style.visibility !== "hidden" && Number(style.opacity || "1") > 0) {
+          return true;
+        }
+      }
+      return false;
+    };
+    const obs = new MutationObserver(() => {
+      const open = isPopupOpen();
+      if (open && !yomitanOpenRef.current) {
+        const nowMs = Date.now();
+        if (nowMs - lastLookupAtRef.current >= 800) {
+          lastLookupAtRef.current = nowMs;
+          setLookups((n) => n + 1);
+        }
+      }
+      yomitanOpenRef.current = open;
+    });
+    obs.observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["style", "class", "hidden"],
+    });
+    return () => obs.disconnect();
+  }, []);
 
   const url = source === "custom" ? customUrl : SOURCES[source].url;
 
@@ -183,14 +221,16 @@ export function Texthooker({ entries }: { entries: LibraryPick[] }) {
   const chars = useMemo(() => lines.reduce((a, l) => a + l.chars, 0), [lines]);
   const idle = lines.length > 0 && now - lines[lines.length - 1].at > afk * 1000;
   const charsPerHour = active > 0 ? Math.round(chars / (active / 3600)) : 0;
+  const lookupsPerMin = active >= 60 && lookups > 0 ? (lookups / (active / 60)).toFixed(1) : null;
 
   function removeLine(id: number) {
     setLines((prev) => prev.filter((l) => l.id !== id));
   }
 
   function clearAll() {
-    if (lines.length && !confirm("Discard all captured lines?")) return;
+    if ((lines.length || lookups > 0) && !confirm("Discard all captured lines and lookup count?")) return;
     setLines([]);
+    setLookups(0);
   }
 
   function save() {
@@ -200,6 +240,10 @@ export function Texthooker({ entries }: { entries: LibraryPick[] }) {
       return;
     }
     startTransition(async () => {
+      const noteParts = [`${lines.length} lines via texthooker`, `${formatNumber(charsPerHour)} chars/h`];
+      if (lookups > 0) {
+        noteParts.push(`${lookups} lookups${lookupsPerMin ? ` (${lookupsPerMin}/min)` : ""}`);
+      }
       const res = await createSession({
         mediaItemId: pick.mediaItemId,
         mediaType: pick.mediaType,
@@ -208,7 +252,7 @@ export function Texthooker({ entries }: { entries: LibraryPick[] }) {
         durationSeconds: active,
         amount: chars,
         amountUnit: "characters",
-        notes: `${lines.length} lines via texthooker · ${formatNumber(charsPerHour)} chars/h`,
+        notes: noteParts.join(" · "),
       });
       if (!res.ok) {
         toast.error(res.error);
@@ -216,6 +260,7 @@ export function Texthooker({ entries }: { entries: LibraryPick[] }) {
       }
       toast.success(`Saved ${formatNumber(chars)} characters · ${formatClock(active)}`);
       setLines([]);
+      setLookups(0);
       router.refresh();
     });
   }
@@ -301,11 +346,26 @@ export function Texthooker({ entries }: { entries: LibraryPick[] }) {
       </div>
 
       <div className="grid gap-6">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
           <Stat label="Characters" value={formatNumber(chars)} />
           <Stat label="Active time" value={formatClock(active)} hint={idle ? "paused (idle)" : undefined} />
           <Stat label="Lines" value={formatNumber(lines.length)} />
           <Stat label="Speed" value={charsPerHour ? `${formatNumber(charsPerHour)}/h` : "-"} />
+          <Stat
+            label="Lookups"
+            value={formatNumber(lookups)}
+            hint={lookupsPerMin ? `${lookupsPerMin}/min · auto-Yomitan` : "Yomitan auto or +1"}
+            action={
+              <button
+                type="button"
+                onClick={() => setLookups((n) => n + 1)}
+                className="rounded border px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground hover:text-foreground"
+                aria-label="Increment dictionary lookup count"
+              >
+                +1
+              </button>
+            }
+          />
         </div>
 
         <Card className="flex min-h-[420px] flex-col">
@@ -362,11 +422,14 @@ function useNowTick(enabled: boolean) {
   return now;
 }
 
-function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
+function Stat({ label, value, hint, action }: { label: string; value: string; hint?: string; action?: React.ReactNode }) {
   return (
     <Card className="py-3">
       <CardContent className="px-3">
-        <div className="text-xs text-muted-foreground">{label}</div>
+        <div className="flex items-center justify-between gap-1">
+          <span className="text-xs text-muted-foreground">{label}</span>
+          {action}
+        </div>
         <div className="text-xl font-semibold tabular-nums tracking-tight">{value}</div>
         {hint && <div className="text-[11px] text-muted-foreground">{hint}</div>}
       </CardContent>

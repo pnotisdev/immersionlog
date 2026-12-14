@@ -3,30 +3,32 @@ import { z } from "zod";
 import { createSession, discardTimer, pauseTimer, resumeTimer, startTimer, stopTimer } from "@/actions/sessions";
 import { MEDIA_TYPES, UNITS } from "@/db/schema";
 import { presetRange } from "@/lib/dates";
+import { formatWebhookNotes, inferMediaTypeFromTool, cleanMediaTitle, matchLibraryByTitle, WEBHOOK_TOOLS } from "@/lib/ext-webhook";
 import { bearerToken, findExtensionSession } from "@/lib/extension-keys";
 import { MEDIA_TYPE_META } from "@/lib/media";
-import { sumDuration } from "@/lib/queries";
+import { getLibrary, sumDuration } from "@/lib/queries";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { runAsExtension } from "@/lib/session";
+import { findImporter } from "@/lib/sources";
 import { getTrackerData } from "@/lib/tracker-data";
 import { getActiveTimerView } from "@/lib/view-models";
 
 /**
- * The browser extension's API (extension/ in the repo). Authenticated by an extension
- * key in `Authorization: Bearer` and nothing else — a cookie on its own gets a 401 —
- * and every write goes through the same server actions the site uses, with their
- * validation and rate limits. No CORS headers: the extension's host permission is what
- * lets it read these responses; a website can't.
+ * The browser extension's API (extension/ in the repo) & native tool webhook.
+ * Authenticated by an extension key in `Authorization: Bearer` and nothing else — a cookie
+ * on its own gets a 401 — and every write goes through the same server actions the site uses,
+ * with their validation and rate limits.
  *
  *   GET  /api/ext/state                         who, today's total, running timer, recent picks
- *   POST /api/ext/start  {mediaItemId?, mediaType, label?}
- *   POST /api/ext/stop   {amount?, amountUnit?, notes?}
+ *   POST /api/ext/start   {mediaItemId?, mediaType, label?}
+ *   POST /api/ext/stop    {amount?, amountUnit?, notes?}
  *   POST /api/ext/pause | /resume | /discard
- *   POST /api/ext/log    {mediaItemId?, mediaType, label?, durationSeconds, amount?, amountUnit?}
+ *   POST /api/ext/log     {mediaItemId?, mediaType, label?, durationSeconds, amount?, amountUnit?, notes?, startedAt?}
+ *   POST /api/ext/webhook {tool?, mediaItemId?, mediaType?, title?, url?, durationSeconds, amount?, amountUnit?, lookups?, notes?, startedAt?}
  */
 
 const readLimit = createRateLimiter({ limit: 60, windowMs: 60_000 });
-const MAX_BODY = 4_000;
+const MAX_BODY = 8_000;
 
 const json = (data: unknown, status = 200) =>
   NextResponse.json(data, { status, headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
@@ -43,7 +45,24 @@ const amountFields = {
 const schemas = {
   start: what,
   stop: z.object({ ...amountFields, notes: z.string().trim().max(2000).optional() }),
-  log: what.extend({ durationSeconds: z.number().int().min(60).max(24 * 3600), ...amountFields }),
+  log: what.extend({
+    durationSeconds: z.number().int().min(30).max(24 * 3600),
+    ...amountFields,
+    notes: z.string().trim().max(2000).nullable().optional(),
+    startedAt: z.string().datetime({ offset: true }).optional(),
+  }),
+  webhook: z.object({
+    tool: z.enum(WEBHOOK_TOOLS).default("custom"),
+    mediaItemId: z.string().uuid().nullable().optional(),
+    mediaType: z.enum(MEDIA_TYPES).nullable().optional(),
+    title: z.string().trim().max(300).nullable().optional(),
+    url: z.string().trim().max(500).nullable().optional(),
+    durationSeconds: z.number().int().min(30).max(24 * 3600),
+    ...amountFields,
+    lookups: z.number().int().min(0).max(10_000).nullable().optional(),
+    notes: z.string().trim().max(2000).nullable().optional(),
+    startedAt: z.string().datetime({ offset: true }).optional(),
+  }),
   pause: z.object({}),
   resume: z.object({}),
   discard: z.object({}),
@@ -65,12 +84,25 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ action:
   const user = found.user;
   const tz = user.timezone ?? "UTC";
   const today = presetRange("today", tz);
-  const [tracker, todaySeconds] = await Promise.all([getTrackerData(user.id, tz), sumDuration(user.id, today.from, today.to)]);
+  const [tracker, todaySeconds, libraryRows] = await Promise.all([
+    getTrackerData(user.id, tz),
+    sumDuration(user.id, today.from, today.to),
+    getLibrary(user.id),
+  ]);
+  const externalUrlByItem = new Map(libraryRows.map((r) => [r.mediaItemId, r.mediaItem.externalUrl ?? null]));
   const timer = await getActiveTimerView(user.id, tracker.entries);
   const library = tracker.entries
     .filter((e) => e.status === "active" || e.status === "paused" || e.status === "planning")
     .slice(0, 150)
-    .map((e) => ({ mediaItemId: e.mediaItemId, title: e.title, titleNative: e.titleNative, mediaType: e.type, status: e.status, progressUnit: e.progressUnit }));
+    .map((e) => ({
+      mediaItemId: e.mediaItemId,
+      title: e.title,
+      titleNative: e.titleNative,
+      mediaType: e.type,
+      status: e.status,
+      progressUnit: e.progressUnit,
+      externalUrl: externalUrlByItem.get(e.mediaItemId) ?? null,
+    }));
 
   return json({
     ok: true,
@@ -122,16 +154,83 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ action
         return discardTimer();
       case "log": {
         const seconds = v.durationSeconds as number;
+        const rawStart = typeof v.startedAt === "string" ? Date.parse(v.startedAt) : NaN;
+        const startedAt =
+          Number.isFinite(rawStart) && rawStart <= Date.now() + 60_000 && Date.now() - rawStart <= 30 * 86_400_000
+            ? new Date(rawStart).toISOString()
+            : new Date(Date.now() - seconds * 1000).toISOString();
         return createSession({
           mediaItemId: (v.mediaItemId as string) ?? null,
           mediaType: v.mediaType as never,
           label: (v.label as string) ?? null,
-          startedAt: new Date(Date.now() - seconds * 1000).toISOString(),
+          startedAt,
           durationSeconds: seconds,
           amount: (v.amount as number) ?? null,
           amountUnit: (v.amountUnit as never) ?? null,
-          notes: "",
+          notes: (v.notes as string) ?? "",
         });
+      }
+      case "webhook": {
+        const tool = (v.tool as (typeof WEBHOOK_TOOLS)[number]) ?? "custom";
+        const seconds = v.durationSeconds as number;
+        const rawUrl = typeof v.url === "string" ? v.url : null;
+        const mediaType = (v.mediaType as never) ?? inferMediaTypeFromTool(tool, rawUrl);
+        let mediaItemId = (v.mediaItemId as string) ?? null;
+        let label: string | null = null;
+
+        if (!mediaItemId) {
+          if (rawUrl && rawUrl.length <= 200 && findImporter(rawUrl)) {
+            label = rawUrl;
+          } else if (typeof v.title === "string" && v.title.trim()) {
+            const rows = await getLibrary(found.user.id);
+            const matchedId = matchLibraryByTitle(
+              v.title,
+              rows.map((r) => ({
+                mediaItemId: r.mediaItemId,
+                title: r.mediaItem.title,
+                titleNative: r.mediaItem.titleNative,
+              })),
+            );
+            if (matchedId) mediaItemId = matchedId;
+            else label = cleanMediaTitle(v.title) || v.title.trim().slice(0, 200);
+          }
+        }
+
+        const rawStart = typeof v.startedAt === "string" ? Date.parse(v.startedAt) : NaN;
+        const startedAt =
+          Number.isFinite(rawStart) && rawStart <= Date.now() + 60_000 && Date.now() - rawStart <= 30 * 86_400_000
+            ? new Date(rawStart).toISOString()
+            : new Date(Date.now() - seconds * 1000).toISOString();
+
+        const notes = formatWebhookNotes({
+          tool,
+          lookups: (v.lookups as number | null) ?? null,
+          durationSeconds: seconds,
+          notes: (v.notes as string | null) ?? null,
+        });
+
+        const res = await createSession({
+          mediaItemId,
+          mediaType,
+          label,
+          startedAt,
+          durationSeconds: seconds,
+          amount: (v.amount as number) ?? null,
+          amountUnit: (v.amountUnit as never) ?? null,
+          notes,
+        });
+        return res.ok
+          ? {
+              ok: true as const,
+              data: {
+                id: res.data.id,
+                durationSeconds: seconds,
+                mediaType,
+                amount: (v.amount as number) ?? null,
+                amountUnit: (v.amountUnit as string) ?? null,
+              },
+            }
+          : res;
       }
     }
   });

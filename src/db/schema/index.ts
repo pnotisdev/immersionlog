@@ -10,3 +10,4 @@ export * from "./grammar";
 export * from "./kanji";
 export * from "./oauth";
 export * from "./jiten";
+export * from "./reviews";

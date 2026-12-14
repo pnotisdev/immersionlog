@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { Loader2 } from "lucide-react";
+import { Check, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { addFromSearch, openMediaFromSource } from "@/actions/library";
 import { MEDIA_TYPE_META } from "@/lib/media";
@@ -70,6 +70,7 @@ export function DiscoverTile({
   item,
   meta,
   sizes = "132px",
+  inLibrary = false,
   className,
 }: {
   item: SearchResult;
@@ -77,22 +78,28 @@ export function DiscoverTile({
   meta?: string;
   /** The poster's rendered width, for the image's srcset. */
   sizes?: string;
+  inLibrary?: boolean;
   className?: string;
 }) {
   const { open, pending } = useOpenMedia(item);
 
   return (
-    <div className={cn("group", className)}>
+    <div className={cn("group", inLibrary && "opacity-60 transition-opacity hover:opacity-100", className)}>
       <button
         type="button"
         onClick={open}
         disabled={pending}
         className="block w-full text-left focus-visible:outline-none"
-        aria-label={`View ${item.title}`}
+        aria-label={`View ${item.title}${inLibrary ? " (already in your library)" : ""}`}
         aria-busy={pending || undefined}
       >
         <div className="relative">
           <Poster src={item.coverUrl} title={item.title} type={item.mediaType} sizes={sizes} />
+          {inLibrary && (
+            <span className="absolute top-1.5 left-1.5 inline-flex items-center gap-0.5 rounded bg-background/85 px-1.5 py-0.5 text-[10px] font-medium text-foreground shadow-sm backdrop-blur-xs">
+              <Check className="size-2.5 text-primary" /> In library
+            </span>
+          )}
           {pending && (
             <span
               className="absolute right-1.5 bottom-1.5 flex size-7 items-center justify-center rounded-full bg-background/90 text-foreground shadow-sm"

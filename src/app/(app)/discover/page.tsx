@@ -9,8 +9,10 @@ import {
   challengePicks,
   difficultyForVndb,
   getLearnerProfile,
+  getUserOwnedMediaKeys,
   goodFirstAnime,
   type LearnerPick,
+  type OwnedMediaKeys,
   recentlyFinishedByCommunity,
   shortReads,
   similarDifficulty,
@@ -36,7 +38,10 @@ export default async function DiscoverPage() {
   const user = await requireUser();
   const tz = user.timezone ?? "UTC";
   const month = presetRange("month", tz, new Date());
-  const community = await getCommunityTopItems(month.from, month.to, 16);
+  const [community, owned] = await Promise.all([
+    getCommunityTopItems(month.from, month.to, 16),
+    getUserOwnedMediaKeys(user.id),
+  ]);
   const difficulty = await getDifficultyForItems(community.map((c) => c.mediaItemId));
 
   return (
@@ -44,11 +49,11 @@ export default async function DiscoverPage() {
       <DiscoverSearch />
 
       <Suspense fallback={<ShelfSkeleton />}>
-        <LearnerShelves userId={user.id} />
+        <LearnerShelves userId={user.id} owned={owned} />
       </Suspense>
 
       <Suspense fallback={<ShelfSkeleton />}>
-        <ExternalShelf shelfKey="voiced_vn" />
+        <ExternalShelf shelfKey="voiced_vn" owned={owned} />
       </Suspense>
 
       {community.length > 0 && (
@@ -62,6 +67,7 @@ export default async function DiscoverPage() {
               title: c.title,
               coverUrl: c.coverUrl,
               type: c.type,
+              inLibrary: owned.mediaItemIds.has(c.mediaItemId),
               meta: `${formatDuration(c.seconds)} · ${c.learners} learner${c.learners === 1 ? "" : "s"}${d?.average != null ? ` · Difficulty ${d.average.toFixed(1)}/5` : ""}`,
             };
           })}
@@ -69,12 +75,12 @@ export default async function DiscoverPage() {
       )}
 
       <Suspense fallback={null}>
-        <CommunityFinished />
+        <CommunityFinished owned={owned} />
       </Suspense>
 
       {SOURCE_SHELVES.map((key) => (
         <Suspense key={key} fallback={<ShelfSkeleton />}>
-          <ExternalShelf shelfKey={key} />
+          <ExternalShelf shelfKey={key} owned={owned} />
         </Suspense>
       ))}
     </div>
@@ -82,7 +88,7 @@ export default async function DiscoverPage() {
 }
 
 /** Shelves picked from the Jiten mirror: two for this learner (when their library allows), two for anyone. */
-async function LearnerShelves({ userId }: { userId: string }) {
+async function LearnerShelves({ userId, owned }: { userId: string; owned: OwnedMediaKeys }) {
   const profile = await getLearnerProfile(userId);
   const shelves = await Promise.all([
     profile.anchor ? similarDifficulty(profile.anchor.row, profile.owned) : Promise.resolve([]),
@@ -113,6 +119,7 @@ async function LearnerShelves({ userId }: { userId: string }) {
           description="Based on titles you've already completed."
           picks={similar}
           spotlight={spot(similar)}
+          owned={owned}
           meta={(p) => difficultyMeta(p.difficulty)}
         />
       )}
@@ -122,6 +129,7 @@ async function LearnerShelves({ userId }: { userId: string }) {
           description={`Titles slightly above your current estimated level (Jiten ${profile.level.toFixed(1)}, from ${profile.levelBasis} titles).`}
           picks={challenge}
           spotlight={spot(challenge)}
+          owned={owned}
           meta={(p) => difficultyMeta(p.difficulty)}
         />
       )}
@@ -130,11 +138,13 @@ async function LearnerShelves({ userId }: { userId: string }) {
         description="Everyday language, relatively straightforward dialogue and approachable speech."
         picks={firstAnime}
         spotlight={spot(firstAnime)}
+        owned={owned}
         meta={(p) => difficultyMeta(p.difficulty)}
       />
       <PickRail
         title="Short reads under 50,000 characters"
         picks={short}
+        owned={owned}
         meta={(p) =>
           [p.characterCount != null ? `${Math.round(p.characterCount / 1000)}k chars` : null, p.difficulty != null ? `${p.difficulty.toFixed(1)}/5` : null]
             .filter(Boolean)
@@ -150,6 +160,7 @@ function PickRail({
   description,
   picks,
   spotlight,
+  owned,
   meta,
 }: {
   title: string;
@@ -157,11 +168,14 @@ function PickRail({
   picks: LearnerPick[];
   /** The shelf's first pick, shown at full size above the rest. */
   spotlight?: { pick: LearnerPick; tint: string | null };
+  owned: OwnedMediaKeys;
   meta: (p: LearnerPick) => string | undefined;
 }) {
   const rest = spotlight ? picks.filter((p) => p.deckId !== spotlight.pick.deckId) : picks;
   // A shelf of one or two reads as a mistake, not a recommendation.
   if (rest.length < 3) return null;
+  const has = (p: LearnerPick) =>
+    owned.sourceKeys.has(`${p.result.source}:${p.result.sourceId}`) || owned.sourceKeys.has(`jiten:${p.deckId}`);
   return (
     <Rail
       title={title}
@@ -174,30 +188,39 @@ function PickRail({
             characterCount={spotlight.pick.characterCount}
             speechSpeed={spotlight.pick.speechSpeed}
             tint={spotlight.tint}
+            inLibrary={has(spotlight.pick)}
           />
         )
       }
     >
       {/* Larger than the browse-by-source shelves below: these were picked for this learner. */}
       {rest.map((p) => (
-        <DiscoverTile key={p.deckId} item={p.result} meta={meta(p)} sizes="152px" className="w-[152px] shrink-0" />
+        <DiscoverTile key={p.deckId} item={p.result} meta={meta(p)} inLibrary={has(p)} sizes="152px" className="w-[152px] shrink-0" />
       ))}
     </Rail>
   );
 }
 
-async function CommunityFinished() {
+async function CommunityFinished({ owned }: { owned: OwnedMediaKeys }) {
   const items = await recentlyFinishedByCommunity();
   if (items.length < 3) return null;
   return (
     <MediaRail
       title="Recently completed by the community"
-      items={items.map((i) => ({ mediaItemId: i.mediaItemId, slug: i.slug, title: i.title, coverUrl: i.coverUrl, type: i.type, meta: `Finished by ${i.by}` }))}
+      items={items.map((i) => ({
+        mediaItemId: i.mediaItemId,
+        slug: i.slug,
+        title: i.title,
+        coverUrl: i.coverUrl,
+        type: i.type,
+        inLibrary: owned.mediaItemIds.has(i.mediaItemId),
+        meta: `Finished by ${i.by}`,
+      }))}
     />
   );
 }
 
-async function ExternalShelf({ shelfKey }: { shelfKey: ShelfKey }) {
+async function ExternalShelf({ shelfKey, owned }: { shelfKey: ShelfKey; owned: OwnedMediaKeys }) {
   const shelf = await getShelf(shelfKey);
   if (shelf.items.length === 0) return null;
   // VNDB titles that Jiten has parsed get its difficulty in place of the type/year line.
@@ -219,6 +242,7 @@ async function ExternalShelf({ shelfKey }: { shelfKey: ShelfKey }) {
           key={`${item.source}:${item.sourceId}`}
           item={item}
           meta={difficultyMeta(vnDifficulty?.get(item.sourceId) ?? null)}
+          inLibrary={owned.sourceKeys.has(`${item.source}:${item.sourceId}`)}
           className="w-[132px] shrink-0"
         />
       ))}
