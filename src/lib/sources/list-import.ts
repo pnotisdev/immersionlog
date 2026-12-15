@@ -7,11 +7,12 @@ import { IMPORT_HOSTS } from "./hosts";
 import { absUrl, firstInt } from "./html";
 import { safeFetchJson, safeFetchText } from "./http";
 import { getVnRecords, rememberVns } from "@/lib/vndb-catalog";
+import { parseAniListFuzzyDate, parseIsoDateString, parseMalDateString } from "@/lib/import-hours";
 import { cleanDescription, FETCH_TIMEOUT_MS, ImportError } from "./types";
 import { fetchVnRecords, type VnRecord, vnToResult } from "./vndb";
 
 const ANILIST_ENDPOINT = "https://graphql.anilist.co";
-const MAX_IMPORT_ITEMS = 250;
+const MAX_IMPORT_ITEMS = 1000;
 
 const ANILIST_MEDIA_FIELDS = /* GraphQL */ `
   id
@@ -44,6 +45,10 @@ const LIST_COLLECTION_QUERY = /* GraphQL */ `
           status
           score
           progress
+          repeat
+          startedAt { year month day }
+          completedAt { year month day }
+          updatedAt
           media {
             ${ANILIST_MEDIA_FIELDS}
           }
@@ -90,6 +95,10 @@ interface AniListCollectionResponse {
           status: string;
           score: number | null;
           progress: number | null;
+          repeat?: number | null;
+          startedAt?: { year?: number | null; month?: number | null; day?: number | null } | null;
+          completedAt?: { year?: number | null; month?: number | null; day?: number | null } | null;
+          updatedAt?: number | null;
           media: AniListMediaNode | null;
         }[];
       }[];
@@ -103,6 +112,10 @@ export interface ImportedListEntry {
   status: EntryStatus;
   progress: number;
   rating: number | null;
+  startedAt?: string | null;
+  finishedAt?: string | null;
+  updatedAt?: Date | null;
+  repeat?: number | null;
 }
 
 function toExternalItem(m: AniListMediaNode): ExternalItemInput {
@@ -203,13 +216,17 @@ async function fetchAniListCollection(userName: string, type: "ANIME" | "MANGA")
         status: mapAniListStatus(e.status),
         progress: Math.max(0, Math.floor(e.progress ?? 0)),
         rating: normalizeAniListScore(e.score, scoreFormat),
+        startedAt: parseAniListFuzzyDate(e.startedAt),
+        finishedAt: parseAniListFuzzyDate(e.completedAt),
+        updatedAt: e.updatedAt ? new Date(e.updatedAt * 1000) : null,
+        repeat: typeof e.repeat === "number" && e.repeat > 0 ? Math.floor(e.repeat) : null,
       });
     }
   }
   return out;
 }
 
-/** Fetches a public AniList user's anime, manga, and light novel lists (capped at 250 items). */
+/** Fetches a public AniList user's anime, manga, and light novel lists (capped at 1,000 items). */
 export async function fetchAniListUserList(username: string, includePlanning = true): Promise<ImportedListEntry[]> {
   const clean = username.trim().replace(/^@/, "");
   if (!clean || clean.length > 60) throw new Error("Enter a valid AniList username.");
@@ -238,6 +255,9 @@ export interface MalParsedEntry {
   status: EntryStatus;
   progress: number;
   rating: number | null;
+  startedAt?: string | null;
+  finishedAt?: string | null;
+  repeat?: number | null;
 }
 
 function mapMalStatus(raw: string): EntryStatus {
@@ -260,6 +280,7 @@ export function parseMalXml(xml: string): MalParsedEntry[] {
     if (!Number.isInteger(malId) || malId <= 0 || !title) return;
     const progress = Math.max(0, Math.floor(Number($(el).find("my_watched_episodes").first().text().trim()) || 0));
     const score = Number($(el).find("my_score").first().text().trim()) || 0;
+    const repeat = Math.max(0, Math.floor(Number($(el).find("my_times_watched").first().text().trim()) || 0));
     out.push({
       malId,
       kind: "ANIME",
@@ -267,6 +288,9 @@ export function parseMalXml(xml: string): MalParsedEntry[] {
       status: mapMalStatus($(el).find("my_status").first().text()),
       progress,
       rating: score >= 1 && score <= 10 ? Math.round(score) : null,
+      startedAt: parseMalDateString($(el).find("my_start_date").first().text()),
+      finishedAt: parseMalDateString($(el).find("my_finish_date").first().text()),
+      repeat: repeat > 0 ? repeat : null,
     });
   });
 
@@ -276,6 +300,7 @@ export function parseMalXml(xml: string): MalParsedEntry[] {
     if (!Number.isInteger(malId) || malId <= 0 || !title) return;
     const progress = Math.max(0, Math.floor(Number($(el).find("my_read_chapters").first().text().trim()) || 0));
     const score = Number($(el).find("my_score").first().text().trim()) || 0;
+    const repeat = Math.max(0, Math.floor(Number($(el).find("my_times_read").first().text().trim()) || 0));
     out.push({
       malId,
       kind: "MANGA",
@@ -283,6 +308,9 @@ export function parseMalXml(xml: string): MalParsedEntry[] {
       status: mapMalStatus($(el).find("my_status").first().text()),
       progress,
       rating: score >= 1 && score <= 10 ? Math.round(score) : null,
+      startedAt: parseMalDateString($(el).find("my_start_date").first().text()),
+      finishedAt: parseMalDateString($(el).find("my_finish_date").first().text()),
+      repeat: repeat > 0 ? repeat : null,
     });
   });
 
@@ -339,6 +367,9 @@ export async function resolveMalList(
       status: e.status,
       progress: e.progress,
       rating: e.rating,
+      startedAt: e.startedAt ?? null,
+      finishedAt: e.finishedAt ?? null,
+      repeat: e.repeat ?? null,
     });
   }
   return { matched, unmatched };
@@ -355,6 +386,8 @@ interface MalJsonRow {
   manga_id?: number;
   manga_title?: string | number;
   num_read_chapters?: number;
+  start_date_string?: string | null;
+  finish_date_string?: string | null;
 }
 
 export function mapMalNumericStatus(code: number | undefined): EntryStatus {
@@ -373,16 +406,23 @@ export function mapMalNumericStatus(code: number | undefined): EntryStatus {
 }
 
 async function fetchMalJsonSlice(username: string, kind: "animelist" | "mangalist"): Promise<MalJsonRow[]> {
-  const url = `https://myanimelist.net/${kind}/${encodeURIComponent(username)}/load.json?offset=0&status=7`;
-  try {
-    const rows = await safeFetchJson<unknown>(url, { allowedHosts: ["myanimelist.net"], maxBytes: 4 * 1024 * 1024 });
-    return Array.isArray(rows) ? (rows as MalJsonRow[]) : [];
-  } catch (err) {
-    if (err instanceof ImportError && (err.code === "not_found" || err.detail === 400 || err.detail === 403)) {
-      return [];
+  const all: MalJsonRow[] = [];
+  for (const offset of [0, 300, 600]) {
+    const url = `https://myanimelist.net/${kind}/${encodeURIComponent(username)}/load.json?offset=${offset}&status=7`;
+    try {
+      const rows = await safeFetchJson<unknown>(url, { allowedHosts: ["myanimelist.net"], maxBytes: 4 * 1024 * 1024 });
+      if (!Array.isArray(rows) || rows.length === 0) break;
+      all.push(...(rows as MalJsonRow[]));
+      if (rows.length < 300) break;
+    } catch (err) {
+      if (err instanceof ImportError && (err.code === "not_found" || err.detail === 400 || err.detail === 403)) {
+        break;
+      }
+      if (offset === 0) throw err;
+      break;
     }
-    throw err;
   }
+  return all;
 }
 
 /** Fetches a public MyAnimeList user's anime & manga lists via load.json and resolves via AniList. */
@@ -410,6 +450,8 @@ export async function fetchMalUserList(
       status: mapMalNumericStatus(r.status),
       progress: Math.max(0, Math.floor(r.num_watched_episodes ?? 0)),
       rating: score >= 1 && score <= 10 ? Math.round(score) : null,
+      startedAt: parseMalDateString(r.start_date_string),
+      finishedAt: parseMalDateString(r.finish_date_string),
     });
   }
   for (const r of mangaRows) {
@@ -422,6 +464,8 @@ export async function fetchMalUserList(
       status: mapMalNumericStatus(r.status),
       progress: Math.max(0, Math.floor(r.num_read_chapters ?? 0)),
       rating: score >= 1 && score <= 10 ? Math.round(score) : null,
+      startedAt: parseMalDateString(r.start_date_string),
+      finishedAt: parseMalDateString(r.finish_date_string),
     });
   }
   if (parsed.length === 0) return { matched: [], unmatched: 0 };
@@ -432,11 +476,14 @@ export async function fetchMalUserList(
 
 const VNDB_API_BASE = "https://api.vndb.org/kana";
 const VNDB_ULIST_FIELDS =
-  "id,vote,labels.id,labels.label,vn.id,vn.title,vn.alttitle,vn.image.url,vn.image.sexual,vn.image.violence,vn.released,vn.length_minutes,vn.description,vn.rating,vn.developers.name";
+  "id,vote,started,finished,lastmod,labels.id,labels.label,vn.id,vn.title,vn.alttitle,vn.image.url,vn.image.sexual,vn.image.violence,vn.released,vn.length_minutes,vn.description,vn.rating,vn.developers.name";
 
 interface VndbUlistItem {
   id: string;
   vote: number | null;
+  started?: string | null;
+  finished?: string | null;
+  lastmod?: number | null;
   labels?: { id: number; label: string }[];
   vn?: {
     id: string;
@@ -482,7 +529,7 @@ async function resolveVndbUserId(usernameOrId: string): Promise<string | null> {
   return entry?.id ?? null;
 }
 
-/** Fetches a public VNDB user's visual novel list (up to 250 items). */
+/** Fetches a public VNDB user's visual novel list (up to 1,000 items). */
 export async function fetchVndbUserList(usernameOrId: string, includePlanning = true): Promise<ImportedListEntry[]> {
   const clean = usernameOrId.trim();
   if (!clean || clean.length > 64) throw new Error("Enter a VNDB username or u12345 user ID.");
@@ -490,7 +537,7 @@ export async function fetchVndbUserList(usernameOrId: string, includePlanning = 
   if (!userId) return [];
 
   const entries: ImportedListEntry[] = [];
-  for (let page = 1; page <= 3; page++) {
+  for (let page = 1; page <= 10; page++) {
     const res = await fetch(`${VNDB_API_BASE}/ulist`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -551,6 +598,9 @@ export async function fetchVndbUserList(usernameOrId: string, includePlanning = 
         status,
         progress: 0,
         rating: normalizeVndbVote(row.vote),
+        startedAt: parseIsoDateString(row.started),
+        finishedAt: parseIsoDateString(row.finished),
+        updatedAt: row.lastmod ? new Date(row.lastmod * 1000) : null,
       });
     }
     if (!json.more || entries.length >= MAX_IMPORT_ITEMS) break;

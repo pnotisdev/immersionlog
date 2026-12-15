@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, inArray, or } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, or } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import {
@@ -11,7 +11,9 @@ import {
   libraryEntries,
   mediaItems,
 } from "@/db/schema";
+import { backfillUserLibraryHours } from "@/lib/backfill-import-hours";
 import { parseSessionsCsv, type CsvImportFormat } from "@/lib/csv-import";
+import { estimateImportedDuration, IMPORTED_SESSION_NOTE, resolveImportSessionDate } from "@/lib/import-hours";
 import { parseJsonBackup } from "@/lib/json-backup";
 import { MEDIA_TYPE_META } from "@/lib/media";
 import { upsertExternalItem } from "@/lib/media-upsert";
@@ -40,12 +42,19 @@ async function insertInChunks<T>(rows: T[], insertFn: (chunk: T[]) => Promise<un
 }
 
 async function saveImportedList(
-  userId: string,
+  actor: { id: string; username?: string | null; createdAt?: Date },
   entries: ImportedListEntry[],
-): Promise<{ imported: number; skipped: number }> {
-  const today = new Date().toISOString().slice(0, 10);
+  logEstimatedTime = true,
+): Promise<{ imported: number; skipped: number; sessionsLogged: number; secondsLogged: number }> {
+  const userId = actor.id;
   let imported = 0;
   let skipped = 0;
+  const savedEntries: {
+    entry: ImportedListEntry;
+    mediaItemId: string;
+    progress: number;
+    unit: (typeof libraryEntries.$inferInsert)["progressUnit"];
+  }[] = [];
 
   for (const entry of entries) {
     const { id: mediaItemId } = await upsertExternalItem(db, entry.item, userId);
@@ -67,19 +76,106 @@ async function saveImportedList(
         progress,
         progressUnit: unit,
         rating: entry.rating,
-        startedAt: entry.status === "active" || entry.status === "finished" ? today : null,
-        finishedAt: entry.status === "finished" ? today : null,
+        startedAt: entry.startedAt ?? null,
+        finishedAt: entry.finishedAt ?? null,
       })
       .onConflictDoNothing({ target: [libraryEntries.userId, libraryEntries.mediaItemId] })
       .returning({ id: libraryEntries.id });
 
     if (inserted.length > 0) imported++;
     else skipped++;
+
+    savedEntries.push({ entry, mediaItemId, progress, unit });
+  }
+
+  let sessionsLogged = 0;
+  let secondsLogged = 0;
+
+  if (logEstimatedTime && savedEntries.length > 0) {
+    const now = new Date();
+    const fallbackAnchor = actor.createdAt && actor.createdAt.getTime() < now.getTime() ? actor.createdAt : now;
+    const touchedIds = [...new Set(savedEntries.map((s) => s.mediaItemId))];
+
+    const existingSessions = await db
+      .selectDistinct({ mediaItemId: immersionSessions.mediaItemId })
+      .from(immersionSessions)
+      .where(and(eq(immersionSessions.userId, userId), isNotNull(immersionSessions.mediaItemId)));
+    const loggedMediaIds = new Set(existingSessions.map((s) => s.mediaItemId).filter((id): id is string => Boolean(id)));
+
+    const dbMediaById = new Map<
+      string,
+      {
+        id: string;
+        type: typeof mediaItems.$inferSelect.type;
+        totalAmount: number | null;
+        totalUnit: typeof mediaItems.$inferSelect.totalUnit;
+        metadata: Record<string, unknown> | null;
+      }
+    >();
+    for (let i = 0; i < touchedIds.length; i += BATCH_SIZE) {
+      const rows = await db
+        .select({
+          id: mediaItems.id,
+          type: mediaItems.type,
+          totalAmount: mediaItems.totalAmount,
+          totalUnit: mediaItems.totalUnit,
+          metadata: mediaItems.metadata,
+        })
+        .from(mediaItems)
+        .where(inArray(mediaItems.id, touchedIds.slice(i, i + BATCH_SIZE)));
+      for (const r of rows) dbMediaById.set(r.id, r);
+    }
+
+    const sessionsToInsert: (typeof immersionSessions.$inferInsert)[] = [];
+    for (const s of savedEntries) {
+      if (loggedMediaIds.has(s.mediaItemId)) continue;
+      const item = dbMediaById.get(s.mediaItemId);
+      if (!item) continue;
+      const est = estimateImportedDuration({
+        mediaType: item.type,
+        status: s.entry.status,
+        progress: s.progress,
+        progressUnit: s.unit ?? null,
+        totalAmount: item.totalAmount,
+        totalUnit: item.totalUnit,
+        metadata: item.metadata,
+        repeat: s.entry.repeat,
+      });
+      if (!est) continue;
+
+      loggedMediaIds.add(s.mediaItemId);
+      secondsLogged += est.durationSeconds;
+      sessionsToInsert.push({
+        userId,
+        mediaItemId: s.mediaItemId,
+        mediaType: item.type,
+        startedAt: resolveImportSessionDate({
+          finishedAt: s.entry.finishedAt,
+          startedAt: s.entry.startedAt,
+          updatedAt: s.entry.updatedAt,
+          fallbackAnchor,
+          now,
+        }),
+        durationSeconds: est.durationSeconds,
+        amount: est.amount,
+        amountUnit: est.amountUnit,
+        notes: IMPORTED_SESSION_NOTE,
+      });
+    }
+
+    if (sessionsToInsert.length > 0) {
+      await insertInChunks(sessionsToInsert, (chunk) => db.insert(immersionSessions).values(chunk));
+      sessionsLogged = sessionsToInsert.length;
+    }
   }
 
   revalidatePath("/library");
   revalidatePath("/dashboard");
-  return { imported, skipped };
+  revalidatePath("/stats");
+  revalidatePath("/log");
+  revalidatePath("/ranking");
+  if (actor.username) revalidatePath(`/u/${actor.username}`);
+  return { imported, skipped, sessionsLogged, secondsLogged };
 }
 
 async function runUserListImport(
@@ -87,7 +183,8 @@ async function runUserListImport(
   emptyError: string,
   label: string,
   fetcher: (clean: string) => Promise<ImportedListEntry[]>,
-): Promise<ActionResult<{ imported: number; skipped: number }>> {
+  logEstimatedTime = true,
+): Promise<ActionResult<{ imported: number; skipped: number; sessionsLogged: number; secondsLogged: number }>> {
   const user = await requireUser();
   if (!bulkImportLimiter(user.id).allowed) {
     return { ok: false, error: "Please wait a minute before starting another import." };
@@ -100,7 +197,7 @@ async function runUserListImport(
     if (entries.length === 0) {
       return { ok: false, error: `No public ${label} entries found for "${clean}".` };
     }
-    const counts = await saveImportedList(user.id, entries);
+    const counts = await saveImportedList(user, entries, logEstimatedTime);
     return { ok: true, data: counts };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : `Could not import from ${label}.` };
@@ -111,9 +208,14 @@ async function runUserListImport(
 export async function importAniListAction(
   username: string,
   includePlanning = true,
-): Promise<ActionResult<{ imported: number; skipped: number }>> {
-  return runUserListImport(username, "Enter your AniList username.", "AniList", (clean) =>
-    fetchAniListUserList(clean, includePlanning),
+  logEstimatedTime = true,
+): Promise<ActionResult<{ imported: number; skipped: number; sessionsLogged: number; secondsLogged: number }>> {
+  return runUserListImport(
+    username,
+    "Enter your AniList username.",
+    "AniList",
+    (clean) => fetchAniListUserList(clean, includePlanning),
+    logEstimatedTime,
   );
 }
 
@@ -121,9 +223,14 @@ export async function importAniListAction(
 export async function importVndbAction(
   usernameOrId: string,
   includePlanning = true,
-): Promise<ActionResult<{ imported: number; skipped: number }>> {
-  return runUserListImport(usernameOrId, "Enter your VNDB username or u12345 user ID.", "VNDB", (clean) =>
-    fetchVndbUserList(clean, includePlanning),
+  logEstimatedTime = true,
+): Promise<ActionResult<{ imported: number; skipped: number; sessionsLogged: number; secondsLogged: number }>> {
+  return runUserListImport(
+    usernameOrId,
+    "Enter your VNDB username or u12345 user ID.",
+    "VNDB",
+    (clean) => fetchVndbUserList(clean, includePlanning),
+    logEstimatedTime,
   );
 }
 
@@ -131,9 +238,14 @@ export async function importVndbAction(
 export async function importLearnNativelyAction(
   username: string,
   includePlanning = true,
-): Promise<ActionResult<{ imported: number; skipped: number }>> {
-  return runUserListImport(username, "Enter your LearnNatively username.", "LearnNatively", (clean) =>
-    fetchLearnNativelyList(clean, includePlanning),
+  logEstimatedTime = true,
+): Promise<ActionResult<{ imported: number; skipped: number; sessionsLogged: number; secondsLogged: number }>> {
+  return runUserListImport(
+    username,
+    "Enter your LearnNatively username.",
+    "LearnNatively",
+    (clean) => fetchLearnNativelyList(clean, includePlanning),
+    logEstimatedTime,
   );
 }
 
@@ -141,12 +253,14 @@ export async function importLearnNativelyAction(
 export async function importBookmeterAction(
   userIdOrUrl: string,
   includePlanning = true,
-): Promise<ActionResult<{ imported: number; skipped: number }>> {
+  logEstimatedTime = true,
+): Promise<ActionResult<{ imported: number; skipped: number; sessionsLogged: number; secondsLogged: number }>> {
   return runUserListImport(
     userIdOrUrl,
     "Enter your numeric Bookmeter user ID or profile URL.",
     "Bookmeter",
     (clean) => fetchBookmeterUserList(clean, includePlanning),
+    logEstimatedTime,
   );
 }
 
@@ -154,7 +268,8 @@ export async function importBookmeterAction(
 export async function importMalUserAction(
   username: string,
   includePlanning = true,
-): Promise<ActionResult<{ imported: number; skipped: number; unmatched: number }>> {
+  logEstimatedTime = true,
+): Promise<ActionResult<{ imported: number; skipped: number; unmatched: number; sessionsLogged: number; secondsLogged: number }>> {
   const user = await requireUser();
   if (!bulkImportLimiter(user.id).allowed) {
     return { ok: false, error: "Please wait a minute before starting another import." };
@@ -167,7 +282,7 @@ export async function importMalUserAction(
     if (matched.length === 0) {
       return { ok: false, error: `No public MyAnimeList entries found for "${clean}".` };
     }
-    const counts = await saveImportedList(user.id, matched);
+    const counts = await saveImportedList(user, matched, logEstimatedTime);
     return { ok: true, data: { ...counts, unmatched } };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : "Could not import from MyAnimeList." };
@@ -178,7 +293,8 @@ export async function importMalUserAction(
 export async function importMalXmlAction(
   xmlText: string,
   includePlanning = true,
-): Promise<ActionResult<{ imported: number; skipped: number; unmatched: number }>> {
+  logEstimatedTime = true,
+): Promise<ActionResult<{ imported: number; skipped: number; unmatched: number; sessionsLogged: number; secondsLogged: number }>> {
   const user = await requireUser();
   if (!bulkImportLimiter(user.id).allowed) {
     return { ok: false, error: "Please wait a minute before starting another import." };
@@ -197,11 +313,27 @@ export async function importMalXmlAction(
     if (matched.length === 0) {
       return { ok: false, error: "None of the entries in that file could be matched." };
     }
-    const counts = await saveImportedList(user.id, matched);
+    const counts = await saveImportedList(user, matched, logEstimatedTime);
     return { ok: true, data: { ...counts, unmatched } };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : "Could not import MyAnimeList XML." };
   }
+}
+
+/** Estimates and logs historical sessions for completed/in-progress library titles that have zero logged sessions. */
+export async function backfillLibraryHoursAction(): Promise<ActionResult<{ sessionsLogged: number; secondsLogged: number }>> {
+  const user = await requireUser();
+  if (!bulkImportLimiter(user.id).allowed) {
+    return { ok: false, error: "Please wait a minute before starting another import." };
+  }
+  const res = await backfillUserLibraryHours(db, user.id);
+  revalidatePath("/library");
+  revalidatePath("/dashboard");
+  revalidatePath("/stats");
+  revalidatePath("/log");
+  revalidatePath("/ranking");
+  if (user.username) revalidatePath(`/u/${user.username}`);
+  return { ok: true, data: { sessionsLogged: res.sessionsLogged, secondsLogged: res.secondsLogged } };
 }
 
 /** Imports immersion sessions from an immersionlog CSV, Toggl Detailed CSV, or generic spreadsheet. */

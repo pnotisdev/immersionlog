@@ -5,6 +5,7 @@ import { useState, useTransition, type ChangeEvent, type FormEvent } from "react
 import { FileUp, Loader2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import {
+  backfillLibraryHoursAction,
   importAniListAction,
   importBookmeterAction,
   importJsonBackupAction,
@@ -14,6 +15,7 @@ import {
   importSessionsCsvAction,
   importVndbAction,
 } from "@/actions/bulk-import";
+import { formatDuration } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -61,10 +63,11 @@ function BulkImportBody({ onDone }: { onDone: () => void }) {
   const [nativelyUser, setNativelyUser] = useState("");
   const [bookmeterUser, setBookmeterUser] = useState("");
   const [includePlanning, setIncludePlanning] = useState(false);
+  const [logEstimatedTime, setLogEstimatedTime] = useState(true);
 
   function submitListAction(
     action: () => Promise<
-      | { ok: true; data: { imported: number; skipped: number; unmatched?: number } }
+      | { ok: true; data: { imported: number; skipped: number; unmatched?: number; sessionsLogged?: number; secondsLogged?: number } }
       | { ok: false; error: string }
     >,
   ) {
@@ -74,8 +77,14 @@ function BulkImportBody({ onDone }: { onDone: () => void }) {
         toast.error(res.error);
         return;
       }
-      const { imported, skipped, unmatched } = res.data;
-      const notes = [skipped ? `${skipped} already in library` : null, unmatched ? `${unmatched} unmatched` : null].filter(Boolean).join(", ");
+      const { imported, skipped, unmatched, secondsLogged } = res.data;
+      const notes = [
+        secondsLogged && secondsLogged > 0 ? `logged ~${formatDuration(secondsLogged)}` : null,
+        skipped ? `${skipped} already in library` : null,
+        unmatched ? `${unmatched} unmatched` : null,
+      ]
+        .filter(Boolean)
+        .join(", ");
       toast.success(`Imported ${imported} ${imported === 1 ? "title" : "titles"}${notes ? ` (${notes})` : ""}`);
       router.refresh();
       onDone();
@@ -84,27 +93,27 @@ function BulkImportBody({ onDone }: { onDone: () => void }) {
 
   function submitAniList(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    submitListAction(() => importAniListAction(aniUser, includePlanning));
+    submitListAction(() => importAniListAction(aniUser, includePlanning, logEstimatedTime));
   }
 
   function submitMalUser(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    submitListAction(() => importMalUserAction(malUser, includePlanning));
+    submitListAction(() => importMalUserAction(malUser, includePlanning, logEstimatedTime));
   }
 
   function submitVndb(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    submitListAction(() => importVndbAction(vndbUser, includePlanning));
+    submitListAction(() => importVndbAction(vndbUser, includePlanning, logEstimatedTime));
   }
 
   function submitLearnNatively(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    submitListAction(() => importLearnNativelyAction(nativelyUser, includePlanning));
+    submitListAction(() => importLearnNativelyAction(nativelyUser, includePlanning, logEstimatedTime));
   }
 
   function submitBookmeter(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    submitListAction(() => importBookmeterAction(bookmeterUser, includePlanning));
+    submitListAction(() => importBookmeterAction(bookmeterUser, includePlanning, logEstimatedTime));
   }
 
   async function onMalFile(e: ChangeEvent<HTMLInputElement>) {
@@ -116,14 +125,37 @@ function BulkImportBody({ onDone }: { onDone: () => void }) {
     }
     const text = await file.text();
     startTransition(async () => {
-      const res = await importMalXmlAction(text, includePlanning);
+      const res = await importMalXmlAction(text, includePlanning, logEstimatedTime);
       if (!res.ok) {
         toast.error(res.error);
         return;
       }
-      const { imported, skipped, unmatched } = res.data;
-      const notes = [skipped ? `${skipped} already in library` : null, unmatched ? `${unmatched} unmatched` : null].filter(Boolean).join(", ");
+      const { imported, skipped, unmatched, secondsLogged } = res.data;
+      const notes = [
+        secondsLogged > 0 ? `logged ~${formatDuration(secondsLogged)}` : null,
+        skipped ? `${skipped} already in library` : null,
+        unmatched ? `${unmatched} unmatched` : null,
+      ]
+        .filter(Boolean)
+        .join(", ");
       toast.success(`Imported ${imported} ${imported === 1 ? "title" : "titles"}${notes ? ` (${notes})` : ""}`);
+      router.refresh();
+      onDone();
+    });
+  }
+
+  function backfillHours() {
+    startTransition(async () => {
+      const res = await backfillLibraryHoursAction();
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      if (res.data.sessionsLogged === 0) {
+        toast("All your completed and active titles already have time logged.");
+      } else {
+        toast.success(`Logged ~${formatDuration(res.data.secondsLogged)} across ${res.data.sessionsLogged} ${res.data.sessionsLogged === 1 ? "title" : "titles"}`);
+      }
       router.refresh();
       onDone();
     });
@@ -183,7 +215,8 @@ function BulkImportBody({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <Tabs defaultValue="backup" className="mt-1">
+    <>
+      <Tabs defaultValue="backup" className="mt-1">
       <TabsList className="h-auto w-full flex-wrap gap-1">
         <TabsTrigger value="backup" className="flex-1">
           Backup
@@ -251,7 +284,7 @@ function BulkImportBody({ onDone }: { onDone: () => void }) {
               required
               disabled={pending}
             />
-            <p className="text-xs text-muted-foreground">Imports up to 250 anime, manga, and light novels from your public AniList profile.</p>
+            <p className="text-xs text-muted-foreground">Imports up to 1,000 anime, manga, and light novels from your public AniList profile.</p>
           </div>
           <label className="flex items-center gap-2 text-sm text-muted-foreground">
             <input
@@ -263,6 +296,7 @@ function BulkImportBody({ onDone }: { onDone: () => void }) {
             />
             Include &ldquo;Planning&rdquo; entries
           </label>
+          <EstimatedHoursCheckbox checked={logEstimatedTime} onChange={setLogEstimatedTime} disabled={pending} />
           <Button type="submit" disabled={pending || !aniUser.trim()}>
             {pending ? <Loader2 className="animate-spin" /> : <Upload />}
             {pending ? "Importing…" : "Import from AniList"}
@@ -295,6 +329,7 @@ function BulkImportBody({ onDone }: { onDone: () => void }) {
               />
               Include &ldquo;Plan to Watch / Read&rdquo; entries
             </label>
+            <EstimatedHoursCheckbox checked={logEstimatedTime} onChange={setLogEstimatedTime} disabled={pending} />
             <Button type="submit" disabled={pending || !malUser.trim()}>
               {pending ? <Loader2 className="animate-spin" /> : <Upload />}
               {pending ? "Importing…" : "Import by MAL username"}
@@ -310,7 +345,7 @@ function BulkImportBody({ onDone }: { onDone: () => void }) {
           <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-line-strong px-4 py-6 text-center transition-colors hover:bg-muted/50">
             {pending ? <Loader2 className="size-5 animate-spin text-primary" /> : <FileUp className="size-5 text-muted-foreground" />}
             <span className="text-sm font-medium">{pending ? "Importing MAL list…" : "Choose MAL .xml file"}</span>
-            <span className="text-xs text-dim">Max 10 MB · Up to 250 titles</span>
+            <span className="text-xs text-dim">Max 10 MB · Up to 1,000 titles</span>
             <input type="file" accept=".xml,text/xml,application/xml" onChange={onMalFile} disabled={pending} className="sr-only" />
           </label>
         </div>
@@ -328,7 +363,7 @@ function BulkImportBody({ onDone }: { onDone: () => void }) {
               required
               disabled={pending}
             />
-            <p className="text-xs text-muted-foreground">Imports up to 250 visual novels and votes from your public VNDB list.</p>
+            <p className="text-xs text-muted-foreground">Imports up to 1,000 visual novels and votes from your public VNDB list.</p>
           </div>
           <label className="flex items-center gap-2 text-sm text-muted-foreground">
             <input
@@ -340,6 +375,7 @@ function BulkImportBody({ onDone }: { onDone: () => void }) {
             />
             Include &ldquo;Wishlist&rdquo; entries
           </label>
+          <EstimatedHoursCheckbox checked={logEstimatedTime} onChange={setLogEstimatedTime} disabled={pending} />
           <Button type="submit" disabled={pending || !vndbUser.trim()}>
             {pending ? <Loader2 className="animate-spin" /> : <Upload />}
             {pending ? "Importing…" : "Import from VNDB"}
@@ -371,6 +407,7 @@ function BulkImportBody({ onDone }: { onDone: () => void }) {
             />
             Include &ldquo;Wish list&rdquo; entries
           </label>
+          <EstimatedHoursCheckbox checked={logEstimatedTime} onChange={setLogEstimatedTime} disabled={pending} />
           <Button type="submit" disabled={pending || !nativelyUser.trim()}>
             {pending ? <Loader2 className="animate-spin" /> : <Upload />}
             {pending ? "Importing…" : "Import from LearnNatively"}
@@ -402,6 +439,7 @@ function BulkImportBody({ onDone }: { onDone: () => void }) {
             />
             Include &ldquo;読みたい本&rdquo; (Planning) shelf
           </label>
+          <EstimatedHoursCheckbox checked={logEstimatedTime} onChange={setLogEstimatedTime} disabled={pending} />
           <Button type="submit" disabled={pending || !bookmeterUser.trim()}>
             {pending ? <Loader2 className="animate-spin" /> : <Upload />}
             {pending ? "Importing…" : "Import from Bookmeter"}
@@ -409,5 +447,42 @@ function BulkImportBody({ onDone }: { onDone: () => void }) {
         </form>
       </TabsContent>
     </Tabs>
+
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs text-muted-foreground">
+      <span>Already imported your library without hours?</span>
+      <Button type="button" variant="outline" size="sm" onClick={backfillHours} disabled={pending}>
+        {pending && <Loader2 className="animate-spin" />}
+        Estimate hours for unlogged titles
+      </Button>
+    </div>
+    </>
+  );
+}
+
+function EstimatedHoursCheckbox({
+  checked,
+  onChange,
+  disabled,
+}: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  disabled: boolean;
+}) {
+  return (
+    <label className="flex items-start gap-2 text-sm text-muted-foreground">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        disabled={disabled}
+        className="mt-0.5 size-4 rounded border-input accent-primary"
+      />
+      <span className="grid gap-0.5">
+        <span>Log estimated hours for completed &amp; in-progress titles</span>
+        <span className="text-xs text-dim">
+          Adds historical sessions from episodes, VN length, or reading progress without affecting streaks or this month&apos;s ranking.
+        </span>
+      </span>
+    </label>
   );
 }
