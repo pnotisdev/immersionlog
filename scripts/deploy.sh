@@ -71,6 +71,9 @@ chmod 644 "$UPSTREAM_CONF"
 nginx -t
 nginx -s reload
 
+echo "==> Clearing nginx public page/OG cache..."
+rm -rf /var/cache/nginx/immersionlog/*
+
 echo "==> Draining in-flight requests on $OLD_SLOT (:$OLD_PORT)..."
 sleep 3
 
