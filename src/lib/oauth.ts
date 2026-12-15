@@ -224,7 +224,16 @@ export interface McpPrincipal {
   grantId: string;
   clientId: string;
   scopes: string[];
-  user: { id: string; name: string; username: string | null; timezone: string };
+  user: {
+    id: string;
+    name: string;
+    username: string | null;
+    timezone: string;
+    /** 18+ setting and muted tags: recommendations follow them like Discover does. */
+    nsfwMode?: string | null;
+    showAdultCovers?: boolean | null;
+    mutedTags?: string[];
+  };
 }
 
 /** The user behind an access token, or null if it's unknown, expired, revoked or the user is banned. */
@@ -247,7 +256,7 @@ export async function verifyAccessToken(token: string): Promise<McpPrincipal | n
     grantId: row.grant.id,
     clientId: row.grant.clientId,
     scopes: row.grant.scope.split(" "),
-    user: { id: u.id, name: u.name, username: u.username ?? null, timezone: u.timezone || "UTC" },
+    user: { id: u.id, name: u.name, username: u.username ?? null, timezone: u.timezone || "UTC", nsfwMode: u.nsfwMode, showAdultCovers: u.showAdultCovers, mutedTags: u.mutedTags },
   };
 }
 

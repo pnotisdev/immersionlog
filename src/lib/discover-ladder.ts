@@ -4,8 +4,7 @@
  */
 import "server-only";
 import { db as defaultDb, type Db } from "@/db";
-import { type CatalogItem, type CatalogViewer, searchCatalog } from "@/lib/discover-catalog";
-import type { CatalogMedium } from "@/lib/discover-filters";
+import { type CatalogItem, type CatalogViewer, type DeckMedium, searchCatalog } from "@/lib/discover-catalog";
 
 export const LADDER_STEPS = 6;
 export const LADDER_SPAN = 1;
@@ -14,7 +13,7 @@ export const DEFAULT_START = 1.2;
 const CANDIDATES = 8;
 
 export interface LadderOptions {
-  medium: CatalogMedium;
+  medium: DeckMedium;
   start: number;
   tags?: string[];
   /** "Shuffle": which of each step's best candidates to take. */

@@ -13,7 +13,7 @@ import { sql, type SQL } from "drizzle-orm";
 import { db as defaultDb, type Db } from "@/db";
 import { markCover } from "@/lib/adult-cover";
 import { AROUND_LEVEL, type CatalogFilters, type CatalogMedium, DEFAULT_FILTERS, LENGTH_BOUNDS } from "@/lib/discover-filters";
-import { JITEN_ADULT_GENRE, jitenGenreId } from "@/lib/jiten-genres";
+import { JITEN_ADULT_GENRE, JITEN_GENRES, jitenGenreId } from "@/lib/jiten-genres";
 import type { NsfwMode } from "@/lib/nsfw";
 import { compactTitle, JITEN_TO_TYPE, jitenDeckUrl } from "@/lib/sources/jiten-deck";
 import { cleanDescription, type SearchResult } from "@/lib/sources/types";
@@ -60,6 +60,8 @@ export interface CatalogItem {
   vnLengthMinutes: number | null;
   platforms: string[];
   tags: string[];
+  /** Jiten's genres by name. */
+  genres: string[];
   learners: number;
   communityDifficulty: { average: number; votes: number } | null;
 }
@@ -71,7 +73,24 @@ export interface CatalogPage {
   pages: number;
 }
 
-const JITEN_TYPES: Record<CatalogMedium, number[]> = { anime: [1], manga: [9], visual_novel: [7], light_novel: [4, 8] };
+/** The explorers' media, plus what the mirror also holds and only the MCP server (src/lib/mcp) searches. */
+export const DECK_MEDIA = ["anime", "manga", "visual_novel", "light_novel", "series", "movie", "book", "game", "audio", "youtube"] as const;
+export type DeckMedium = (typeof DECK_MEDIA)[number];
+
+export const JITEN_TYPES: Record<DeckMedium, number[]> = {
+  anime: [1],
+  manga: [9],
+  visual_novel: [7],
+  light_novel: [4, 8],
+  series: [2],
+  movie: [3],
+  book: [5],
+  game: [6],
+  audio: [10],
+  youtube: [11],
+};
+/** Which explorer's length bands fit a medium that has none of its own. */
+const LENGTH_LIKE: Partial<Record<DeckMedium, CatalogMedium>> = { series: "anime", book: "light_novel", game: "visual_novel" };
 const json = (v: unknown) => sql`${JSON.stringify(v)}::jsonb`;
 const list = (values: (string | number)[]) => sql.join(values.map((v) => sql`${v}`), sql`, `);
 const arr = (col: SQL) => sql`(case when jsonb_typeof(${col}) = 'array' then ${col} else '[]'::jsonb end)`;
@@ -80,7 +99,7 @@ const arr = (col: SQL) => sql`(case when jsonb_typeof(${col}) = 'array' then ${c
  * Normalized rows for a medium. Jiten decks first; for visual novels also every mirrored
  * VNDB entry Jiten hasn't parsed. Each deck takes one VNDB id even when it links several.
  */
-function base(medium: CatalogMedium): SQL {
+function base(medium: DeckMedium): SQL {
   const deckColumns = sql`
     d.deck_id, d.media_type, d.original_title, d.romaji_title, d.english_title, d.description,
     d.release_date::text as release_date, d.difficulty_raw, d.character_count, d.unique_word_count, d.unique_kanji_count,
@@ -149,11 +168,13 @@ const linkedItem = (cond: SQL) => sql`exists (
 
 const episodes = sql`greatest(b.children_deck_count, 1)`;
 
-function lengthFilter(medium: CatalogMedium, band: NonNullable<CatalogFilters["length"]>): SQL {
-  const [a, b, c] = LENGTH_BOUNDS[medium];
+function lengthFilter(medium: DeckMedium, band: NonNullable<CatalogFilters["length"]>): SQL {
+  const like = LENGTH_LIKE[medium] ?? (medium in LENGTH_BOUNDS ? (medium as CatalogMedium) : null);
+  if (!like) return sql`true`;
+  const [a, b, c] = LENGTH_BOUNDS[like];
   const range = (value: SQL) =>
     band === "short" ? sql`${value} < ${a}` : band === "medium" ? sql`${value} >= ${a} and ${value} < ${b}` : band === "long" ? sql`${value} >= ${b} and ${value} < ${c}` : sql`${value} >= ${c}`;
-  if (medium === "anime") return range(episodes);
+  if (like === "anime") return range(episodes);
   if (medium !== "visual_novel") return range(sql`b.character_count`);
   const buckets = { short: [1, 2], medium: [3], long: [4], epic: [5] }[band];
   return sql`case when b.character_count is not null then ${range(sql`b.character_count`)} else b.length_bucket in (${list(buckets)}) end`;
@@ -161,7 +182,7 @@ function lengthFilter(medium: CatalogMedium, band: NonNullable<CatalogFilters["l
 
 const SEASON_MONTHS: Record<string, [string, string]> = { WINTER: ["01-01", "03-31"], SPRING: ["04-01", "06-30"], SUMMER: ["07-01", "09-30"], FALL: ["10-01", "12-31"] };
 
-export function buildWhere(medium: CatalogMedium, f: CatalogFilters, viewer: CatalogViewer): SQL {
+export function buildWhere(medium: DeckMedium, f: CatalogFilters, viewer: CatalogViewer): SQL {
   const where: SQL[] = [sql`true`];
   const allowAdult = viewer.mode !== "safe";
   const nsfw = allowAdult ? f.nsfw : "safe";
@@ -310,6 +331,7 @@ interface Row extends Record<string, unknown> {
   length_bucket: number | null;
   length_minutes: number | null;
   platforms: string[] | null;
+  genres: number[] | null;
   jtags: { name: string; percentage: number }[];
   vtags: { name: string; category: string; spoiler: number; rating: number }[];
   link: string | null;
@@ -360,6 +382,7 @@ function toItem(r: Row): CatalogItem {
     vnLengthMinutes: numeric(r.length_minutes),
     platforms: r.platforms ?? [],
     tags: [...new Map(tags.map((t) => [t.toLowerCase(), t])).values()],
+    genres: (r.genres ?? []).map((g) => JITEN_GENRES[g]).filter(Boolean),
     learners: Number(r.learners ?? 0),
     communityDifficulty: votes > 0 ? { average: Number(r.avg_vote), votes } : null,
   };
@@ -380,7 +403,7 @@ export function rowsOf<T>(res: unknown): T[] {
 }
 
 /** Rows of `medium` matching `where` (over the alias b), best `order` first. */
-async function select(database: Db, medium: CatalogMedium, where: SQL, order: SQL, limit: number, offset: number, sortByCommunity: boolean): Promise<CatalogItem[]> {
+async function select(database: Db, medium: DeckMedium, where: SQL, order: SQL, limit: number, offset: number, sortByCommunity: boolean): Promise<CatalogItem[]> {
   const linkCol = sql`
     (select l.source || '|' || l.source_id from jiten_deck_links l
       where l.deck_id = b.deck_id and l.source in ('anilist', 'jikan') and l.source_id is not null
@@ -417,7 +440,7 @@ async function select(database: Db, medium: CatalogMedium, where: SQL, order: SQ
 }
 
 export async function searchCatalog(
-  medium: CatalogMedium,
+  medium: DeckMedium,
   filters: Partial<CatalogFilters>,
   viewer: CatalogViewer,
   opts: { pageSize?: number; withTotal?: boolean } = {},
@@ -439,7 +462,7 @@ export async function searchCatalog(
 }
 
 /** The same rows by key, e.g. for the compare tray. Titles this viewer may not see are left out. */
-export async function catalogByKeys(medium: CatalogMedium, keys: string[], viewer: CatalogViewer, database: Db = defaultDb): Promise<CatalogItem[]> {
+export async function catalogByKeys(medium: DeckMedium, keys: string[], viewer: CatalogViewer, database: Db = defaultDb): Promise<CatalogItem[]> {
   const decks = keys.filter((k) => /^deck:\d{1,9}$/.test(k)).map((k) => Number(k.slice(5)));
   const vns = keys.filter((k) => /^vndb:v\d{1,7}$/.test(k)).map((k) => k.slice(5));
   if (!decks.length && !vns.length) return [];

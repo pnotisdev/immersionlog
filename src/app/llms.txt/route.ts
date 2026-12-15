@@ -43,7 +43,7 @@ export async function GET() {
     "## Optional Integrations",
     `- Browser extension: Auto-tracks active tabs on YouTube, Netflix, Syosetu, Kakuyomu, ッツ Reader, Mokuro, MangaDex, asbplayer, and Jimaku`,
     `- Local AnkiConnect: Syncs daily Anki reviews, study time, due cards, and mature cards from Anki Desktop (127.0.0.1:8765)`,
-    `- Claude / MCP connector (${base}/api/mcp): OAuth 2.1 + PKCE MCP server with read tools and optional write tools (log_session, start_timer, stop_timer, pause_timer, resume_timer)`,
+    `- Claude / MCP connector (${base}/api/mcp): OAuth 2.1 + PKCE MCP server that lets an AI assistant recommend what to watch or read next from your level, reading speed and library (get_learner_profile, get_recommendations, search_discover, get_title_details, compare_titles, build_immersion_ladder), with read tools for stats, goals and study, and optional write tools (log_session, start_timer, stop_timer, pause_timer, resume_timer)`,
   ];
 
   return new Response(`${lines.join("\n")}\n`, {

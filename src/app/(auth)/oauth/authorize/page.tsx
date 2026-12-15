@@ -7,12 +7,13 @@ import { getSession } from "@/lib/session";
 
 export const metadata = { title: "Connect an app", robots: { index: false, follow: false } };
 
-/** What a grant reaches, shown on the consent screen. Keep in step with src/lib/mcp-tools.ts. */
+/** What a grant reaches, shown on the consent screen. Keep in step with src/lib/mcp-tools.ts and src/lib/mcp. */
 const CAN_READ = [
   "Your immersion stats, streaks and totals",
   "Your logged sessions, including their notes",
   "Your library, goals and milestones",
   "Your grammar and kanji review progress",
+  "Your Discover picks, level, reading speed and content settings",
 ];
 const CAN_WRITE = ["Start, pause, resume, and stop your live timer", "Log new immersion sessions on your behalf"];
 const CANNOT = [
