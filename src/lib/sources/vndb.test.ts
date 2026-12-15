@@ -3,7 +3,7 @@ import { isAdultCover, isRestrictedCover, publicCover } from "@/lib/adult-cover"
 
 vi.mock("@/lib/vndb-catalog", () => ({ rememberVns: vi.fn(), getVnRecords: vi.fn(async () => new Map()), vndbIdOf: vi.fn(async () => null) }));
 
-const { rememberVns } = await import("@/lib/vndb-catalog");
+const { getVnRecords, rememberVns } = await import("@/lib/vndb-catalog");
 const { EMPTY_RELEASES, fetchVndbReleaseSummary, isAdultVn, parseScreenshots, parseVnTags, searchVndb, summarizeReleases, toVnRecord, vnToResult } = await import("./vndb");
 type VndbVn = Parameters<typeof toVnRecord>[0];
 type Release = Parameters<typeof summarizeReleases>[0][number];
@@ -169,5 +169,15 @@ describe("requests", () => {
     expect((await searchVndb("x")).results.map((r) => r.sourceId)).toEqual(["v2"]);
     expect((await searchVndb("x", { allowAdult: true })).results.map((r) => r.sourceId)).toEqual(["v1", "v2"]);
     expect(rememberVns).toHaveBeenCalled();
+  });
+
+  it("search skips /kana/release for VNs already present in the local mirror", async () => {
+    const cached = toVnRecord(vn({ id: "v2" }), { ...EMPTY_RELEASES, hasAllAgesRelease: true });
+    vi.mocked(getVnRecords).mockResolvedValueOnce(new Map([["v2", cached]]));
+    const bodies = stub({ vn: [vn({ id: "v2" })] });
+    const res = await searchVndb("x");
+    expect(res.results.map((r) => r.sourceId)).toEqual(["v2"]);
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0].url).toMatch(/\/vn$/);
   });
 });

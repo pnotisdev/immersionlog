@@ -21,6 +21,7 @@ import {
 } from "@/db/schema";
 import type { ListSort } from "@/lib/lists";
 import { canView, type List } from "@/lib/list-service";
+import { MEDIA_TYPE_META } from "@/lib/media";
 import { allowsAdult, type NsfwMode } from "@/lib/nsfw";
 import type { JitenStats } from "@/lib/sources/types";
 import { getVnRecords } from "@/lib/vndb-catalog";
@@ -347,6 +348,9 @@ export interface ListInsights {
   characters: number;
   /** How many titles the character total covers. */
   counted: number;
+  /** Characters across reading media only (excludes anime/movie/video subtitle counts). */
+  readingCharacters: number;
+  readingCounted: number;
   progress: Record<"finished" | "active" | "planning" | "none", number>;
 }
 
@@ -356,6 +360,7 @@ export function listInsights(items: ListItemView[]): ListInsights {
   const scored = items.map((i) => i.difficulty).filter((d): d is number => d != null).sort((a, b) => a - b);
   const mid = Math.floor(scored.length / 2);
   const counted = items.filter((i) => i.characterCount != null);
+  const readingCounted = counted.filter((i) => MEDIA_TYPE_META[i.type].group === "reading");
   const progress = { finished: 0, active: 0, planning: 0, none: 0 };
   for (const i of items) {
     if (i.status === "finished") progress.finished++;
@@ -370,6 +375,8 @@ export function listInsights(items: ListItemView[]): ListInsights {
       : null,
     characters: counted.reduce((a, i) => a + i.characterCount!, 0),
     counted: counted.length,
+    readingCharacters: readingCounted.reduce((a, i) => a + i.characterCount!, 0),
+    readingCounted: readingCounted.length,
     progress,
   };
 }

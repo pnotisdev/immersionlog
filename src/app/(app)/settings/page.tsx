@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { account as accountTable, user as userTable } from "@/db/schema";
+import { account as accountTable, user as userTable, userDismissedMedia } from "@/db/schema";
 import { autoBanner, getBannerChoice, listBannerOptions, resolveBanner } from "@/lib/banner-queries";
 import { getTopItems } from "@/lib/queries";
 import { mutedTagsOf, nsfwModeOf } from "@/lib/nsfw";
@@ -23,7 +23,7 @@ export default async function SettingsPage() {
   const user = await requireUser();
   // profileLinks (and, defensively, bio) aren't part of better-auth's session shape —
   // only additionalFields are — so they're read straight from the row.
-  const [row, bannerChoice, bannerOptions, top, credential, extensionKeys, grants] = await Promise.all([
+  const [row, bannerChoice, bannerOptions, top, credential, extensionKeys, grants, dismissedCount] = await Promise.all([
     db.query.user.findFirst({
       where: eq(userTable.id, user.id),
       columns: { bio: true, profileLinks: true },
@@ -37,6 +37,7 @@ export default async function SettingsPage() {
     }),
     countExtensionKeys(user.id),
     listGrants(user.id),
+    db.$count(userDismissedMedia, eq(userDismissedMedia.userId, user.id)),
   ]);
   return (
     <div>
@@ -59,6 +60,7 @@ export default async function SettingsPage() {
           streakGraceEnabled: user.streakGraceEnabled ?? true,
           nsfwMode: nsfwModeOf(user),
           mutedTags: mutedTagsOf(user),
+          dismissedCount,
           bio: row?.bio ?? "",
           profileLinks: row?.profileLinks ?? [],
         }}

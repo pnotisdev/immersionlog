@@ -47,8 +47,13 @@ export default async function MediumPage(props: PageProps<"/discover/[medium]">)
 
   const viewer = await getCatalogViewer(user);
   const allowAdult = allowsAdult(viewer.mode);
-  const parsed = parseFilters(medium, await props.searchParams);
-  const filters: CatalogFilters = { ...parsed, nsfw: allowAdult ? parsed.nsfw : "safe", aroundLevel: parsed.aroundLevel && viewer.level != null };
+  const defaultNsfw = allowAdult ? ("all" as const) : ("safe" as const);
+  const parsed = parseFilters(medium, await props.searchParams, { defaultNsfw });
+  const filters: CatalogFilters = {
+    ...parsed,
+    nsfw: allowAdult ? parsed.nsfw : "safe",
+    aroundLevel: parsed.aroundLevel && viewer.level != null,
+  };
   const { items, total, page, pages } = await searchCatalog(medium, filters, viewer);
 
   return (
@@ -88,7 +93,7 @@ export default async function MediumPage(props: PageProps<"/discover/[medium]">)
       {pages > 1 && (
         <nav aria-label="Pages" className="mt-8 flex items-center justify-center gap-4 text-sm">
           {page > 1 && (
-            <Link href={discoverHref(medium, { ...filters, page: page - 1 })} rel="prev" className="text-primary hover:underline">
+            <Link href={discoverHref(medium, { ...filters, page: page - 1 }, { defaultNsfw })} rel="prev" className="text-primary hover:underline">
               Previous
             </Link>
           )}
@@ -96,7 +101,7 @@ export default async function MediumPage(props: PageProps<"/discover/[medium]">)
             Page {page} of {pages}
           </span>
           {page < pages && (
-            <Link href={discoverHref(medium, { ...filters, page: page + 1 })} rel="next" className="text-primary hover:underline">
+            <Link href={discoverHref(medium, { ...filters, page: page + 1 }, { defaultNsfw })} rel="next" className="text-primary hover:underline">
               Next
             </Link>
           )}

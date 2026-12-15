@@ -108,7 +108,7 @@ export default async function DiscoverPage(props: PageProps<"/discover">) {
       </Suspense>
 
       <Suspense fallback={<ShelfSkeleton />}>
-        <YouTubeShelf owned={owned} />
+        <YouTubeShelf owned={owned} hideOwned={hideOwned} />
       </Suspense>
 
       {popular.length > 0 && (
@@ -355,8 +355,11 @@ function PickRail({
   );
 }
 
-async function YouTubeShelf({ owned }: { owned: OwnedMediaKeys }) {
-  const picks = await getYouTubeLearnerPicks(undefined, undefined, 16);
+async function YouTubeShelf({ owned, hideOwned }: { owned: OwnedMediaKeys; hideOwned: boolean }) {
+  const all = await getYouTubeLearnerPicks(undefined, undefined, 16);
+  const picks = hideOwned
+    ? all.filter((p) => !owned.sourceKeys.has(`${p.result.source}:${p.result.sourceId}`) && !owned.sourceKeys.has(`jiten:${p.deckId}`))
+    : all;
   if (picks.length < 3) return null;
   return (
     <Rail

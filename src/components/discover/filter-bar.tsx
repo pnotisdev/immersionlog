@@ -120,10 +120,12 @@ export function FilterBar({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const id = useId();
-  const chips = activeChips(f);
+  const defaultNsfw = allowAdult ? ("all" as const) : ("safe" as const);
+  const urlOpts = { defaultNsfw };
+  const chips = activeChips(f, urlOpts);
   const [open, setOpen] = useState(false);
 
-  const apply = (patch: Partial<CatalogFilters>) => startTransition(() => router.push(discoverHref(medium, { ...f, page: 1, ...patch }), { scroll: false }));
+  const apply = (patch: Partial<CatalogFilters>) => startTransition(() => router.push(discoverHref(medium, { ...f, page: 1, ...patch }, urlOpts), { scroll: false }));
   const pick = <K extends keyof CatalogFilters>(key: K) => (v: string) => apply({ [key]: v === "" ? null : v } as Partial<CatalogFilters>);
 
   function search(e: FormEvent<HTMLFormElement>) {
@@ -169,7 +171,7 @@ export function FilterBar({
         <Button variant="outline" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-controls={id}>
           <SlidersHorizontal /> More filters
         </Button>
-        <SaveFilterButton medium={medium} filters={f} />
+        <SaveFilterButton medium={medium} filters={f} defaultNsfw={defaultNsfw} />
       </div>
 
       <div id={id} hidden={!open} className="grid gap-5 rounded-lg border border-border bg-surface p-4">
@@ -259,7 +261,7 @@ export function FilterBar({
           {chips.map((c) => (
             <li key={c.key}>
               <Link
-                href={discoverHref(medium, c.without)}
+                href={discoverHref(medium, c.without, urlOpts)}
                 scroll={false}
                 aria-label={`Remove filter: ${c.label}`}
                 className="inline-flex items-center gap-1 rounded-sm border border-primary bg-accent px-2 py-0.5 text-xs text-accent-foreground outline-none hover:border-destructive focus-visible:ring-2 focus-visible:ring-ring"
@@ -269,7 +271,7 @@ export function FilterBar({
             </li>
           ))}
           <li>
-            <Link href={discoverHref(medium, { ...DEFAULT_FILTERS, sort: f.sort })} scroll={false} className="px-1.5 text-xs text-muted-foreground hover:text-foreground">
+            <Link href={discoverHref(medium, { ...DEFAULT_FILTERS, nsfw: defaultNsfw, sort: f.sort }, urlOpts)} scroll={false} className="px-1.5 text-xs text-muted-foreground hover:text-foreground">
               Clear all
             </Link>
           </li>
@@ -306,10 +308,10 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
   );
 }
 
-function SaveFilterButton({ medium, filters }: { medium: CatalogMedium; filters: CatalogFilters }) {
+function SaveFilterButton({ medium, filters, defaultNsfw }: { medium: CatalogMedium; filters: CatalogFilters; defaultNsfw: "safe" | "all" }) {
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
-  const query = filtersToQuery({ ...filters, page: 1 });
+  const query = filtersToQuery({ ...filters, page: 1 }, { defaultNsfw });
   if (!query) return null;
 
   function submit(e: FormEvent<HTMLFormElement>) {

@@ -230,6 +230,14 @@ describe("sorting, paging and community numbers", () => {
       ["deck:2", 0],
     ]);
     expect(items[0]).toMatchObject({ difficulty: 3.5, communityDifficulty: { average: 4.5, votes: 2 } });
+
+    const byEasiest = await searchCatalog("anime", { sort: "easiest" }, SAFE, {}, db);
+    expect(byEasiest.items.map((i) => [i.key, i.learners])).toEqual([
+      ["deck:1", 1],
+      ["deck:2", 0],
+      ["deck:3", 2],
+    ]);
+    expect(byEasiest.items[2].communityDifficulty).toEqual({ average: 4.5, votes: 2 });
   });
 
   it("pages with a total and clamps a page past the end", async () => {

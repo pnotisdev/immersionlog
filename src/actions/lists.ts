@@ -4,7 +4,7 @@ import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db";
-import { ENTRY_STATUSES, MEDIA_TYPES, mediaItems } from "@/db/schema";
+import { ENTRY_STATUSES, MEDIA_TYPES, mediaItems, mediaLists } from "@/db/schema";
 import { isAdmin } from "@/lib/admin";
 import { exploreLists, myLists, myListsFor } from "@/lib/list-queries";
 import {
@@ -26,7 +26,7 @@ import {
   updateListFor,
   updateNoteFor,
 } from "@/lib/list-service";
-import type { ListInput } from "@/lib/lists";
+import { listPath, type ListInput } from "@/lib/lists";
 import { nsfwModeOf } from "@/lib/nsfw";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { requireUser } from "@/lib/session";
@@ -46,14 +46,33 @@ async function actor(): Promise<ListActor> {
   return { id: me.id, isAdmin: isAdmin(me), mode: nsfwModeOf(me) };
 }
 
-const refresh = () => revalidatePath("/", "layout");
+async function refresh(slugOrId?: string) {
+  revalidatePath("/lists");
+  revalidatePath("/discover");
+  if (!slugOrId) {
+    revalidatePath("/lists/[slug]", "page");
+    return;
+  }
+  const slug = /^[0-9a-f-]{36}$/i.test(slugOrId)
+    ? (await db.query.mediaLists.findFirst({ where: eq(mediaLists.id, slugOrId), columns: { slug: true } }))?.slug
+    : slugOrId;
+  if (slug) {
+    revalidatePath(listPath(slug));
+    revalidatePath(`${listPath(slug)}/edit`);
+  } else {
+    revalidatePath("/lists/[slug]", "page");
+  }
+}
 
 export async function createList(input: ListInput, mediaItemIds: string[] = []): Promise<ActionResult<{ id: string; slug: string }>> {
   const me = await actor();
   if (!createLimiter(me.id).allowed) return SLOW_DOWN;
   const res = await createListFor(db, me.id, input);
   if (res.ok && mediaItemIds.length) await addItemsFor(db, me.id, res.data.id, mediaItemIds);
-  if (res.ok) refresh();
+  if (res.ok) {
+    await refresh(res.data.slug);
+    revalidatePath("/u", "layout");
+  }
   return res;
 }
 
@@ -61,14 +80,20 @@ export async function updateList(listId: string, input: ListInput): Promise<Acti
   const me = await actor();
   if (!editLimiter(me.id).allowed) return SLOW_DOWN;
   const res = await updateListFor(db, me.id, listId, input);
-  if (res.ok) refresh();
+  if (res.ok) {
+    await refresh(res.data.slug);
+    revalidatePath("/u", "layout");
+  }
   return res;
 }
 
 export async function deleteList(listId: string): Promise<ActionResult> {
   const me = await actor();
   const res = await deleteListFor(db, me.id, listId);
-  if (res.ok) refresh();
+  if (res.ok) {
+    await refresh();
+    revalidatePath("/u", "layout");
+  }
   return res;
 }
 
@@ -87,7 +112,7 @@ export async function addListItem(listId: string, target: ListTarget): Promise<A
   if (!item.ok) return item;
   const res = await addItemsFor(db, me.id, listId, [item.data.mediaItemId]);
   if (!res.ok) return res;
-  refresh();
+  await refresh(listId);
   return { ok: true, data: { mediaItemId: item.data.mediaItemId, ...res.data } };
 }
 
@@ -95,7 +120,7 @@ export async function removeListItem(listId: string, mediaItemId: string): Promi
   const me = await actor();
   if (!editLimiter(me.id).allowed) return SLOW_DOWN;
   const res = await removeItemFor(db, me.id, listId, mediaItemId);
-  if (res.ok) refresh();
+  if (res.ok) await refresh(listId);
   return res;
 }
 
@@ -103,7 +128,7 @@ export async function updateListItemNote(itemId: string, note: string): Promise<
   const me = await actor();
   if (!editLimiter(me.id).allowed) return SLOW_DOWN;
   const res = await updateNoteFor(db, me.id, itemId, String(note));
-  if (res.ok) refresh();
+  if (res.ok) await refresh();
   return res;
 }
 
@@ -113,7 +138,7 @@ export async function reorderListItems(listId: string, orderedItemIds: string[])
   const ids = z.array(z.string().uuid()).max(1000).safeParse(orderedItemIds);
   if (!ids.success) return { ok: false, error: "Invalid order" };
   const res = await reorderFor(db, me.id, listId, ids.data);
-  if (res.ok) refresh();
+  if (res.ok) await refresh(listId);
   return res;
 }
 
@@ -129,20 +154,24 @@ export async function bulkAddFromLibrary(listId: string, filter: LibraryFilter):
   const f = libraryFilterSchema.safeParse(filter);
   if (!f.success) return { ok: false, error: "Invalid filter" };
   const res = await bulkAddFor(db, me.id, listId, f.data);
-  if (res.ok) refresh();
+  if (res.ok) await refresh(listId);
   return res;
 }
 
 export async function toggleListLike(listId: string): Promise<ActionResult<{ on: boolean; count: number }>> {
   const me = await actor();
   if (!reactLimiter(me.id).allowed) return SLOW_DOWN;
-  return toggleLikeFor(db, me, listId);
+  const res = await toggleLikeFor(db, me, listId);
+  if (res.ok) await refresh(listId);
+  return res;
 }
 
 export async function toggleListBookmark(listId: string): Promise<ActionResult<{ on: boolean; count: number }>> {
   const me = await actor();
   if (!reactLimiter(me.id).allowed) return SLOW_DOWN;
-  return toggleBookmarkFor(db, me, listId);
+  const res = await toggleBookmarkFor(db, me, listId);
+  if (res.ok) await refresh(listId);
+  return res;
 }
 
 export async function addListComment(listId: string, input: { body: string; hasSpoiler?: boolean; parentId?: string | null }): Promise<ActionResult<{ id: string; parentId: string | null; createdAt: string }>> {
@@ -150,14 +179,14 @@ export async function addListComment(listId: string, input: { body: string; hasS
   if (!commentLimiter(me.id).allowed) return SLOW_DOWN;
   const res = await addCommentFor(db, me, listId, { body: String(input.body ?? ""), hasSpoiler: input.hasSpoiler, parentId: input.parentId });
   if (!res.ok) return res;
-  refresh();
+  await refresh(listId);
   return { ok: true, data: { ...res.data, createdAt: res.data.createdAt.toISOString() } };
 }
 
 export async function deleteListComment(commentId: string): Promise<ActionResult> {
   const me = await actor();
   const res = await deleteCommentFor(db, me, commentId);
-  if (res.ok) refresh();
+  if (res.ok) await refresh();
   return res;
 }
 
@@ -165,7 +194,11 @@ export async function addListToPlanning(listId: string): Promise<ActionResult<{ 
   const me = await actor();
   if (!createLimiter(me.id).allowed) return SLOW_DOWN;
   const res = await planListFor(db, me, listId);
-  if (res.ok) refresh();
+  if (res.ok) {
+    revalidatePath("/library");
+    revalidatePath("/dashboard");
+    await refresh(listId);
+  }
   return res;
 }
 
@@ -173,7 +206,7 @@ export async function cloneList(listId: string): Promise<ActionResult<{ id: stri
   const me = await actor();
   if (!createLimiter(me.id).allowed) return SLOW_DOWN;
   const res = await cloneListFor(db, me, listId);
-  if (res.ok) refresh();
+  if (res.ok) await refresh(res.data.slug);
   return res;
 }
 

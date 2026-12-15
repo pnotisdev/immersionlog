@@ -380,20 +380,37 @@ export function rowsOf<T>(res: unknown): T[] {
 }
 
 /** Rows of `medium` matching `where` (over the alias b), best `order` first. */
-async function select(database: Db, medium: CatalogMedium, where: SQL, order: SQL, limit: number, offset: number): Promise<CatalogItem[]> {
-  const res = await database.execute(sql`
-    with b as (${base(medium)}), activity as (${community}),
+async function select(database: Db, medium: CatalogMedium, where: SQL, order: SQL, limit: number, offset: number, sortByCommunity: boolean): Promise<CatalogItem[]> {
+  const linkCol = sql`
+    (select l.source || '|' || l.source_id from jiten_deck_links l
+      where l.deck_id = b.deck_id and l.source in ('anilist', 'jikan') and l.source_id is not null
+      order by l.source, l.source_id limit 1) as link`;
+  const joinC = sql`
     c as (select deck_id, vndb_id, count(distinct user_id) as learners, count(value) as votes_count, avg(value) as avg_vote
       from (select deck_id, case when deck_id is null then vndb_id end as vndb_id, user_id, value from activity) a
-      where deck_id is not null or vndb_id is not null group by deck_id, vndb_id)
-    select b.*, c.learners, c.votes_count, c.avg_vote,
-      (select l.source || '|' || l.source_id from jiten_deck_links l
-        where l.deck_id = b.deck_id and l.source in ('anilist', 'jikan') and l.source_id is not null
-        order by l.source, l.source_id limit 1) as link
-    from b left join c on (c.deck_id = b.deck_id) or (c.deck_id is null and c.vndb_id = b.vndb_id)
-    where ${where}
-    order by ${order}
-    limit ${limit} offset ${offset}`);
+      where deck_id is not null or vndb_id is not null group by deck_id, vndb_id)`;
+
+  const res = sortByCommunity
+    ? await database.execute(sql`
+        with b as (${base(medium)}), activity as (${community}), ${joinC}
+        select b.*, c.learners, c.votes_count, c.avg_vote, ${linkCol}
+        from b left join c on (c.deck_id = b.deck_id) or (c.deck_id is null and c.vndb_id = b.vndb_id)
+        where ${where}
+        order by ${order}
+        limit ${limit} offset ${offset}`)
+    : await database.execute(sql`
+        with b as (${base(medium)}),
+        p as (select b.* from b where ${where} order by ${order} limit ${limit} offset ${offset}),
+        activity as (
+          select * from (${community}) act
+          where (act.deck_id is not null and act.deck_id in (select deck_id from p where deck_id is not null))
+             or (act.vndb_id is not null and act.vndb_id in (select vndb_id from p where vndb_id is not null))
+        ),
+        ${joinC}
+        select b.*, c.learners, c.votes_count, c.avg_vote, ${linkCol}
+        from p as b left join c on (c.deck_id = b.deck_id) or (c.deck_id is null and c.vndb_id = b.vndb_id)
+        order by ${order}`);
+
   const items = rowsOf<Row>(res).map(toItem);
   // A title tracked both with and without Jiten stats joins twice; keep the first.
   return [...new Map(items.map((i) => [i.key, i])).values()];
@@ -417,7 +434,7 @@ export async function searchCatalog(
   }
   const pages = opts.withTotal === false ? f.page : Math.max(1, Math.ceil(total / pageSize));
   const page = Math.min(f.page, pages);
-  const items = await select(database, medium, where, orderBy(f.sort, viewer.level), pageSize, (page - 1) * pageSize);
+  const items = await select(database, medium, where, orderBy(f.sort, viewer.level), pageSize, (page - 1) * pageSize, f.sort === "community");
   return { items, total: opts.withTotal === false ? items.length : total, page, pages };
 }
 
@@ -430,6 +447,6 @@ export async function catalogByKeys(medium: CatalogMedium, keys: string[], viewe
   if (decks.length) any.push(sql`b.deck_id in (${list(decks)})`);
   if (vns.length) any.push(sql`b.vndb_id in (${list(vns)})`);
   const gate = buildWhere(medium, { ...DEFAULT_FILTERS, nsfw: "all", includeSequels: true, ignoreMuted: true }, { mode: viewer.mode });
-  const items = await select(database, medium, sql`(${sql.join(any, sql` or `)}) and ${gate}`, sql`b.deck_id, b.vndb_id`, 20, 0);
+  const items = await select(database, medium, sql`(${sql.join(any, sql` or `)}) and ${gate}`, sql`b.deck_id, b.vndb_id`, 20, 0, false);
   return keys.map((k) => items.find((i) => i.key === k)).filter((i): i is CatalogItem => Boolean(i));
 }

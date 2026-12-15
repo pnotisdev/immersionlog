@@ -31,4 +31,15 @@ describe("links and chips", () => {
     expect(chips.map((c) => c.label)).toEqual(["Difficulty up to 1.8", "Comedy", "School"]);
     expect(chips[1].without).toMatchObject({ tags: ["School"], maxDiff: 1.8, page: 1 });
   });
+
+  it("supports defaultNsfw = all for opted-in users", () => {
+    const f = parseFilters("visual_novel", new URLSearchParams(""), { defaultNsfw: "all" });
+    expect(f.nsfw).toBe("all");
+    expect(discoverHref("visual_novel", f, { defaultNsfw: "all" })).toBe("/discover/visual_novel");
+    expect(discoverHref("visual_novel", { ...f, nsfw: "safe" }, { defaultNsfw: "all" })).toBe("/discover/visual_novel?nsfw=safe");
+    const safeChip = activeChips({ ...f, nsfw: "safe" }, { defaultNsfw: "all" });
+    expect(safeChip).toHaveLength(1);
+    expect(safeChip[0].label).toBe("All-ages only");
+    expect(safeChip[0].without.nsfw).toBe("all");
+  });
 });

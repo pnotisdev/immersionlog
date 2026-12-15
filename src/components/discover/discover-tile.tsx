@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { Check, Eye, EyeOff, ListPlus, Loader2, Mic, MicVocal, Plus, Scale, X } from "lucide-react";
+import { Check, Eye, EyeOff, ListPlus, Loader2, Mic, MicVocal, MoreHorizontal, Plus, Scale, X } from "lucide-react";
 import { toast } from "sonner";
 import { dismissTitle, undoDismiss } from "@/actions/discover";
 import { addFromSearch, openMediaFromSource } from "@/actions/library";
@@ -125,6 +125,7 @@ export function DiscoverTile({
   const compare = useCompare();
   // The actions mount on first hover or focus: a page has hundreds of tiles.
   const [armed, setArmed] = useState(false);
+  const [touchOpen, setTouchOpen] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const owned = inLibrary || added;
@@ -192,8 +193,38 @@ export function DiscoverTile({
 
       {/* Beside the button, not inside it: buttons can't nest. Covers the poster area only. */}
       <div className="pointer-events-none absolute inset-x-0 top-0 aspect-[2/3]">
-        {armed && (
-          <div className="absolute top-1.5 right-1.5 flex flex-col gap-1 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 has-aria-expanded:opacity-100">
+        {!touchOpen && (
+          <button
+            type="button"
+            onClick={() => {
+              setArmed(true);
+              setTouchOpen(true);
+            }}
+            aria-label={`Actions for ${item.title}`}
+            aria-expanded={false}
+            className={cn(ACTION, "absolute top-1.5 right-1.5 hidden [@media(hover:none)]:flex")}
+          >
+            <MoreHorizontal className="size-4" />
+          </button>
+        )}
+        {(armed || touchOpen) && (
+          <div
+            className={cn(
+              "absolute top-1.5 right-1.5 flex flex-col gap-1 transition-opacity",
+              touchOpen ? "opacity-100" : "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 has-aria-expanded:opacity-100",
+            )}
+          >
+            {touchOpen && (
+              <button
+                type="button"
+                onClick={() => setTouchOpen(false)}
+                aria-label={`Close actions for ${item.title}`}
+                aria-expanded={true}
+                className={cn(ACTION, "bg-primary text-primary-foreground hidden [@media(hover:none)]:flex")}
+              >
+                <MoreHorizontal className="size-4" />
+              </button>
+            )}
             {!owned && (
               <button type="button" className={ACTION} onClick={() => add(false)} disabled={adding} aria-label={`Add ${item.title} to your library as planning`} title="Plan">
                 {adding ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}

@@ -55,6 +55,14 @@ export async function undoDismiss(tile: Pick<SearchResult, "source" | "sourceId"
   return { ok: true, data: undefined };
 }
 
+export async function clearDismissedTitles(): Promise<ActionResult<{ cleared: number }>> {
+  const me = await requireUser();
+  const deleted = await db.delete(userDismissedMedia).where(eq(userDismissedMedia.userId, me.id)).returning({ sourceId: userDismissedMedia.sourceId });
+  revalidatePath("/discover");
+  revalidatePath("/settings");
+  return { ok: true, data: { cleared: deleted.length } };
+}
+
 const MAX_SAVED_FILTERS = 30;
 
 /** Saves under a name; the same name again replaces it. The page number isn't part of a filter. */
@@ -64,7 +72,8 @@ export async function saveFilter(input: { name: string; medium: string; query: s
   const name = String(input.name ?? "").trim().slice(0, 60);
   if (!name) return { ok: false, error: "Give it a name" };
   if (!isCatalogMedium(input.medium)) return { ok: false, error: "Unknown medium" };
-  const query = filtersToQuery({ ...parseFilters(input.medium, new URLSearchParams(String(input.query ?? "").slice(0, 2000))), page: 1 });
+  const defaultNsfw = allowsAdult(nsfwModeOf(me)) ? ("all" as const) : ("safe" as const);
+  const query = filtersToQuery({ ...parseFilters(input.medium, new URLSearchParams(String(input.query ?? "").slice(0, 2000)), { defaultNsfw }), page: 1 }, { defaultNsfw });
   const exists = await db.$count(userSavedFilters, and(eq(userSavedFilters.userId, me.id), eq(userSavedFilters.name, name)));
   if (!exists && (await db.$count(userSavedFilters, eq(userSavedFilters.userId, me.id))) >= MAX_SAVED_FILTERS)
     return { ok: false, error: `You can save up to ${MAX_SAVED_FILTERS} filters. Delete one first.` };

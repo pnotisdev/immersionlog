@@ -122,7 +122,7 @@ export default async function ListPage(props: PageProps<"/lists/[slug]">) {
   const shown = matching.slice((page - 1) * PER_PAGE, page * PER_PAGE);
 
   const { progress } = insights;
-  const hours = metrics?.charsPerHour && insights.characters ? Math.round((insights.characters / metrics.charsPerHour) * 3600) : null;
+  const hours = metrics?.charsPerHour && insights.readingCharacters ? Math.round((insights.readingCharacters / metrics.charsPerHour) * 3600) : null;
   const itemHref = (i: ListItemView) => (me ? mediaPath({ id: i.mediaItemId, slug: i.slug }) : titlePath({ id: i.mediaItemId, slug: i.slug, title: i.title }));
 
   return (
@@ -201,7 +201,15 @@ export default async function ListPage(props: PageProps<"/lists/[slug]">) {
               ? [{ label: "Median Jiten difficulty", value: `${insights.difficulty.median.toFixed(1)} / 5`, hint: `${insights.difficulty.min.toFixed(1)}–${insights.difficulty.max.toFixed(1)}, from ${countLabel(insights.difficulty.scored)}` }]
               : []),
             ...(insights.characters ? [{ label: "Characters", value: formatCompact(insights.characters), hint: insights.counted < items.length ? `across ${countLabel(insights.counted)}` : undefined }] : []),
-            ...(hours ? [{ label: "Time to read", value: `~${formatDuration(hours)}`, hint: `at your ${formatNumber(metrics!.charsPerHour!)} chars/hr` }] : []),
+            ...(hours
+              ? [
+                  {
+                    label: "Time to read",
+                    value: `~${formatDuration(hours)}`,
+                    hint: `${insights.readingCounted < items.length ? `${countLabel(insights.readingCounted)} · ` : ""}at your ${formatNumber(metrics!.charsPerHour!)} chars/hr`,
+                  },
+                ]
+              : []),
           ]}
         />
       )}

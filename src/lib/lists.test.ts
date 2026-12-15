@@ -56,6 +56,7 @@ beforeAll(async () => {
       { type: "manga", title: "A", source: "anilist", sourceId: "1", coverUrl: "https://s4.anilist.co/a.jpg", metadata: { jiten: { deckId: 1, difficulty: 1.5, characterCount: 30_000 } } },
       { type: "manga", title: "B", source: "anilist", sourceId: "2", metadata: { jiten: { deckId: 2, difficulty: 2.5, characterCount: 50_000 } } },
       { type: "light_novel", title: "C", source: "anilist", sourceId: "3" },
+      { type: "anime", title: "Anime Sub", source: "anilist", sourceId: "4", metadata: { jiten: { deckId: 4, difficulty: 2.0, characterCount: 120_000 } } },
       { type: "visual_novel", title: "Eroge", source: "vndb", sourceId: "v9", coverUrl: "https://t.vndb.org/9.jpg#r18", metadata: { adult: true, explicitCover: false } },
       { type: "manga", title: "By hand", source: "manual", createdBy: "owner" },
     ])
@@ -339,14 +340,16 @@ describe("directory and insights", () => {
       { userId: "safe", mediaItemId: M.A, status: "finished" },
       { userId: "safe", mediaItemId: M.B, status: "paused" },
     ]);
-    const l = await make({}, ["A", "B", "C"]);
+    const l = await make({}, ["A", "B", "C", "Anime Sub"]);
     const insights = listInsights((await getList(l.slug, safe, db))!.items);
     expect(insights).toMatchObject({
-      mix: [{ type: "manga", count: 2 }, { type: "light_novel", count: 1 }],
-      difficulty: { median: 2, min: 1.5, max: 2.5, scored: 2 },
-      characters: 80_000,
-      counted: 2,
-      progress: { finished: 1, active: 1, planning: 0, none: 1 },
+      mix: [{ type: "manga", count: 2 }, { type: "light_novel", count: 1 }, { type: "anime", count: 1 }],
+      difficulty: { median: 2, min: 1.5, max: 2.5, scored: 3 },
+      characters: 200_000,
+      counted: 3,
+      readingCharacters: 80_000,
+      readingCounted: 2,
+      progress: { finished: 1, active: 1, planning: 0, none: 2 },
     });
   });
 });

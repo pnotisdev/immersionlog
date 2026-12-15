@@ -208,8 +208,13 @@ function reader(sp: RawParams | URLSearchParams) {
   return { get, num, oneOf, tags, flag };
 }
 
+export interface FilterUrlOptions {
+  defaultNsfw?: "safe" | "all";
+}
+
 /** Anything malformed falls back to its default. A medium's own facets are ignored on the others. */
-export function parseFilters(medium: CatalogMedium, sp: RawParams | URLSearchParams): CatalogFilters {
+export function parseFilters(medium: CatalogMedium, sp: RawParams | URLSearchParams, opts: FilterUrlOptions = {}): CatalogFilters {
+  const defaultNsfw = opts.defaultNsfw ?? "safe";
   const r = reader(sp);
   const f: CatalogFilters = {
     ...DEFAULT_FILTERS,
@@ -221,7 +226,7 @@ export function parseFilters(medium: CatalogMedium, sp: RawParams | URLSearchPar
     tags: r.tags("tags"),
     excludeTags: r.tags("excludeTags"),
     ignoreMuted: r.get("muted") === "off",
-    nsfw: r.oneOf("nsfw", ["safe", "all", "nsfw_only"]) ?? "safe",
+    nsfw: r.oneOf("nsfw", ["safe", "all", "nsfw_only"]) ?? defaultNsfw,
     hideOwned: r.flag("hideOwned"),
     hideFinished: r.flag("hideFinished"),
     includeSequels: r.flag("includeSequels"),
@@ -258,7 +263,8 @@ export function parseFilters(medium: CatalogMedium, sp: RawParams | URLSearchPar
 }
 
 /** Canonical query string (no "?"): defaults left out, fixed key order, so equal filters give equal strings. */
-export function filtersToQuery(f: Partial<CatalogFilters>): string {
+export function filtersToQuery(f: Partial<CatalogFilters>, opts: FilterUrlOptions = {}): string {
+  const defaultNsfw = opts.defaultNsfw ?? "safe";
   const p = new URLSearchParams();
   const set = (key: string, v: string | number | null | undefined) => {
     if (v != null && v !== "") p.set(key, String(v));
@@ -273,7 +279,7 @@ export function filtersToQuery(f: Partial<CatalogFilters>): string {
   set("tags", f.tags?.join(","));
   set("excludeTags", f.excludeTags?.join(","));
   if (f.ignoreMuted) set("muted", "off");
-  if (f.nsfw && f.nsfw !== "safe") set("nsfw", f.nsfw);
+  if (f.nsfw && f.nsfw !== defaultNsfw) set("nsfw", f.nsfw);
   for (const key of ["hideOwned", "hideFinished", "includeSequels", "freeware", "hasJiten"] as const) if (f[key]) set(key, 1);
   for (const key of ["yearMin", "yearMax", "maxSpeechSpeed", "season", "format", "minDialoguePct", "minChars", "maxChars", "minVolumes", "maxVolumes", "status", "demographic", "voiced", "vnLength", "platform"] as const)
     set(key, f[key]);
@@ -284,8 +290,8 @@ export function filtersToQuery(f: Partial<CatalogFilters>): string {
   return p.toString();
 }
 
-export function discoverHref(medium: CatalogMedium, f: Partial<CatalogFilters> = {}): string {
-  const q = filtersToQuery(f);
+export function discoverHref(medium: CatalogMedium, f: Partial<CatalogFilters> = {}, opts?: FilterUrlOptions): string {
+  const q = filtersToQuery(f, opts);
   return `/discover/${medium}${q ? `?${q}` : ""}`;
 }
 
@@ -299,7 +305,8 @@ export interface FilterChip {
 const compact = (n: number) => (n >= 1_000_000 ? `${n / 1_000_000}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
 
 /** One removable chip per active filter. Sorting and paging aren't filters. */
-export function activeChips(f: CatalogFilters): FilterChip[] {
+export function activeChips(f: CatalogFilters, opts: FilterUrlOptions = {}): FilterChip[] {
+  const defaultNsfw = opts.defaultNsfw ?? "safe";
   const chips: FilterChip[] = [];
   const add = (key: string, label: string, patch: Partial<CatalogFilters>) => chips.push({ key, label, without: { ...f, ...patch, page: 1 } });
   if (f.q) add("q", `“${f.q}”`, { q: "" });
@@ -313,7 +320,10 @@ export function activeChips(f: CatalogFilters): FilterChip[] {
   for (const t of f.tech) add(`tech:${t}`, t, { tech: f.tech.filter((x) => x !== t) });
   for (const t of f.excludeTags) add(`not:${t}`, `Not ${t}`, { excludeTags: f.excludeTags.filter((x) => x !== t) });
   if (f.ignoreMuted) add("muted", "Muted tags shown", { ignoreMuted: false });
-  if (f.nsfw !== "safe") add("nsfw", f.nsfw === "all" ? "18+ included" : "18+ only", { nsfw: "safe" });
+  if (f.nsfw !== defaultNsfw) {
+    const label = f.nsfw === "safe" ? "All-ages only" : f.nsfw === "all" ? "18+ included" : "18+ only";
+    add("nsfw", label, { nsfw: defaultNsfw });
+  }
   if (f.hideOwned) add("owned", "Not in my library", { hideOwned: false });
   if (f.hideFinished) add("finished", "Not finished", { hideFinished: false });
   if (f.includeSequels) add("sequels", "Sequels included", { includeSequels: false });

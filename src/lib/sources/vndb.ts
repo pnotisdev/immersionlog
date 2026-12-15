@@ -1,6 +1,6 @@
 import type { VnRelation, VnScreenshot, VnTag, vndbVns } from "@/db/schema";
 import { markCover } from "@/lib/adult-cover";
-import { rememberVns } from "@/lib/vndb-catalog";
+import { getVnRecords, rememberVns } from "@/lib/vndb-catalog";
 import { compactTitle } from "./jiten-deck";
 import { IMPORT_HOSTS } from "./hosts";
 import { cleanDescription, FETCH_TIMEOUT_MS, ImportError, type SearchResponse, type SearchResult, type UrlImporter, yearFrom } from "./types";
@@ -291,6 +291,9 @@ export async function fetchVndbReleaseSummary(vnIds: string[], transport: VndbTr
     });
     releases.push(...res.results);
     if (!res.more) break;
+    if (page === 30) {
+      console.warn(`[vndb] release pagination hit 30-page cap for batch of ${ids.length} VNs`);
+    }
   }
   const wanted = new Set(ids);
   return new Map([...summarizeReleases(releases)].filter(([id]) => wanted.has(id)));
@@ -328,17 +331,34 @@ export async function fetchTopVnIds(count: number, transport: VndbTransport = di
 }
 
 export async function searchVndb(q: string, opts: { allowAdult?: boolean } = {}): Promise<SearchResponse> {
-  const { results } = await directTransport.post<VndbVn>("vn", { filters: ["search", "=", q], fields: VN_FIELDS, results: 12, sort: "searchrank" });
-  let records: VnRecord[];
-  try {
-    records = await withReleases(results, directTransport);
-    rememberVns(records);
-  } catch (err) {
-    // No release data: nothing confirms an all-ages release, so safe mode shows none of them.
-    console.warn("[vndb] release lookup failed:", err instanceof Error ? err.message : err);
-    records = results.map((vn) => toVnRecord(vn));
+  const { results } = await directTransport.post<VndbVn>("vn", {
+    filters: ["search", "=", q],
+    fields: VN_FIELDS,
+    results: opts.allowAdult ? 12 : 24,
+    sort: "searchrank",
+  });
+  if (!results.length) return { results: [] };
+
+  const mirrored = await getVnRecords(results.map((r) => r.id)).catch(() => new Map<string, VnRecord>());
+  const unmirrored = results.filter((r) => !mirrored.has(r.id));
+  const fetchedById = new Map<string, VnRecord>();
+  if (unmirrored.length > 0) {
+    let fetched: VnRecord[];
+    try {
+      fetched = await withReleases(unmirrored, directTransport);
+      rememberVns(fetched);
+    } catch (err) {
+      // No release data: nothing confirms an all-ages release, so safe mode shows none of them.
+      console.warn("[vndb] release lookup failed:", err instanceof Error ? err.message : err);
+      fetched = unmirrored.map((vn) => toVnRecord(vn));
+    }
+    for (const r of fetched) fetchedById.set(r.vndbId, r);
   }
-  return { results: records.filter((r) => opts.allowAdult || !r.isAdult).map(vnToResult) };
+
+  const ordered = results
+    .map((vn) => mirrored.get(vn.id) ?? fetchedById.get(vn.id))
+    .filter((r): r is VnRecord => Boolean(r));
+  return { results: ordered.filter((r) => opts.allowAdult || !r.isAdult).slice(0, 12).map(vnToResult) };
 }
 
 /** One VN by id ("v17"), or null. Also refreshes its row in the local mirror. */

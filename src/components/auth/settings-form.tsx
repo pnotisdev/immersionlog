@@ -5,6 +5,7 @@ import { useMemo, useRef, useState, useSyncExternalStore, useTransition, type Ch
 import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { removeAvatar, updateContentPreferences, updateProfileLinks, uploadAvatar } from "@/actions/account";
+import { clearDismissedTitles } from "@/actions/discover";
 import { authClient } from "@/lib/auth-client";
 import { MAX_AVATAR_UPLOAD_BYTES } from "@/lib/avatar";
 import { isValidTimeZone } from "@/lib/dates";
@@ -44,6 +45,7 @@ export interface SettingsUser {
   streakGraceEnabled: boolean;
   nsfwMode: NsfwMode;
   mutedTags: string[];
+  dismissedCount?: number;
   bio: string;
   profileLinks: ProfileLink[];
 }
@@ -192,6 +194,8 @@ export function SettingsForm({ user }: { user: SettingsUser }) {
   const [streakGraceEnabled, setStreakGraceEnabled] = useState(user.streakGraceEnabled);
   const [nsfwMode, setNsfwMode] = useState(user.nsfwMode);
   const [mutedTags, setMutedTags] = useState(user.mutedTags);
+  const [dismissedCount, setDismissedCount] = useState(user.dismissedCount ?? 0);
+  const [resettingDismissed, startResetDismissed] = useTransition();
   const [username, setUsername] = useState(user.username);
   const [bio, setBio] = useState(user.bio);
   const [links, setLinks] = useState<ProfileLink[]>(user.profileLinks);
@@ -400,6 +404,33 @@ export function SettingsForm({ user }: { user: SettingsUser }) {
         <TagChipsInput id="s-muted" tags={mutedTags} onChange={setMutedTags} max={MAX_MUTED_TAGS} placeholder="Horror, Gore…" />
         <p className="text-xs text-muted-foreground">Titles with any of these Jiten or VNDB tags stay out of Discover and search.</p>
       </div>
+      {dismissedCount > 0 && (
+        <div className="flex items-center justify-between gap-3 rounded-lg border p-3 text-xs">
+          <span className="text-muted-foreground">
+            You&apos;ve hidden {dismissedCount} recommendation{dismissedCount === 1 ? "" : "s"} on Discover.
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={resettingDismissed}
+            onClick={() => {
+              startResetDismissed(async () => {
+                const res = await clearDismissedTitles();
+                if (!res.ok) {
+                  toast.error(res.error);
+                  return;
+                }
+                setDismissedCount(0);
+                toast.success("Hidden recommendations reset");
+                router.refresh();
+              });
+            }}
+          >
+            {resettingDismissed ? "Resetting…" : "Reset"}
+          </Button>
+        </div>
+      )}
       <div>
         <Button type="submit" disabled={pending}>
           {pending ? "Saving…" : "Save"}
