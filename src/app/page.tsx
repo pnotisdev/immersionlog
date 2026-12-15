@@ -284,23 +284,16 @@ function HeroSection({
       />
 
       <Frame className="relative pt-2 pb-2">
-        <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-          <div className="max-w-3xl">
-            <h1 className="text-[clamp(2.15rem,4.3vw,3.3rem)] leading-[1.08] font-semibold tracking-[-0.025em] text-foreground">
-              Track everything you watch, read and listen to in Japanese.
-            </h1>
-            <p className="mt-3.5 max-w-[60ch] text-[15px] leading-[1.65] text-muted-foreground sm:text-[16px]">
-              Keep a history of your Japanese immersion, see how your reading speed changes, and find something new at
-              your level.
-            </p>
-            {pulse.totalSeconds > 0 && (
-              <p className="mt-2.5 text-xs text-muted-foreground tabular-nums">
-                {formatNumber(pulse.members)} members · {formatDuration(pulse.totalSeconds)} logged
-              </p>
-            )}
-          </div>
+        <div className="max-w-3xl">
+          <h1 className="text-[clamp(2.15rem,4.3vw,3.3rem)] leading-[1.08] font-semibold tracking-[-0.025em] text-foreground">
+            Track everything you watch, read and listen to in Japanese.
+          </h1>
+          <p className="mt-3.5 max-w-[60ch] text-[15px] leading-[1.65] text-muted-foreground sm:text-[16px]">
+            Keep a history of your Japanese immersion, see how your reading speed changes, and find something new at
+            your level.
+          </p>
 
-          <div className="flex shrink-0 flex-wrap items-center gap-2.5 lg:pb-1">
+          <div className="mt-6 flex flex-wrap items-center gap-3">
             <Link
               href="/signup"
               className="inline-flex h-10 items-center gap-1.5 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-accent-hover"
@@ -313,10 +306,15 @@ function HeroSection({
             >
               Browse titles
             </Link>
+            {pulse.totalSeconds > 0 && (
+              <span className="text-xs text-muted-foreground tabular-nums sm:ml-1">
+                {formatNumber(pulse.members)} members · {formatDuration(pulse.totalSeconds)} logged
+              </span>
+            )}
           </div>
         </div>
 
-        <div className="mt-8 sm:mt-10">
+        <div className="mt-6 sm:mt-8">
           <InteractiveHeroDemo items={spotlightItems} />
         </div>
       </Frame>
