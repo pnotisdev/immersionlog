@@ -423,7 +423,7 @@ function ScheduleWeekRow({
                         aria-checked={hasSpoiler}
                         onClick={() => setHasSpoiler((s) => !s)}
                         className={cn(
-                          "inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[11px] transition-colors",
+                          "inline-flex h-7 items-center gap-1.5 rounded-sm border px-2.5 text-[11px] transition-colors",
                           hasSpoiler
                             ? "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
                             : "border-border bg-background text-muted-foreground hover:text-foreground",

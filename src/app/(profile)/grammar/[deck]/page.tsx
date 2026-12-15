@@ -65,7 +65,7 @@ export default async function DeckPage(props: PageProps<"/grammar/[deck]">) {
       />
       <header>
         <p className="section-label">Grammar</p>
-        <h1 className="font-editorial mt-1 text-3xl font-medium tracking-tight sm:text-4xl">{title}</h1>
+        <h1 className="mt-1 text-3xl font-semibold tracking-tight sm:text-4xl">{title}</h1>
         <p className="mt-3 max-w-prose text-sm leading-relaxed text-muted-foreground">
           {deck.points.length} points in learning order. {deck.description} For the bigger picture, see the{" "}
           <Link href="/grammar-guide" className="text-primary hover:underline">

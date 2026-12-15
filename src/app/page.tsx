@@ -1,4 +1,3 @@
-import Image from "next/image";
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import { subDays } from "date-fns";
@@ -35,6 +34,17 @@ export const metadata: Metadata = {
   description:
     "Track everything you watch, read and listen to in Japanese. Keep a history of your Japanese immersion, see how your reading speed changes, and find something new at your level.",
   alternates: { canonical: "/" },
+  openGraph: {
+    title: "Japanese Immersion Tracker & Reading Log",
+    description:
+      "Track every hour of anime, manga, visual novels, books, YouTube & podcasts — with heatmaps, reading speed, and Jiten difficulty.",
+    url: "/",
+  },
+  twitter: {
+    title: "Japanese Immersion Tracker & Reading Log",
+    description:
+      "Track every hour of anime, manga, visual novels, books, YouTube & podcasts — with heatmaps, reading speed, and Jiten difficulty.",
+  },
 };
 
 const FAQ: { q: string; a: string }[] = [
@@ -238,7 +248,7 @@ function SectionHeading({
   return (
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="max-w-2xl">
-        <h2 className="font-editorial text-[clamp(1.65rem,2.8vw,2.15rem)] leading-[1.16] font-medium tracking-[-0.015em] text-foreground">
+        <h2 className="text-[clamp(1.65rem,2.8vw,2.15rem)] leading-[1.16] font-semibold tracking-[-0.02em] text-foreground">
           {title}
         </h2>
         <p className="mt-2 text-[15px] leading-[1.6] text-muted-foreground">{subtitle}</p>
@@ -261,55 +271,33 @@ function HeroSection({
 }) {
   return (
     <section
-      className="relative -mt-[60px] overflow-hidden pt-[92px] pb-12 sm:pt-[108px] sm:pb-14"
+      className="relative overflow-hidden pt-10 pb-12 sm:pt-14 sm:pb-14"
       style={tint ? ({ "--tint": tint } as CSSProperties) : undefined}
     >
-      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[560px] overflow-hidden sm:h-[640px]">
-        <Image
-          src="/images/hero-study.jpg"
-          alt=""
-          fill
-          priority
-          sizes="100vw"
-          className="object-cover object-right opacity-30 dark:opacity-55"
-        />
-        <div className="absolute inset-0 bg-gradient-to-r from-background via-background/85 to-background/25 dark:from-background/95 dark:via-background/70 dark:to-background/15" />
-        <div className="absolute inset-0 bg-gradient-to-b from-background/55 via-transparent to-background dark:from-background/45 dark:via-transparent dark:to-background" />
-      </div>
-
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-80 opacity-40 dark:opacity-30"
+        className="pointer-events-none absolute inset-x-0 top-0 h-80 opacity-30 dark:opacity-20"
         style={{
           background:
-            "radial-gradient(68% 100% at 50% 0%, color-mix(in srgb, var(--tint, var(--primary)) 20%, transparent), transparent 72%)",
+            "radial-gradient(68% 100% at 50% 0%, color-mix(in srgb, var(--tint, var(--primary)) 16%, transparent), transparent 72%)",
         }}
       />
 
-      <Frame className="relative pt-4 pb-2">
+      <Frame className="relative pt-2 pb-2">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-3xl">
-            <p className="inline-flex flex-wrap items-center gap-2 text-xs font-medium text-muted-foreground">
-              <span lang="ja" className="font-medium text-foreground">
-                日本語イマージョン日記
-              </span>
-              {pulse.totalSeconds > 0 && (
-                <>
-                  <span>·</span>
-                  <span className="tabular-nums">
-                    {formatNumber(pulse.members)} members · {formatDuration(pulse.totalSeconds)} logged
-                  </span>
-                </>
-              )}
-            </p>
-
-            <h1 className="font-editorial mt-3 text-[clamp(2.2rem,4.5vw,3.45rem)] leading-[1.08] font-medium tracking-[-0.02em] text-foreground">
+            <h1 className="text-[clamp(2.15rem,4.3vw,3.3rem)] leading-[1.08] font-semibold tracking-[-0.025em] text-foreground">
               Track everything you watch, read and listen to in Japanese.
             </h1>
             <p className="mt-3.5 max-w-[60ch] text-[15px] leading-[1.65] text-muted-foreground sm:text-[16px]">
               Keep a history of your Japanese immersion, see how your reading speed changes, and find something new at
               your level.
             </p>
+            {pulse.totalSeconds > 0 && (
+              <p className="mt-2.5 text-xs text-muted-foreground tabular-nums">
+                {formatNumber(pulse.members)} members · {formatDuration(pulse.totalSeconds)} logged
+              </p>
+            )}
           </div>
 
           <div className="flex shrink-0 flex-wrap items-center gap-2.5 lg:pb-1">
@@ -525,7 +513,7 @@ function FaqAndSignupSection({ tint }: { tint: string | null }) {
       <Frame className="py-12 sm:py-16">
         <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.85fr)] lg:gap-12">
           <div>
-            <h2 className="font-editorial text-[clamp(1.65rem,2.6vw,2rem)] leading-[1.2] font-medium tracking-[-0.015em]">
+            <h2 className="text-[clamp(1.65rem,2.6vw,2rem)] leading-[1.2] font-semibold tracking-[-0.02em]">
               Questions
             </h2>
             <div className="mt-5 divide-y divide-border border-y border-border">
@@ -557,7 +545,7 @@ function FaqAndSignupSection({ tint }: { tint: string | null }) {
             />
             <div className="mx-auto flex max-w-sm flex-col items-center">
               <Mascot size={120} />
-              <h2 className="font-editorial mt-3 text-2xl font-medium tracking-tight text-foreground">
+              <h2 className="mt-3 text-2xl font-semibold tracking-tight text-foreground">
                 Start your immersion log
               </h2>
               <p className="mt-2 text-sm leading-[1.65] text-muted-foreground">

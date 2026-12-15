@@ -59,22 +59,22 @@ function CommunityChannelCard({
   const badges = (
     <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] tabular-nums">
       {ch.jitenDifficulty != null && (
-        <span className="rounded-full border border-border bg-background px-2 py-0.5 font-medium text-foreground">
+        <span className="rounded-sm border border-border bg-background px-2 py-0.5 font-medium text-foreground">
           Jiten {ch.jitenDifficulty.toFixed(1)}/5
         </span>
       )}
       {ch.jitenSpeechSpeed != null && (
-        <span className="rounded-full border border-border bg-background px-2 py-0.5 text-muted-foreground">
+        <span className="rounded-sm border border-border bg-background px-2 py-0.5 text-muted-foreground">
           {ch.jitenSpeechSpeed} mora/min
         </span>
       )}
       {ch.avgCommunityDifficulty != null && (
-        <span className="rounded-full border border-border bg-background px-2 py-0.5 text-muted-foreground">
+        <span className="rounded-sm border border-border bg-background px-2 py-0.5 text-muted-foreground">
           Members {ch.avgCommunityDifficulty.toFixed(1)}/5 ({ch.voteCount})
         </span>
       )}
       {inLib && (
-        <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-medium text-emerald-700 dark:text-emerald-300">
+        <span className="rounded-sm border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-medium text-emerald-700 dark:text-emerald-300">
           In library
         </span>
       )}
@@ -281,7 +281,7 @@ export function YouTubeDirectory({
                     {ch.jlptBand && (
                       <span
                         className={cn(
-                          "w-fit rounded-full border px-1.5 py-0.2 text-[10px] font-medium",
+                          "w-fit rounded-sm border px-1.5 py-0.2 text-[10px] font-medium",
                           TONE_BADGE[ch.jlptBand.tone],
                         )}
                       >

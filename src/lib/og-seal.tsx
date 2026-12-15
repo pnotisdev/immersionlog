@@ -36,7 +36,7 @@ export function OgWordmark({
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
       <OgSeal cell={sealCell} gap={sealGap} radius={Math.max(1, Math.round(sealCell / 5))} />
-      <div style={{ display: "flex", fontSize, fontWeight: 700, color: OG_PALETTE.ink, letterSpacing: -0.8 }}>
+      <div style={{ display: "flex", fontFamily: "IBM Plex Sans", fontSize, fontWeight: 600, color: OG_PALETTE.ink, letterSpacing: -0.8 }}>
         immersion<span style={{ color: OG_PALETTE.dim }}>log</span>
       </div>
     </div>

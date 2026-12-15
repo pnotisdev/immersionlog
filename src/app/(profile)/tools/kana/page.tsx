@@ -65,7 +65,7 @@ export default function KanaQuizPage() {
         ]}
       />
       <header>
-        <h1 className="font-editorial text-3xl font-medium tracking-tight sm:text-4xl">{heading}</h1>
+        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{heading}</h1>
         <p className="mt-3 max-w-prose text-sm leading-relaxed text-muted-foreground">
           Pick the rows you&apos;re learning, then name each kana as it comes up. Anything you miss comes back a few cards later. Start
           with the basic hiragana, add rows as they stick, then do the same with katakana. No account needed. New to kana? The{" "}
@@ -79,7 +79,7 @@ export default function KanaQuizPage() {
       <KanaQuiz />
 
       <section className="grid gap-5">
-        <h2 className="font-editorial text-2xl font-medium">Frequently asked questions</h2>
+        <h2 className="text-2xl font-semibold">Frequently asked questions</h2>
         {FAQ.map((f) => (
           <div key={f.q}>
             <h3 className="font-medium">{f.q}</h3>

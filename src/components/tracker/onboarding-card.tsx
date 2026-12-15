@@ -134,7 +134,7 @@ export function OnboardingCard({ entries = [] }: { entries?: LibraryPick[] }) {
       <div className="flex flex-wrap items-center gap-4">
         <Mascot size={80} />
         <div>
-          <h2 className="font-editorial text-xl font-medium tracking-tight text-foreground">Start your study journal</h2>
+          <h2 className="text-xl font-semibold tracking-tight text-foreground">Start your study journal</h2>
           <p className="mt-1 text-sm text-muted-foreground">
             Anything in Japanese counts: anime, manga, YouTube, podcasts, VNs or books.
           </p>

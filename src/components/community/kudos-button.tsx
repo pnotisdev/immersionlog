@@ -58,7 +58,7 @@ export function KudosButton({
       aria-pressed={given}
       aria-label={given ? "Remove kudos" : "Give kudos"}
       className={cn(
-        "-my-0.5 inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-xs transition-colors hover:bg-muted",
+        "-my-0.5 inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-xs transition-colors hover:bg-muted",
         given ? "text-rose-500" : "text-muted-foreground",
       )}
     >

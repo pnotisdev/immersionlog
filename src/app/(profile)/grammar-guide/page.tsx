@@ -40,7 +40,7 @@ export default function GrammarGuideIndex() {
       />
       <header className="max-w-[44rem]">
         <p className="section-label mb-3">Grammar course</p>
-        <h1 className="font-editorial text-[2rem] leading-[1.14] font-medium tracking-tight text-balance sm:text-[2.6rem]">{TITLE}</h1>
+        <h1 className="text-[2rem] leading-[1.14] font-semibold tracking-tight text-balance sm:text-[2.5rem]">{TITLE}</h1>
       </header>
 
       <div className="mt-6 grid max-w-[44rem] gap-4 text-[1.0625rem] leading-[1.75] sm:mt-8">

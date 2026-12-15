@@ -280,7 +280,7 @@ export function ProfileCustomizer({
                         aria-pressed={active}
                         onClick={() => toggleFocusTag(tag)}
                         className={cn(
-                          "rounded-full border px-2.5 py-1 text-xs transition-colors",
+                          "rounded-md border px-2.5 py-1 text-xs transition-colors",
                           active
                             ? "border-primary bg-accent text-accent-foreground font-medium"
                             : "border-border text-muted-foreground hover:border-foreground/30 hover:text-foreground",

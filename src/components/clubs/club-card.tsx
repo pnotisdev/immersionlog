@@ -25,7 +25,7 @@ export function ClubCard({ club }: { club: ClubCardData }) {
           // eslint-disable-next-line @next/next/no-img-element
           <img src={club.coverUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
         )}
-        <span className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-full bg-background/90 px-2 py-0.5 text-[10px] font-medium">
+        <span className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-sm bg-background/90 px-2 py-0.5 text-[10px] font-medium">
           {club.visibility === "private" ? <Lock className="size-3" /> : <Globe className="size-3" />}
           {club.visibility === "private" ? "Private" : "Public"}
         </span>

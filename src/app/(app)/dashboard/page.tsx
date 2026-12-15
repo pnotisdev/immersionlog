@@ -179,7 +179,7 @@ export default async function TimerPage(props: PageProps<"/dashboard">) {
       <div className="grid gap-1">
         <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
           <div className="grid gap-1.5">
-            <h1 className="font-editorial text-2xl font-medium tracking-tight text-foreground sm:text-[1.75rem]">
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-[1.75rem]">
               {dateLabel}
             </h1>
 
@@ -348,7 +348,7 @@ export default async function TimerPage(props: PageProps<"/dashboard">) {
                 >
                   <ChevronRight className="size-4" />
                 </Link>
-                <h2 className="font-editorial ml-2 text-xl font-medium">
+                <h2 className="ml-2 text-xl font-semibold">
                   {calWeek === thisMonday
                     ? "This week"
                     : calWeek === shiftKey(thisMonday, -7)
@@ -362,7 +362,7 @@ export default async function TimerPage(props: PageProps<"/dashboard">) {
                 )}
               </div>
             ) : (
-              <h2 className="font-editorial text-xl font-medium tracking-tight text-foreground">Immersion diary</h2>
+              <h2 className="text-xl font-semibold tracking-tight text-foreground">Immersion diary</h2>
             )}
             <div role="tablist" aria-label="View" className="flex rounded-md bg-muted p-0.5">
               {(
@@ -536,7 +536,7 @@ function EmptyEntries({ hasHistory, entries }: { hasHistory: boolean; entries: L
   return (
     <div className="flex flex-col items-center border-y border-border px-6 py-10 text-center">
       <Mascot size={80} />
-      <p className="font-editorial mt-3 text-lg font-medium text-foreground">Nothing logged in the last two weeks</p>
+      <p className="mt-3 text-lg font-semibold text-foreground">Nothing logged in the last two weeks</p>
       <p className="mx-auto mt-1.5 max-w-md text-sm text-muted-foreground">
         Type what you&apos;re watching, reading or listening to in the bar above and press ▶ to time it. Already done? Switch to{" "}
         <span className="font-medium text-foreground">Manual</span> and add how long you spent.

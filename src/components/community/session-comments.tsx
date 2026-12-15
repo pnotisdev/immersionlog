@@ -28,7 +28,7 @@ export function SessionCommentsToggle({
       aria-expanded={open}
       aria-label={open ? "Hide replies" : "Reply to session"}
       className={cn(
-        "-my-0.5 inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-xs transition-colors hover:bg-muted",
+        "-my-0.5 inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-xs transition-colors hover:bg-muted",
         open || count > 0 ? "text-foreground/80" : "text-muted-foreground",
       )}
     >

@@ -157,7 +157,7 @@ export default function ComparePage() {
 
       <header className="max-w-3xl">
         <p className="section-label mb-2">Comparison &amp; methodology</p>
-        <h1 className="font-editorial text-3xl font-medium tracking-tight sm:text-4xl">{HEADING}</h1>
+        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{HEADING}</h1>
         <p className="mt-3 text-base leading-relaxed text-muted-foreground">
           Most Japanese learners start with a notebook, a Google Sheet, Toggl Track, or AniList. Here is where immersionlog overlaps with those tools, where it differs, and how it measures immersion time.
         </p>

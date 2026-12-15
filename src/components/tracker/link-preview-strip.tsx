@@ -152,7 +152,7 @@ export function LinkPreviewStrip({
                   : `Set duration to ${formatDurationInput(detectedSeconds)}`
               }
               className={cn(
-                "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium tabular-nums transition-colors",
+                "inline-flex items-center gap-1 rounded-sm border px-2 py-0.5 text-[11px] font-medium tabular-nums transition-colors",
                 isApplied
                   ? "border-border bg-background text-foreground"
                   : "border-primary/40 bg-primary/10 text-primary hover:bg-primary/15",
@@ -166,20 +166,20 @@ export function LinkPreviewStrip({
           )}
 
           {band && diffLabel && (
-            <span className={cn("inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium tabular-nums", TONE_BADGE[band.tone])}>
+            <span className={cn("inline-flex items-center gap-1 rounded-sm border px-2 py-0.5 text-[11px] font-medium tabular-nums", TONE_BADGE[band.tone])}>
               <span>{band.jlpt}</span>
               <span>· {diffLabel}</span>
             </span>
           )}
 
           {speechSpeed != null && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-[11px] text-muted-foreground tabular-nums">
+            <span className="inline-flex items-center gap-1 rounded-sm border border-border bg-background px-2 py-0.5 text-[11px] text-muted-foreground tabular-nums">
               {speechSpeed} mora/min · {speechPaceLabel(speechSpeed)}
             </span>
           )}
 
           {charCount != null && charCount > 0 && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-[11px] text-muted-foreground tabular-nums">
+            <span className="inline-flex items-center gap-1 rounded-sm border border-border bg-background px-2 py-0.5 text-[11px] text-muted-foreground tabular-nums">
               {formatNumber(charCount)} chars
               {kanjiCount != null ? ` · ${formatNumber(kanjiCount)} kanji` : ""}
             </span>

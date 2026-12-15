@@ -106,7 +106,7 @@ export default async function TitlesPage() {
         ]}
       />
       <header>
-        <h1 className="font-editorial text-3xl font-medium tracking-tight sm:text-4xl">Japanese titles by difficulty</h1>
+        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Japanese titles by difficulty</h1>
         <p className="mt-3 max-w-prose text-sm leading-relaxed text-muted-foreground">
           What learners are reading, watching and playing in Japanese, with Jiten.moe difficulty scores, character counts and
           reading time estimates. Looking for beginner starter picks? Check the{" "}

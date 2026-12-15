@@ -177,7 +177,7 @@ export function EntryList({
         <section key={w.key} className="grid gap-4">
           {groupByWeek && (
             <div className="flex items-baseline justify-between border-b border-line-strong/80 pb-1.5">
-              <h2 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{weekLabel(w.key)}</h2>
+              <h2 className="text-xs font-medium text-muted-foreground">{weekLabel(w.key)}</h2>
               <p className="text-xs text-muted-foreground">
                 Total <span className="ml-1 font-medium text-foreground tabular-nums">{formatDuration(w.seconds)}</span>
               </p>

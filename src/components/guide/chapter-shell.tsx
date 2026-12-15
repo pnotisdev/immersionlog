@@ -83,7 +83,7 @@ export async function ChapterShell({
 
       <header className="max-w-[44rem]">
         <p className="section-label mb-3">{index === 0 ? "Learning guide" : `Learning guide · Chapter ${index}`}</p>
-        <h1 className="font-editorial text-[2rem] leading-[1.14] font-medium tracking-tight text-balance sm:text-[2.6rem]">{c.title}</h1>
+        <h1 className="text-[2rem] leading-[1.14] font-semibold tracking-tight text-balance sm:text-[2.5rem]">{c.title}</h1>
         <p className="mt-4 text-[1.0625rem] leading-relaxed text-muted-foreground">{c.description}</p>
         <p className="mt-3 text-meta text-dim">
           Updated {new Date(GUIDE_UPDATED).toLocaleDateString("en", { year: "numeric", month: "long", day: "numeric" })} · about{" "}
@@ -95,7 +95,7 @@ export async function ChapterShell({
 
       {faq && faq.length > 0 && (
         <section id="faq" className="mt-10 max-w-[44rem] scroll-mt-24 sm:mt-12 sm:border-t sm:border-border sm:pt-10">
-          <h2 className="font-editorial text-[1.5rem] leading-[1.2] font-medium tracking-tight text-balance sm:text-[1.7rem]">
+          <h2 className="text-[1.5rem] leading-[1.2] font-semibold tracking-tight text-balance sm:text-[1.7rem]">
             Frequently asked questions
           </h2>
           <div className="mt-4 divide-y divide-border border-y border-border">

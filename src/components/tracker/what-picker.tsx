@@ -318,7 +318,7 @@ export function WhatPicker({
                   onClick={() => onTypeChange(t)}
                   aria-pressed={type === t}
                   className={cn(
-                    "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs transition-colors",
+                    "inline-flex items-center gap-1.5 rounded-sm border px-2 py-0.5 text-xs transition-colors",
                     type === t ? "border-foreground/30 bg-muted font-medium" : "border-border text-muted-foreground hover:text-foreground",
                   )}
                 >

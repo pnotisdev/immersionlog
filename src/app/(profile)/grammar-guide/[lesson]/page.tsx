@@ -79,7 +79,7 @@ export default async function LessonPage(props: Props) {
         <p className="section-label mb-3">
           {part.title} · Lesson {number}
         </p>
-        <h1 className="font-editorial text-[2rem] leading-[1.15] font-medium tracking-tight text-balance sm:text-[2.6rem]">{lesson.title}</h1>
+        <h1 className="text-[2rem] leading-[1.15] font-semibold tracking-tight text-balance sm:text-[2.5rem]">{lesson.title}</h1>
         <p className="mt-3 text-[1.0625rem] leading-relaxed text-muted-foreground sm:mt-4">{lesson.description}</p>
         <p className="mt-2 text-meta text-dim">About {minutes} minutes to read</p>
       </header>
@@ -91,7 +91,7 @@ export default async function LessonPage(props: Props) {
               <li key={s.id}>
                 <a
                   href={`#${s.id}`}
-                  className="inline-block rounded-full bg-surface px-3 py-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  className="inline-block rounded-sm bg-surface px-3 py-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 >
                   {s.label}
                 </a>
@@ -113,7 +113,7 @@ export default async function LessonPage(props: Props) {
             <ul className="mt-2 flex flex-wrap gap-2">
               {points.map((p) => (
                 <li key={p!.id}>
-                  <Link href={pointPath(p!)} lang="ja" className="inline-block rounded-full border border-border px-3 py-1 text-sm hover:border-foreground/40">
+                  <Link href={pointPath(p!)} lang="ja" className="inline-block rounded-sm border border-border px-3 py-1 text-sm hover:border-foreground/40">
                     {p!.title}
                   </Link>
                 </li>
@@ -124,7 +124,7 @@ export default async function LessonPage(props: Props) {
 
         {lesson.faq && lesson.faq.length > 0 && (
           <section className="mt-10 border-t border-border pt-8">
-            <h2 className="font-editorial text-2xl font-medium">Frequently asked questions</h2>
+            <h2 className="text-2xl font-semibold">Frequently asked questions</h2>
             <div className="mt-4 divide-y divide-border border-y border-border">
               {lesson.faq.map((f) => (
                 <details key={f.q} className="group">

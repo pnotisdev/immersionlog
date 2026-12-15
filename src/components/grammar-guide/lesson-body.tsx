@@ -129,7 +129,7 @@ function Nodes({ nodes }: { nodes: Node[] }) {
             return (
               <aside key={i} className={cn("rounded-lg border px-4 py-3.5 text-[0.9375rem] leading-relaxed sm:px-5 sm:py-4", b.className)}>
                 <p className="mb-1.5 font-semibold">
-                  <span className="mr-2 text-meta font-medium tracking-wide text-dim uppercase">{b.label}</span>
+                  <span className="mr-2 text-meta font-medium text-dim">{b.label}</span>
                   {n.title}
                 </p>
                 <div className="grid gap-3 text-muted-foreground [&_strong]:text-foreground">

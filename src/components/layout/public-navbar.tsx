@@ -15,20 +15,20 @@ const NAV_LINKS = [
 ] as const;
 
 /**
- * Floating pill navigation bar used across all logged-out public pages (/, /titles,
+ * Sticky public navigation bar used across all logged-out public pages (/, /titles,
  * /guide, /grammar-guide, /tools, /u/[username], /terms, /privacy).
  */
 export function PublicNavbar({ className }: { className?: string }) {
   const pathname = usePathname();
 
   return (
-    <header className={cn("pointer-events-none sticky top-3 z-40 px-4 sm:px-6", className)}>
-      <div className="pointer-events-auto mx-auto flex h-12 max-w-[1040px] items-center justify-between gap-2 rounded-full border border-line-strong/75 bg-surface/85 pr-2 pl-4 shadow-lg shadow-black/10 backdrop-blur-xl dark:bg-surface/80 dark:shadow-black/40">
+    <header className={cn("sticky top-0 z-40 h-14 border-b border-border bg-background/95 backdrop-blur-sm", className)}>
+      <div className="mx-auto flex h-full max-w-[1140px] items-center justify-between gap-2 px-5 sm:px-8">
         <Link href="/" className="shrink-0" aria-label="immersionlog home">
           <Wordmark markSize={16} textClassName="text-[15px] font-semibold" />
         </Link>
 
-        <nav aria-label="Public navigation" className="hidden items-center gap-0.5 md:flex">
+        <nav aria-label="Public navigation" className="hidden items-center gap-1 md:flex">
           {NAV_LINKS.map((item) => {
             const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
             return (
@@ -37,10 +37,10 @@ export function PublicNavbar({ className }: { className?: string }) {
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "rounded-full px-3.5 py-1.5 text-[13px] transition-colors",
+                  "rounded-md px-3 py-1.5 text-[13px] transition-colors",
                   active
                     ? "bg-accent font-medium text-accent-foreground"
-                    : "text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground",
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
                 )}
               >
                 {item.label}
@@ -49,18 +49,18 @@ export function PublicNavbar({ className }: { className?: string }) {
           })}
         </nav>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1.5">
           <PublicMobileNav />
           <ThemeToggle />
           <Link
             href="/login"
-            className="hidden h-8 items-center rounded-full px-3 text-[13px] whitespace-nowrap text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground sm:inline-flex"
+            className="hidden h-8 items-center rounded-md px-3 text-[13px] whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:inline-flex"
           >
             Sign in
           </Link>
           <Link
             href="/signup"
-            className="inline-flex h-8 items-center rounded-full bg-primary px-4 text-[13px] font-medium whitespace-nowrap text-primary-foreground transition-colors hover:bg-accent-hover"
+            className="inline-flex h-8 items-center rounded-md bg-primary px-3.5 text-[13px] font-medium whitespace-nowrap text-primary-foreground transition-colors hover:bg-accent-hover"
           >
             Start logging
           </Link>

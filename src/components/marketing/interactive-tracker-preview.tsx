@@ -143,7 +143,7 @@ export function InteractiveTrackerPreview({ pool }: { pool: SearchResult[] }) {
               placeholder="What are you watching or reading?"
               className="w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
             />
-            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
               <TypeDot type={currentType} />
               {MEDIA_TYPE_META[currentType].label}
             </span>
@@ -258,7 +258,7 @@ export function InteractiveTrackerPreview({ pool }: { pool: SearchResult[] }) {
                 if (first) setSelected(first);
               }}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 transition-colors",
+                "inline-flex items-center gap-1.5 rounded-sm border px-2.5 py-0.5 transition-colors",
                 filterType === t ? "border-foreground/30 bg-surface font-medium text-foreground" : "border-border text-muted-foreground hover:text-foreground",
               )}
             >

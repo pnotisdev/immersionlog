@@ -374,7 +374,7 @@ export function MobileHeader({
             <Link
               href="/dashboard"
               className={cn(
-                "inline-flex h-8 items-center gap-2 rounded-full border px-3 font-mono text-sm tabular-nums",
+                "inline-flex h-8 items-center gap-2 rounded-md border px-3 font-mono text-sm tabular-nums",
                 paused ? "border-border text-muted-foreground" : "border-primary/50",
               )}
             >

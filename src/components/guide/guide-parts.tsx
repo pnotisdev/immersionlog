@@ -14,7 +14,7 @@ export function GuideSection({ id, step, title, children }: { id: string; step?:
   return (
     <section id={id} className="scroll-mt-24 sm:border-t sm:border-border sm:pt-10 sm:first:border-t-0 sm:first:pt-0">
       {step && <p className="section-label mb-2">{step}</p>}
-      <h2 className="font-editorial text-[1.5rem] leading-[1.2] font-medium tracking-tight text-balance sm:text-[1.7rem]">{title}</h2>
+      <h2 className="text-[1.5rem] leading-[1.2] font-semibold tracking-tight text-balance sm:text-[1.7rem]">{title}</h2>
       <div className="mt-4 grid gap-4 text-[1.0625rem] leading-[1.75] sm:mt-5 [&_strong]:font-semibold [&_strong]:text-foreground">{children}</div>
     </section>
   );

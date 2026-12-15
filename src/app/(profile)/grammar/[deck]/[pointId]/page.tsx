@@ -156,7 +156,7 @@ export default async function PointPage(props: Props) {
       </nav>
 
       <header className="grid gap-2">
-        <h1 lang="ja" className="font-editorial text-4xl font-medium sm:text-5xl">
+        <h1 lang="ja" className="text-4xl font-semibold sm:text-5xl">
           {point.title}
         </h1>
         <p className="text-lg text-muted-foreground">{point.meaning}</p>
@@ -193,7 +193,7 @@ export default async function PointPage(props: Props) {
       )}
 
       <section>
-        <h2 className="font-editorial text-2xl font-medium">Examples</h2>
+        <h2 className="text-2xl font-semibold">Examples</h2>
         <FuriganaToggle className="mt-2">
           <ul className="grid gap-3">
             {point.sentences.map((s) => (
@@ -210,7 +210,7 @@ export default async function PointPage(props: Props) {
 
       {traps.length > 0 && (
         <section className="grid gap-3">
-          <h2 className="font-editorial text-2xl font-medium">Common mistakes &amp; nuance</h2>
+          <h2 className="text-2xl font-semibold">Common mistakes &amp; nuance</h2>
           <ul className="grid gap-2.5 border-y border-border py-3">
             {traps.map((t, idx) => (
               <li key={`${t.answer}-${idx}`} className="grid gap-1 text-sm">
@@ -231,7 +231,7 @@ export default async function PointPage(props: Props) {
 
       {contrastGroups.length > 0 && (
         <section className="grid gap-4">
-          <h2 className="font-editorial text-2xl font-medium">Compare with similar grammar</h2>
+          <h2 className="text-2xl font-semibold">Compare with similar grammar</h2>
           {contrastGroups.map((g) => (
             <div key={g.id} className="grid gap-3 rounded-lg border border-border bg-surface p-4">
               <div>
@@ -280,7 +280,7 @@ export default async function PointPage(props: Props) {
 
       {guideLessons.length > 0 && (
         <section className="grid gap-2.5">
-          <h2 className="font-editorial text-2xl font-medium">In the grammar course</h2>
+          <h2 className="text-2xl font-semibold">In the grammar course</h2>
           <ul className="grid gap-2">
             {guideLessons.map((lesson) => (
               <li key={lesson.slug}>
@@ -299,7 +299,7 @@ export default async function PointPage(props: Props) {
 
       {related.length > 0 && (
         <section>
-          <h2 className="font-editorial text-2xl font-medium">Related points</h2>
+          <h2 className="text-2xl font-semibold">Related points</h2>
           <ul className="mt-3 flex flex-wrap gap-2">
             {related.map((r) => (
               <li key={r.id}>
@@ -316,7 +316,7 @@ export default async function PointPage(props: Props) {
       )}
 
       <section className="grid gap-3">
-        <h2 className="font-editorial text-2xl font-medium">Quick answers</h2>
+        <h2 className="text-2xl font-semibold">Quick answers</h2>
         <dl className="grid gap-4 border-y border-border py-4 text-sm">
           {faq.map((f) => (
             <div key={f.q}>

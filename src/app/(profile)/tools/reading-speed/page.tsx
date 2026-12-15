@@ -78,7 +78,7 @@ export default async function ReadingSpeedPage() {
         ]}
       />
       <header>
-        <h1 className="font-editorial text-3xl font-medium tracking-tight sm:text-4xl">{heading}</h1>
+        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{heading}</h1>
         <p className="mt-3 max-w-prose text-sm leading-relaxed text-muted-foreground">
           Read a short passage, answer one comprehension check, and get your reading speed in characters per minute and per hour.
           Three levels, from a {formatNumber(countChars(PASSAGES[0].text))}-character beginner text to an N1-style essay. No account needed.
@@ -88,7 +88,7 @@ export default async function ReadingSpeedPage() {
       <ReadingSpeedTest references={references} signedIn={!!session} pageUrl={absoluteUrl(PATH)} />
 
       <section className="grid gap-3 rounded-lg border border-border bg-surface p-5">
-        <h2 className="font-editorial text-2xl font-medium">Japanese reading speed benchmarks</h2>
+        <h2 className="text-2xl font-semibold">Japanese reading speed benchmarks</h2>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>
@@ -136,7 +136,7 @@ export default async function ReadingSpeedPage() {
       </section>
 
       <section className="grid gap-5">
-        <h2 className="font-editorial text-2xl font-medium">Frequently asked questions</h2>
+        <h2 className="text-2xl font-semibold">Frequently asked questions</h2>
         {FAQ.map((f) => (
           <div key={f.q}>
             <h3 className="font-medium">{f.q}</h3>

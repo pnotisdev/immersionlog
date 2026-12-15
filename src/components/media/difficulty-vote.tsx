@@ -70,7 +70,7 @@ export function DifficultyVote({
               aria-pressed={active}
               onClick={() => pick(value)}
               className={cn(
-                "rounded-full border px-3 py-1.5 text-xs transition-colors disabled:opacity-60",
+                "rounded-md border px-3 py-1.5 text-xs transition-colors disabled:opacity-60",
                 active ? "border-primary bg-accent text-accent-foreground" : "border-border text-muted-foreground hover:border-foreground/30 hover:text-foreground",
               )}
             >

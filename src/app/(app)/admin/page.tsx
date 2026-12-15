@@ -26,7 +26,7 @@ export default async function AdminPage(props: PageProps<"/admin">) {
             defaultValue={q ?? ""}
             placeholder="Search name or email…"
             aria-label="Search users"
-            className="h-8 w-64 rounded-full border bg-transparent px-3.5 text-sm outline-none focus-visible:border-ring"
+            className="h-8 w-64 rounded-md border bg-transparent px-3 text-sm outline-none focus-visible:border-ring"
           />
         </form>
         <UsersTable users={users} viewerId={admin.id} />

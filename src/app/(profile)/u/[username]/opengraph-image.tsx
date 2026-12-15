@@ -1,6 +1,7 @@
 import { ImageResponse } from "next/og";
 import { OG_PALETTE } from "@/lib/brand";
 import { formatDuration, formatNumber } from "@/lib/format";
+import { getOgFonts } from "@/lib/og-fonts";
 import { OgWordmark } from "@/lib/og-seal";
 import { getAccentPreset, sanitizeProfileConfig } from "@/lib/profile-config";
 import { levelFromSeconds } from "@/lib/progression";
@@ -35,6 +36,7 @@ export default async function Image({ params }: { params: Promise<{ username: st
             alignItems: "center",
             justifyContent: "center",
             background: OG_PALETTE.bg,
+            fontFamily: "IBM Plex Sans",
             gap: 24,
           }}
         >
@@ -44,7 +46,7 @@ export default async function Image({ params }: { params: Promise<{ username: st
           </div>
         </div>
       ),
-      { ...size },
+      { ...size, fonts: getOgFonts() },
     );
   }
 
@@ -69,6 +71,7 @@ export default async function Image({ params }: { params: Promise<{ username: st
           background: OG_PALETTE.bg,
           padding: "52px 68px",
           color: OG_PALETTE.ink,
+          fontFamily: "IBM Plex Sans",
         }}
       >
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -158,7 +161,7 @@ export default async function Image({ params }: { params: Promise<{ username: st
         </div>
       </div>
     ),
-    { ...size },
+    { ...size, fonts: getOgFonts() },
   );
 }
 

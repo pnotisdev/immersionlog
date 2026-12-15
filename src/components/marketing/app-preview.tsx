@@ -68,7 +68,7 @@ export function AppPreview({ demo }: { demo: LandingDemo }) {
         </div>
         {NAV.map((s) => (
           <div key={s.label} className="mt-4">
-            <p className="px-2.5 pb-1 text-[10px] font-medium tracking-wide text-muted-foreground/80 uppercase">{s.label}</p>
+            <p className="px-2.5 pb-1 text-[11px] font-medium text-muted-foreground/80">{s.label}</p>
             {s.links.map((l) => (
               <div
                 key={l.label}

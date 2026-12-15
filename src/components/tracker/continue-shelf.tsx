@@ -52,7 +52,7 @@ export function ContinueShelf({ picks, timer }: { picks: RecentPick[]; timer: Ac
     <section aria-labelledby="continue-shelf" className="grid gap-3">
       <div className="flex items-baseline justify-between gap-2">
         <div className="flex items-baseline gap-2.5">
-          <h2 id="continue-shelf" className="font-editorial text-xl font-medium tracking-tight text-foreground">
+          <h2 id="continue-shelf" className="text-xl font-semibold tracking-tight text-foreground">
             Currently immersing
           </h2>
           {mediaPicks.length > 0 && (

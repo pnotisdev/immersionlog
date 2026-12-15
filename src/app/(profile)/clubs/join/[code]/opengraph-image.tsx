@@ -1,6 +1,7 @@
 import { ImageResponse } from "next/og";
 import { OG_PALETTE } from "@/lib/brand";
 import { getClubInviteByCode } from "@/lib/club-queries";
+import { getOgFonts } from "@/lib/og-fonts";
 import { OgWordmark } from "@/lib/og-seal";
 
 export const alt = "Club invite on immersionlog";
@@ -27,6 +28,7 @@ export default async function Image({ params }: { params: Promise<{ code: string
             alignItems: "center",
             justifyContent: "center",
             background: OG_PALETTE.bg,
+            fontFamily: "IBM Plex Sans",
             gap: 24,
           }}
         >
@@ -36,7 +38,7 @@ export default async function Image({ params }: { params: Promise<{ code: string
           </div>
         </div>
       ),
-      { ...size },
+      { ...size, fonts: getOgFonts() },
     );
   }
 
@@ -54,6 +56,7 @@ export default async function Image({ params }: { params: Promise<{ code: string
           background: OG_PALETTE.bg,
           padding: "56px 68px",
           color: OG_PALETTE.ink,
+          fontFamily: "IBM Plex Sans",
         }}
       >
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -111,6 +114,6 @@ export default async function Image({ params }: { params: Promise<{ code: string
         </div>
       </div>
     ),
-    { ...size },
+    { ...size, fonts: getOgFonts() },
   );
 }

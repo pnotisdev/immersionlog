@@ -51,7 +51,7 @@ function Chip({ on, onClick, children, title }: { on: boolean; onClick: () => vo
       title={title}
       onClick={onClick}
       className={cn(
-        "rounded-full border px-3 py-1 text-sm transition-colors",
+        "rounded-md border px-3 py-1 text-sm transition-colors",
         on ? "border-primary bg-accent-tint text-foreground" : "border-border text-muted-foreground hover:border-foreground/30 hover:text-foreground",
       )}
     >

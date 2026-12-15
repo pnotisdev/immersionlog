@@ -278,18 +278,18 @@ export default async function ProfilePage(props: PageProps<"/u/[username]">) {
           {hasIdentityChips && (
             <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-xs">
               {(cfg.jlptLevel || cfg.jlptTarget) && (
-                <span className="inline-flex items-center rounded-full border border-primary/30 bg-accent/60 px-2.5 py-0.5 font-medium text-accent-foreground">
+                <span className="inline-flex items-center rounded-sm border border-primary/30 bg-accent/60 px-2.5 py-0.5 font-medium text-accent-foreground">
                   {cfg.jlptLevel ? (cfg.jlptLevel === "Native" ? "Native / Fluent" : `JLPT ${cfg.jlptLevel}`) : "Studying"}
                   {cfg.jlptTarget && cfg.jlptTarget !== cfg.jlptLevel ? ` → ${cfg.jlptTarget}` : ""}
                 </span>
               )}
               {cfg.learningSince && (
-                <span className="inline-flex items-center rounded-full border border-border bg-surface px-2.5 py-0.5 text-muted-foreground">
+                <span className="inline-flex items-center rounded-sm border border-border bg-surface px-2.5 py-0.5 text-muted-foreground">
                   Learning since {cfg.learningSince}
                 </span>
               )}
               {cfg.focusTags?.map((tag) => (
-                <span key={tag} className="inline-flex items-center rounded-full border border-border bg-surface px-2.5 py-0.5 text-muted-foreground">
+                <span key={tag} className="inline-flex items-center rounded-sm border border-border bg-surface px-2.5 py-0.5 text-muted-foreground">
                   {tag}
                 </span>
               ))}

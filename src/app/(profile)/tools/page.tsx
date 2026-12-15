@@ -34,7 +34,7 @@ export default function ToolsPage() {
         ]}
       />
       <header>
-        <h1 className="font-editorial text-3xl font-medium tracking-tight sm:text-4xl">{heading}</h1>
+        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{heading}</h1>
         <p className="mt-3 max-w-prose text-sm leading-relaxed text-muted-foreground">
           Short drills for the parts of Japanese that reward repetition. Everything works without an account (spaced grammar
           reviews need one to remember your schedule). See the{" "}

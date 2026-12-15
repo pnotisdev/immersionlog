@@ -28,7 +28,7 @@ export function LinguisticProfile({ profile }: { profile: LinguisticProfileData 
         {profile.jlptBand && profile.difficultyRaw != null && (
           <div className="grid gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium", TONE_BADGE[profile.jlptBand.tone])}>
+              <span className={cn("inline-flex items-center gap-1.5 rounded-sm border px-2.5 py-0.5 text-xs font-medium", TONE_BADGE[profile.jlptBand.tone])}>
                 <span>{profile.jlptBand.label}</span>
                 <span className="opacity-75">· {profile.jlptBand.jlpt}</span>
               </span>
@@ -80,7 +80,7 @@ export function LinguisticProfile({ profile }: { profile: LinguisticProfileData 
               <span
                 key={c.tag}
                 title={c.note}
-                className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-0.5 text-xs text-muted-foreground"
+                className="inline-flex items-center gap-1 rounded-sm border border-border bg-surface px-2.5 py-0.5 text-xs text-muted-foreground"
               >
                 <span className="font-medium text-foreground">{c.tag}</span>
                 {c.note && <span className="hidden sm:inline text-dim">· {c.note}</span>}

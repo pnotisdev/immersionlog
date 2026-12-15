@@ -66,7 +66,7 @@ export default function ConjugationPage() {
         ]}
       />
       <header>
-        <h1 className="font-editorial text-3xl font-medium tracking-tight sm:text-4xl">{heading}</h1>
+        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{heading}</h1>
         <p className="mt-3 max-w-prose text-sm leading-relaxed text-muted-foreground">
           {WORDS.length} common verbs and adjectives, {FORMS.length} forms including te-form, negative, past, potential, and passive.
           Type the conjugated form in romaji or kana and get the exact rule when you miss. No account needed. Read the{" "}
@@ -84,7 +84,7 @@ export default function ConjugationPage() {
       <ConjugationDrill />
 
       <section className="grid gap-4 rounded-lg border border-border bg-surface p-5">
-        <h2 className="font-editorial text-2xl font-medium">Japanese verb groups &amp; te-form quick reference</h2>
+        <h2 className="text-2xl font-semibold">Japanese verb groups &amp; te-form quick reference</h2>
         <div className="grid gap-3 text-sm text-muted-foreground sm:grid-cols-3">
           <div>
             <h3 className="font-medium text-foreground">Ichidan (ru-verbs)</h3>
@@ -108,7 +108,7 @@ export default function ConjugationPage() {
       </section>
 
       <section className="grid gap-5">
-        <h2 className="font-editorial text-2xl font-medium">Frequently asked questions</h2>
+        <h2 className="text-2xl font-semibold">Frequently asked questions</h2>
         {FAQ.map((f) => (
           <div key={f.q}>
             <h3 className="font-medium">{f.q}</h3>

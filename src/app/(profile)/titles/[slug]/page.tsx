@@ -295,7 +295,7 @@ export default async function TitlePage(props: PageProps<"/titles/[slug]">) {
           {meta.label}
           {item.year ? ` · ${item.year}` : ""}
         </p>
-        <h1 className="font-editorial mt-1 text-3xl font-medium tracking-tight sm:text-4xl">{item.title}</h1>
+        <h1 className="mt-1 text-3xl font-semibold tracking-tight sm:text-4xl">{item.title}</h1>
         {item.titleNative && (
           <p className="mt-1 text-base text-muted-foreground sm:text-lg" lang="ja">
             {item.titleNative}

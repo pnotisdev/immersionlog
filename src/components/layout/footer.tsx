@@ -47,14 +47,14 @@ export function Footer({
                 Personal Japanese immersion diary for anime, books, visual novels, and listening.
               </p>
               <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-0.5">
+                <span className="inline-flex items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 py-0.5">
                   Press <kbd className="font-mono font-medium text-foreground">N</kbd> to track
                 </span>
                 <a
                   href={GITHUB_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-0.5 transition-colors hover:border-line-strong hover:text-foreground"
+                  className="inline-flex items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 py-0.5 transition-colors hover:border-line-strong hover:text-foreground"
                 >
                   <GitHubIcon className="size-3" />
                   <span>GitHub · MIT</span>
@@ -145,7 +145,7 @@ export function Footer({
                 href={GITHUB_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 font-medium text-foreground transition-colors hover:border-line-strong"
+                className="inline-flex items-center gap-1.5 rounded-sm border border-border bg-surface px-3 py-1 font-medium text-foreground transition-colors hover:border-line-strong"
               >
                 <GitHubIcon className="size-3.5" />
                 <span>GitHub · MIT</span>

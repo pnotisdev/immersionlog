@@ -144,7 +144,7 @@ export function TranscriptAnalysisCard({
             <div className="flex flex-wrap items-center gap-2.5">
               <span
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium",
+                  "inline-flex items-center gap-1.5 rounded-sm border px-2.5 py-0.5 text-xs font-medium",
                   TONE_BADGE[band.tone],
                 )}
               >
@@ -246,7 +246,7 @@ export function TranscriptAnalysisCard({
                     <span
                       key={w.surface}
                       title={w.meaning ? `${w.level} · ${w.meaning} (${w.count}x)` : `${w.level} · ${w.count}x`}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-0.5 text-xs"
+                      className="inline-flex items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 py-0.5 text-xs"
                     >
                       <span lang="ja" className="font-medium text-foreground">
                         {w.surface}
@@ -267,7 +267,7 @@ export function TranscriptAnalysisCard({
                     <Link
                       key={g.id}
                       href={pointPath({ deck: g.deckId, id: g.id })}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-0.5 text-xs transition-colors hover:border-primary/50 hover:text-primary"
+                      className="inline-flex items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 py-0.5 text-xs transition-colors hover:border-primary/50 hover:text-primary"
                     >
                       <span lang="ja" className="font-medium">
                         {g.title}

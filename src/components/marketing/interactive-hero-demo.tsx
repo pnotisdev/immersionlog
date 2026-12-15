@@ -191,7 +191,7 @@ export function InteractiveHeroDemo({ items }: { items: HeroSpotlightItem[] }) {
                 {item.year && <span>· {item.year}</span>}
               </div>
 
-              <h2 className="font-editorial mt-1.5 text-2xl leading-[1.15] font-medium tracking-tight text-foreground">
+              <h2 className="mt-1.5 text-2xl leading-[1.15] font-semibold tracking-tight text-foreground">
                 <Link href={item.href} className="transition-colors hover:text-primary">
                   {item.title}
                 </Link>

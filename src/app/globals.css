@@ -9,7 +9,6 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-sans);
   --font-mono: var(--font-geist-mono);
-  --font-serif: var(--font-editorial), Georgia, serif;
   --font-heading: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -102,34 +101,34 @@
  * kept as it is, the way a red seal sits on a page written in indigo.
  */
 :root {
-  --background: #f8f5ee;
-  --foreground: #211d19;
-  --card: #fffdfa;
+  --background: #f7f8fa;
+  --foreground: #17191c;
+  --card: #ffffff;
   --card-foreground: var(--foreground);
-  --surface: #fffdfa;
-  --surface-2: #efeae0;
-  --line-strong: #c8bfb0;
-  --text-3: #70675c;
-  --mark-empty: #e1d9cb;
-  --accent-hover: #af3d1e;
-  --accent-tint: #f9eae3;
-  --on-accent: #fffdfa;
-  --popover: #fffdfa;
+  --surface: #ffffff;
+  --surface-2: #f0f1f4;
+  --line-strong: #c4c9d2;
+  --text-3: #6e747e;
+  --mark-empty: #e2e5ea;
+  --accent-hover: #b5341c;
+  --accent-tint: #fbece9;
+  --on-accent: #ffffff;
+  --popover: #ffffff;
   --popover-foreground: var(--foreground);
-  --primary: #c84b28;
-  --primary-foreground: #fffdfa;
-  --secondary: #efeae0;
-  --secondary-foreground: #211d19;
-  --muted: #efeae0;
-  --muted-foreground: #574f46;
-  --accent: #f9eae3;
-  --accent-foreground: #9a3519;
+  --primary: #cf3f24;
+  --primary-foreground: #ffffff;
+  --secondary: #f0f1f4;
+  --secondary-foreground: #17191c;
+  --muted: #f0f1f4;
+  --muted-foreground: #525760;
+  --accent: #fbece9;
+  --accent-foreground: #a52d17;
   --destructive: #c23b3b;
   --success: #2e7d4f;
   --danger: var(--destructive);
-  --border: #e3ddd0;
-  --input: #d6cec0;
-  --ring: #c84b28;
+  --border: #e2e5ea;
+  --input: #d4d8df;
+  --ring: #cf3f24;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -193,41 +192,41 @@
   --d-reading: #e2733f;
   --d-listening: #23a57a;
 
-  /* App shell: the sidebar is warm study-notebook paper in light mode and deep sumi ink in dark mode. */
-  --shell-sidebar: #f3efe6;
-  --shell-sidebar-border: #e3ddd0;
+  /* App shell: crisp neutral rail in light mode and deep slate/charcoal in dark mode. */
+  --shell-sidebar: #f3f4f6;
+  --shell-sidebar-border: #e2e5ea;
 }
 
 .dark {
-  --background: #13110f;
-  --foreground: #ede8df;
-  --card: #1a1714;
+  --background: #111214;
+  --foreground: #eceef0;
+  --card: #17191c;
   --card-foreground: var(--foreground);
-  --surface: #1a1714;
-  --surface-2: #231f1b;
-  --line-strong: #403830;
-  --text-3: #8f867b;
-  --mark-empty: #28231e;
-  --popover: #201c18;
+  --surface: #17191c;
+  --surface-2: #202327;
+  --line-strong: #3b4049;
+  --text-3: #7c828d;
+  --mark-empty: #24272c;
+  --popover: #1d2024;
   --popover-foreground: var(--foreground);
-  /* Accent: warm persimmon/vermillion matching the pixel cat headphones & 5x5 seal. */
-  --primary: #eb6b40;
-  --primary-foreground: #170c07;
-  --accent-hover: #f3815a;
-  --accent-tint: rgba(235, 107, 64, 0.14);
-  --on-accent: #170c07;
-  --secondary: #231f1b;
-  --secondary-foreground: #ede8df;
-  --muted: #231f1b;
-  --muted-foreground: #b4aba0;
-  --accent: rgba(235, 107, 64, 0.14);
-  --accent-foreground: #f69c7c;
+  /* Accent: clean vermillion matching the 5x5 brand seal. */
+  --primary: #e55335;
+  --primary-foreground: #ffffff;
+  --accent-hover: #ee684c;
+  --accent-tint: rgba(229, 83, 53, 0.14);
+  --on-accent: #ffffff;
+  --secondary: #202327;
+  --secondary-foreground: #eceef0;
+  --muted: #202327;
+  --muted-foreground: #9ea4ae;
+  --accent: rgba(229, 83, 53, 0.14);
+  --accent-foreground: #f48c76;
   --destructive: #e57373;
   --success: #6cc08d;
   --danger: #e57373;
-  --border: #2a2520;
-  --input: #322c26;
-  --ring: #eb6b40;
+  --border: #282b30;
+  --input: #31353c;
+  --ring: #e55335;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -256,8 +255,8 @@
 
 /* Matched on <html> only, so a `.dark` island elsewhere never repaints the shell. */
 :root.dark {
-  --shell-sidebar: #100e0c;
-  --shell-sidebar-border: #25201b;
+  --shell-sidebar: #0e0f11;
+  --shell-sidebar-border: #23262b;
 }
 
 @layer base {
@@ -337,9 +336,6 @@
   .section-label {
     @apply text-meta text-dim;
   }
-  .font-editorial {
-    font-family: var(--font-serif);
-  }
   /* Edge fade for a horizontally-scrolling row (rails, filter chips) so the
      truncation reads as "more content", not a rendering bug. Always-on CSS
      mask rather than JS scroll-position tracking, so it works everywhere the
@@ -410,28 +406,28 @@
    --primary rather than a colour of their own. --- */
 :root {
   --viz-series: var(--primary);
-  --viz-series-track: #ebe4d8;
-  /* Empty cells stay warm neutral paper, active cells match the vermillion 5x5 seal. */
-  --viz-seq-0: #eae4d8;
-  --viz-seq-1: #f4cfc0;
-  --viz-seq-2: #ea9d80;
-  --viz-seq-3: #db6c45;
-  --viz-seq-4: #be4825;
-  --viz-seq-5: #8c3016;
-  --viz-grid: #e3ddd0;
-  --viz-axis: #c8bfb0;
-  --viz-muted: #70675c;
+  --viz-series-track: #eceef2;
+  /* Empty cells stay neutral gray, active cells match the vermillion 5x5 seal. */
+  --viz-seq-0: #ebedf0;
+  --viz-seq-1: #f8cfc6;
+  --viz-seq-2: #f09a88;
+  --viz-seq-3: #e2644a;
+  --viz-seq-4: #c83f24;
+  --viz-seq-5: #942914;
+  --viz-grid: #e2e5ea;
+  --viz-axis: #c4c9d2;
+  --viz-muted: #6e747e;
   --viz-good: #2e7d4f;
 }
 .dark {
   --viz-series: var(--primary);
-  --viz-series-track: #26211c;
-  --viz-seq-0: #231f1b;
-  --viz-seq-1: #47261b;
-  --viz-seq-2: #6e3420;
-  --viz-seq-3: #9c4628;
-  --viz-seq-4: #cc5c34;
-  --viz-seq-5: #f08259;
+  --viz-series-track: #202327;
+  --viz-seq-0: #202327;
+  --viz-seq-1: #482019;
+  --viz-seq-2: #732d21;
+  --viz-seq-3: #a43b27;
+  --viz-seq-4: #d24c30;
+  --viz-seq-5: #f07054;
   --viz-grid: var(--border);
   --viz-axis: var(--line-strong);
   --viz-muted: var(--text-3);
@@ -440,8 +436,8 @@
 
 /* Scoped Japanese traditional palette themes (和色) for /u/[username] and its customizer preview. */
 [data-profile-theme] {
-  --primary-foreground: #fffdfa;
-  --on-accent: #fffdfa;
+  --primary-foreground: #ffffff;
+  --on-accent: #ffffff;
   --ring: var(--primary);
   --accent-hover: color-mix(in oklab, var(--primary) 86%, #000000);
   --accent: color-mix(in oklab, var(--primary) 13%, var(--surface));
@@ -471,8 +467,8 @@
   --viz-seq-5: color-mix(in oklab, var(--primary) 94%, #ffffff);
 }
 
-[data-profile-theme="shu"] { --primary: #c84b28; }
-.dark [data-profile-theme="shu"] { --primary: #eb6b40; --primary-foreground: #170c07; --on-accent: #170c07; }
+[data-profile-theme="shu"] { --primary: #cf3f24; }
+.dark [data-profile-theme="shu"] { --primary: #e55335; --primary-foreground: #ffffff; --on-accent: #ffffff; }
 
 [data-profile-theme="ai"] { --primary: #2f5a8c; }
 .dark [data-profile-theme="ai"] { --primary: #8bb3e3; --primary-foreground: #0f1c2e; --on-accent: #0f1c2e; }
@@ -495,8 +491,8 @@
 [data-profile-theme="asagi"] { --primary: #1f6e7c; }
 .dark [data-profile-theme="asagi"] { --primary: #67becb; --primary-foreground: #0a1d21; --on-accent: #0a1d21; }
 
-[data-profile-theme="none"] { --primary: #3c3630; }
-.dark [data-profile-theme="none"] { --primary: #cdc4b8; --primary-foreground: #161310; --on-accent: #161310; }
+[data-profile-theme="none"] { --primary: #363940; }
+.dark [data-profile-theme="none"] { --primary: #c8ccd4; --primary-foreground: #141619; --on-accent: #141619; }
 
 
 /* Furigana: small, quiet, and never selected along with the word it reads. Centred

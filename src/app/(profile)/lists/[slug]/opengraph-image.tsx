@@ -3,6 +3,7 @@ import { publicCover } from "@/lib/adult-cover";
 import { OG_PALETTE } from "@/lib/brand";
 import { ANONYMOUS, getList, listInsights } from "@/lib/list-queries";
 import { fetchJapaneseFont, inlineCoverDataUri, truncateText } from "@/lib/og-media";
+import { getOgFonts } from "@/lib/og-fonts";
 import { OgWordmark } from "@/lib/og-seal";
 
 export const alt = "List on immersionlog";
@@ -27,7 +28,7 @@ export default async function Image({ params }: { params: Promise<{ slug: string
 
   return new ImageResponse(
     (
-      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between", background: OG_PALETTE.bg, padding: 60 }}>
+      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between", background: OG_PALETTE.bg, padding: 60, fontFamily: jp ? "IBM Plex Sans, NotoJP" : "IBM Plex Sans" }}>
         <div style={{ display: "flex", flexDirection: "column" }}>
           <div style={{ display: "flex", fontSize: title.length > 40 ? 46 : 60, fontWeight: 700, color: OG_PALETTE.ink, lineHeight: 1.15, letterSpacing: -1, ...(jp ? { fontFamily: "NotoJP" } : {}) }}>{title}</div>
           {lines.map((l) => (
@@ -46,6 +47,6 @@ export default async function Image({ params }: { params: Promise<{ slug: string
         </div>
       </div>
     ),
-    { ...size, fonts: jp ? [{ name: "NotoJP", data: jp, weight: 700, style: "normal" }] : undefined },
+    { ...size, fonts: getOgFonts({ jp }) },
   );
 }

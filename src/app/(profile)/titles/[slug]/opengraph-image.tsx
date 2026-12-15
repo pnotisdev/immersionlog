@@ -3,6 +3,7 @@ import sharp from "sharp";
 import { OG_PALETTE } from "@/lib/brand";
 import { formatDuration, formatNumber } from "@/lib/format";
 import { MEDIA_TYPE_META } from "@/lib/media";
+import { getOgFonts } from "@/lib/og-fonts";
 import { OgWordmark } from "@/lib/og-seal";
 import { getTitleStats, isAdult, jitenOf, resolvePublicTitle } from "@/lib/titles";
 
@@ -73,6 +74,7 @@ export default async function Image({ params }: { params: Promise<{ slug: string
           padding: 68,
           gap: 54,
           alignItems: "center",
+          fontFamily: "IBM Plex Sans",
         }}
       >
         {cover && (
@@ -131,6 +133,6 @@ export default async function Image({ params }: { params: Promise<{ slug: string
         </div>
       </div>
     ),
-    { ...size, fonts: jp ? [{ name: "NotoJP", data: jp, weight: 700, style: "normal" }] : undefined },
+    { ...size, fonts: getOgFonts({ jp }) },
   );
 }

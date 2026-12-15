@@ -48,12 +48,12 @@ function ReviewCard({
             <span className="truncate text-sm font-medium text-foreground">{review.name}</span>
           </Link>
           {review.jlptLevel && (
-            <span className="rounded-full border border-primary/30 bg-accent/60 px-2 py-0.5 text-[11px] font-medium text-accent-foreground">
+            <span className="rounded-sm border border-primary/30 bg-accent/60 px-2 py-0.5 text-[11px] font-medium text-accent-foreground">
               {review.jlptLevel === "Native" ? "Native" : review.jlptLevel}
             </span>
           )}
           {review.statusTag && STATUS_LABELS[review.statusTag] && (
-            <span className="rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[11px] text-muted-foreground">
+            <span className="rounded-sm border border-border bg-surface-2 px-2 py-0.5 text-[11px] text-muted-foreground">
               {STATUS_LABELS[review.statusTag]}
             </span>
           )}
@@ -277,7 +277,7 @@ export function MediaReviews({
                 aria-checked={hasSpoiler}
                 onClick={() => setHasSpoiler((s) => !s)}
                 className={cn(
-                  "inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors",
+                  "inline-flex h-7 items-center gap-1.5 rounded-sm border px-2.5 text-xs transition-colors",
                   hasSpoiler
                     ? "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
                     : "border-border bg-background text-muted-foreground hover:text-foreground",

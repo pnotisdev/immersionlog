@@ -216,7 +216,7 @@ export function TitleCatalogFilter({ groups }: { groups: CatalogTitleGroup[] }) 
               key={lv.id || "all"}
               type="button"
               onClick={() => syncUrl({ level: selectedLevel === lv.id ? "" : lv.id })}
-              className={`rounded-full border px-3 py-1 transition-colors ${
+              className={`rounded-md border px-3 py-1 transition-colors ${
                 selectedLevel === lv.id
                   ? "border-primary bg-primary text-primary-foreground"
                   : "border-border text-muted-foreground hover:text-foreground"
@@ -233,7 +233,7 @@ export function TitleCatalogFilter({ groups }: { groups: CatalogTitleGroup[] }) 
               key={len.id || "all-len"}
               type="button"
               onClick={() => syncUrl({ length: selectedLength === len.id ? "" : len.id })}
-              className={`rounded-full border px-3 py-1 transition-colors ${
+              className={`rounded-md border px-3 py-1 transition-colors ${
                 selectedLength === len.id
                   ? "border-primary bg-primary text-primary-foreground"
                   : "border-border text-muted-foreground hover:text-foreground"
@@ -247,7 +247,7 @@ export function TitleCatalogFilter({ groups }: { groups: CatalogTitleGroup[] }) 
             <button
               type="button"
               onClick={() => syncUrl({ voiced: !voicedOnly })}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 transition-colors ${
+              className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1 transition-colors ${
                 voicedOnly
                   ? "border-primary bg-primary text-primary-foreground"
                   : "border-border text-muted-foreground hover:text-foreground"
@@ -264,7 +264,7 @@ export function TitleCatalogFilter({ groups }: { groups: CatalogTitleGroup[] }) 
             <button
               type="button"
               onClick={() => syncUrl({ type: "" })}
-              className={`rounded-full border px-3 py-1 transition-colors ${
+              className={`rounded-md border px-3 py-1 transition-colors ${
                 selectedType === ""
                   ? "border-primary bg-primary text-primary-foreground"
                   : "border-border text-muted-foreground hover:text-foreground"
@@ -277,7 +277,7 @@ export function TitleCatalogFilter({ groups }: { groups: CatalogTitleGroup[] }) 
                 key={g.type}
                 type="button"
                 onClick={() => syncUrl({ type: selectedType === g.type ? "" : g.type })}
-                className={`rounded-full border px-3 py-1 transition-colors ${
+                className={`rounded-md border px-3 py-1 transition-colors ${
                   selectedType === g.type
                     ? "border-primary bg-primary text-primary-foreground"
                     : "border-border text-muted-foreground hover:text-foreground"

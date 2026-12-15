@@ -33,7 +33,7 @@ export function TrackerPreview({ pool }: { pool: SearchResult[] }) {
           </span>
           <span className="hidden h-9 items-center rounded-md px-2 tabular-nums text-muted-foreground lg:inline-flex">Today</span>
           <span className="inline-flex h-9 items-center rounded-md px-2 font-medium tabular-nums">45m</span>
-          <span className="ml-auto inline-flex h-10 items-center gap-1.5 rounded-full bg-primary px-4 font-medium text-primary-foreground sm:ml-1">
+          <span className="ml-auto inline-flex h-10 items-center gap-1.5 rounded-md bg-primary px-4 font-medium text-primary-foreground sm:ml-1">
             <Plus className="size-4" /> Add
           </span>
         </div>
@@ -59,7 +59,7 @@ export function TrackerPreview({ pool }: { pool: SearchResult[] }) {
         <div className="mt-1 flex flex-wrap items-center gap-1 border-t border-border px-2 pt-2 pb-1 text-xs">
           <span className="mr-1 text-muted-foreground">Search as</span>
           {(["anime", "manga", "visual_novel", "book"] as MediaType[]).map((t) => (
-            <span key={t} className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 ${t === "anime" ? "border-foreground/30 bg-muted font-medium" : "border-border text-muted-foreground"}`}>
+            <span key={t} className={`inline-flex items-center gap-1.5 rounded-sm border px-2 py-0.5 ${t === "anime" ? "border-foreground/30 bg-muted font-medium" : "border-border text-muted-foreground"}`}>
               <TypeDot type={t} />
               {MEDIA_TYPE_META[t].label}
             </span>

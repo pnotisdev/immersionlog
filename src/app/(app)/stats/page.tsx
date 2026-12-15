@@ -384,7 +384,7 @@ export default async function ReportsPage(props: PageProps<"/stats">) {
             {completions.byType.slice(0, 6).map((item) => (
               <span
                 key={item.mediaType}
-                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background/60 px-3 py-1 text-xs"
+                className="inline-flex items-center gap-1.5 rounded-sm border border-border bg-background/60 px-2.5 py-1 text-xs"
               >
                 <span className="size-2 rounded-full" style={{ background: typeColor(item.mediaType) }} aria-hidden />
                 <span>{MEDIA_TYPE_META[item.mediaType].label}</span>
