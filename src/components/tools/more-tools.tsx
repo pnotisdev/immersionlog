@@ -5,7 +5,7 @@ import { TOOLS } from "@/lib/tools";
 export function MoreTools({ current }: { current: string }) {
   return (
     <section className="grid gap-3">
-      <h2 className="text-h2 font-semibold">More practice</h2>
+      <h2 className="font-editorial text-xl font-medium">More free Japanese tools</h2>
       <div className="grid gap-3 sm:grid-cols-2">
         {TOOLS.filter((t) => t.href !== current).map((t) => (
           <Link key={t.href} href={t.href} className="group rounded-lg border p-4 transition-colors hover:border-primary/50">

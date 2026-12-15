@@ -6,9 +6,10 @@ import { MoreTools } from "@/components/tools/more-tools";
 import { ConjugationDrill } from "@/components/tools/conjugation-drill";
 
 const PATH = "/tools/conjugation";
-const title = "Japanese conjugation practice";
+const title = "Japanese Conjugation Practice: Te-Form, Past & Negative Drill";
+const heading = "Japanese verb & adjective conjugation practice";
 const description =
-  "Free Japanese verb and adjective conjugation drill: negative, past, polite, て-form, potential, passive, causative, conditionals, volitional and imperative. Type in romaji or kana and see why when you miss.";
+  "Free Japanese verb and adjective conjugation drill: te-form, negative, past, polite, potential, passive, causative, conditionals, volitional and imperative. Type in romaji or kana and see why when you miss.";
 
 export const metadata: Metadata = {
   title,
@@ -65,21 +66,49 @@ export default function ConjugationPage() {
         ]}
       />
       <header>
-        <h1 className="text-2xl font-semibold sm:text-4xl">{title}</h1>
+        <h1 className="font-editorial text-3xl font-medium tracking-tight sm:text-4xl">{heading}</h1>
         <p className="mt-3 max-w-prose text-sm leading-relaxed text-muted-foreground">
-          {WORDS.length} common verbs and adjectives, {FORMS.length} forms. Choose what to practice, type the conjugated form in romaji or kana,
-          and get the rule when you miss. Missed questions come back a few questions later. No account needed. The{" "}
-          <Link href="/guide#guides" className="text-primary hover:underline">
-            learning guide
+          {WORDS.length} common verbs and adjectives, {FORMS.length} forms including te-form, negative, past, potential, and passive.
+          Type the conjugated form in romaji or kana and get the exact rule when you miss. No account needed. Read the{" "}
+          <Link href="/grammar-guide/te-form" className="text-primary hover:underline">
+            Japanese te-form guide
           </Link>{" "}
-          links to full grammar references.
+          or{" "}
+          <Link href="/grammar-guide/verbs" className="text-primary hover:underline">
+            verb basics lesson
+          </Link>{" "}
+          first if you&apos;re new to the patterns.
         </p>
       </header>
 
       <ConjugationDrill />
 
+      <section className="grid gap-4 rounded-lg border border-border bg-surface p-5">
+        <h2 className="font-editorial text-2xl font-medium">Japanese verb groups &amp; te-form quick reference</h2>
+        <div className="grid gap-3 text-sm text-muted-foreground sm:grid-cols-3">
+          <div>
+            <h3 className="font-medium text-foreground">Ichidan (ru-verbs)</h3>
+            <p className="mt-1 leading-relaxed">
+              Verbs ending in <code>-iru</code> / <code>-eru</code> drop <code>る</code> and attach endings directly: 食べる → 食べない, 食べて, 食べた.
+            </p>
+          </div>
+          <div>
+            <h3 className="font-medium text-foreground">Godan (u-verbs)</h3>
+            <p className="mt-1 leading-relaxed">
+              The final kana shifts sound row, and te-form changes by ending: <code>う/つ/る → って</code>, <code>む/ぶ/ぬ → んで</code>, <code>く → いて</code>, <code>ぐ → いで</code>, <code>す → して</code>.
+            </p>
+          </div>
+          <div>
+            <h3 className="font-medium text-foreground">Irregular exceptions</h3>
+            <p className="mt-1 leading-relaxed">
+              Only する (して) and 来る (きて) are irregular, plus 行く (行って) in te-form and いい (よくない) for adjectives.
+            </p>
+          </div>
+        </div>
+      </section>
+
       <section className="grid gap-5">
-        <h2 className="text-h2 font-semibold">Questions</h2>
+        <h2 className="font-editorial text-2xl font-medium">Frequently asked questions</h2>
         {FAQ.map((f) => (
           <div key={f.q}>
             <h3 className="font-medium">{f.q}</h3>

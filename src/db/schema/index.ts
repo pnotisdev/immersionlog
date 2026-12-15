@@ -11,3 +11,6 @@ export * from "./kanji";
 export * from "./oauth";
 export * from "./jiten";
 export * from "./reviews";
+export * from "./vndb";
+export * from "./lists";
+export * from "./discover";

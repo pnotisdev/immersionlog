@@ -9,6 +9,7 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-sans);
   --font-mono: var(--font-geist-mono);
+  --font-serif: var(--font-editorial), Georgia, serif;
   --font-heading: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -101,49 +102,43 @@
  * kept as it is, the way a red seal sits on a page written in indigo.
  */
 :root {
-  /*
-   * Light mode is a soft grey canvas with white cards on it (Toggl/Linear-style),
-   * rather than white-on-white: --background is the page plane, --surface/--card the
-   * panels that sit on it. --muted/--secondary/--surface-2 are one step darker than
-   * the canvas so fills still read when they land directly on it.
-   */
-  --background: #fbfaf7;
-  --foreground: #272a2e;
-  --card: #ffffff;
+  --background: #f8f5ee;
+  --foreground: #211d19;
+  --card: #fffdfa;
   --card-foreground: var(--foreground);
-  --surface: #ffffff;
-  --surface-2: #f3f1ec;
-  --line-strong: #d6d2ca;
-  --text-3: #858990;
-  --mark-empty: #e4e0d8;
-  --accent-hover: #264b76;
-  --accent-tint: #eaf0f7;
-  --on-accent: #ffffff;
-  --popover: #ffffff;
+  --surface: #fffdfa;
+  --surface-2: #efeae0;
+  --line-strong: #c8bfb0;
+  --text-3: #70675c;
+  --mark-empty: #e1d9cb;
+  --accent-hover: #af3d1e;
+  --accent-tint: #f9eae3;
+  --on-accent: #fffdfa;
+  --popover: #fffdfa;
   --popover-foreground: var(--foreground);
-  --primary: #2f5a8c;
-  --primary-foreground: #ffffff;
-  --secondary: #f3f1ec;
-  --secondary-foreground: #272a2e;
-  --muted: #f3f1ec;
-  --muted-foreground: #5d6168;
-  --accent: #eaf0f7;
-  --accent-foreground: #264b76;
+  --primary: #c84b28;
+  --primary-foreground: #fffdfa;
+  --secondary: #efeae0;
+  --secondary-foreground: #211d19;
+  --muted: #efeae0;
+  --muted-foreground: #574f46;
+  --accent: #f9eae3;
+  --accent-foreground: #9a3519;
   --destructive: #c23b3b;
   --success: #2e7d4f;
   --danger: var(--destructive);
-  --border: #e8e5df;
-  --input: #dcd8d0;
-  --ring: #2f5a8c;
+  --border: #e3ddd0;
+  --input: #d6cec0;
+  --ring: #c84b28;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --radius: 0.7rem;
-  --r-sm: 6px;
-  --r-md: 10px;
-  --r-lg: 14px;
+  --radius: 0.45rem;
+  --r-sm: 4px;
+  --r-md: 6px;
+  --r-lg: 8px;
   --r-full: 999px;
 
   /* Layout (redesign.md §2.1) — identical on every route, nav bar included. */
@@ -198,43 +193,41 @@
   --d-reading: #e2733f;
   --d-listening: #23a57a;
 
-  /* App shell: the sidebar is a white column with a hairline in light mode, and one
-     step below the page in dark mode so it still reads as its own column. */
-  --shell-sidebar: #ffffff;
-  --shell-sidebar-border: #e8e5df;
+  /* App shell: the sidebar is warm study-notebook paper in light mode and deep sumi ink in dark mode. */
+  --shell-sidebar: #f3efe6;
+  --shell-sidebar-border: #e3ddd0;
 }
 
 .dark {
-  --background: #16181b;
-  --foreground: #e2e1dd;
-  --card: #1c1f23;
+  --background: #13110f;
+  --foreground: #ede8df;
+  --card: #1a1714;
   --card-foreground: var(--foreground);
-  --surface: #1c1f23;
-  --surface-2: #23272c;
-  --line-strong: #3a3f46;
-  --text-3: #7c8085;
-  --mark-empty: #252a30;
-  --popover: #22262b;
+  --surface: #1a1714;
+  --surface-2: #231f1b;
+  --line-strong: #403830;
+  --text-3: #8f867b;
+  --mark-empty: #28231e;
+  --popover: #201c18;
   --popover-foreground: var(--foreground);
-  /* Accent: a lighter step of the same indigo, so it holds 4.5:1 on --background and
-     --surface; buttons put dark ink (--on-accent) on it rather than white. */
-  --primary: #93b4dc;
-  --primary-foreground: #102033;
-  --accent-hover: #abc5e6;
-  --accent-tint: rgba(147, 180, 220, 0.12);
-  --on-accent: #102033;
-  --secondary: #23272c;
-  --secondary-foreground: #e2e1dd;
-  --muted: #23272c;
-  --muted-foreground: #a2a5a9;
-  --accent: rgba(147, 180, 220, 0.12);
-  --accent-foreground: #abc5e6;
+  /* Accent: warm persimmon/vermillion matching the pixel cat headphones & 5x5 seal. */
+  --primary: #eb6b40;
+  --primary-foreground: #170c07;
+  --accent-hover: #f3815a;
+  --accent-tint: rgba(235, 107, 64, 0.14);
+  --on-accent: #170c07;
+  --secondary: #231f1b;
+  --secondary-foreground: #ede8df;
+  --muted: #231f1b;
+  --muted-foreground: #b4aba0;
+  --accent: rgba(235, 107, 64, 0.14);
+  --accent-foreground: #f69c7c;
   --destructive: #e57373;
   --success: #6cc08d;
   --danger: #e57373;
-  --border: #2b2f35;
-  --input: #2f343a;
-  --ring: #93b4dc;
+  --border: #2a2520;
+  --input: #322c26;
+  --ring: #eb6b40;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -263,8 +256,8 @@
 
 /* Matched on <html> only, so a `.dark` island elsewhere never repaints the shell. */
 :root.dark {
-  --shell-sidebar: #131518;
-  --shell-sidebar-border: #25292e;
+  --shell-sidebar: #100e0c;
+  --shell-sidebar-border: #25201b;
 }
 
 @layer base {
@@ -344,6 +337,9 @@
   .section-label {
     @apply text-meta text-dim;
   }
+  .font-editorial {
+    font-family: var(--font-serif);
+  }
   /* Edge fade for a horizontally-scrolling row (rails, filter chips) so the
      truncation reads as "more content", not a rendering bug. Always-on CSS
      mask rather than JS scroll-position tracking, so it works everywhere the
@@ -414,37 +410,93 @@
    --primary rather than a colour of their own. --- */
 :root {
   --viz-series: var(--primary);
-  --viz-series-track: #e3eaf2;
-  /* Empty cells stay neutral grey, not a tint of the ramp, so "nothing" never reads as "a little". */
-  --viz-seq-0: #eeefef;
-  --viz-seq-1: #d3dfec;
-  --viz-seq-2: #a7bfda;
-  --viz-seq-3: #6f94c0;
-  --viz-seq-4: #4a74a5;
-  --viz-seq-5: #315782;
-  --viz-grid: #e8e5df;
-  --viz-axis: #d0ccc4;
-  --viz-muted: #878b91;
+  --viz-series-track: #ebe4d8;
+  /* Empty cells stay warm neutral paper, active cells match the vermillion 5x5 seal. */
+  --viz-seq-0: #eae4d8;
+  --viz-seq-1: #f4cfc0;
+  --viz-seq-2: #ea9d80;
+  --viz-seq-3: #db6c45;
+  --viz-seq-4: #be4825;
+  --viz-seq-5: #8c3016;
+  --viz-grid: #e3ddd0;
+  --viz-axis: #c8bfb0;
+  --viz-muted: #70675c;
   --viz-good: #2e7d4f;
 }
 .dark {
-  /* A monochrome ramp of the site's own accent, not an arbitrary medium's color — the
-   * heatmap and the all-media activity chart are part of the identity system (redesign.md
-   * §1.6), so they follow whatever --primary is. Re-derived from --primary's hue; empty cell is
-   * --surface-2, not part of the ramp; dimmest step still clears 2:1 against surface. */
   --viz-series: var(--primary);
-  --viz-series-track: var(--surface-2);
-  --viz-seq-0: var(--surface-2);
-  --viz-seq-1: #263a52;
-  --viz-seq-2: #335379;
-  --viz-seq-3: #4a73a2;
-  --viz-seq-4: #7198c6;
-  --viz-seq-5: #a9c4e4;
+  --viz-series-track: #26211c;
+  --viz-seq-0: #231f1b;
+  --viz-seq-1: #47261b;
+  --viz-seq-2: #6e3420;
+  --viz-seq-3: #9c4628;
+  --viz-seq-4: #cc5c34;
+  --viz-seq-5: #f08259;
   --viz-grid: var(--border);
   --viz-axis: var(--line-strong);
   --viz-muted: var(--text-3);
   --viz-good: var(--success);
 }
+
+/* Scoped Japanese traditional palette themes (和色) for /u/[username] and its customizer preview. */
+[data-profile-theme] {
+  --primary-foreground: #fffdfa;
+  --on-accent: #fffdfa;
+  --ring: var(--primary);
+  --accent-hover: color-mix(in oklab, var(--primary) 86%, #000000);
+  --accent: color-mix(in oklab, var(--primary) 13%, var(--surface));
+  --accent-tint: var(--accent);
+  --accent-foreground: color-mix(in oklab, var(--primary) 82%, #181412);
+  --viz-series: var(--primary);
+  --viz-series-track: color-mix(in oklab, var(--primary) 15%, var(--surface));
+  --viz-seq-1: color-mix(in oklab, var(--primary) 22%, var(--surface));
+  --viz-seq-2: color-mix(in oklab, var(--primary) 42%, var(--surface));
+  --viz-seq-3: color-mix(in oklab, var(--primary) 64%, var(--surface));
+  --viz-seq-4: color-mix(in oklab, var(--primary) 84%, var(--surface));
+  --viz-seq-5: color-mix(in oklab, var(--primary) 88%, #181412);
+}
+
+.dark [data-profile-theme] {
+  --ring: var(--primary);
+  --accent-hover: color-mix(in oklab, var(--primary) 86%, #ffffff);
+  --accent: color-mix(in oklab, var(--primary) 16%, transparent);
+  --accent-tint: var(--accent);
+  --accent-foreground: color-mix(in oklab, var(--primary) 85%, #ffffff);
+  --viz-series: var(--primary);
+  --viz-series-track: color-mix(in oklab, var(--primary) 14%, var(--surface-2));
+  --viz-seq-1: color-mix(in oklab, var(--primary) 24%, var(--surface));
+  --viz-seq-2: color-mix(in oklab, var(--primary) 42%, var(--surface));
+  --viz-seq-3: color-mix(in oklab, var(--primary) 62%, var(--surface));
+  --viz-seq-4: color-mix(in oklab, var(--primary) 82%, var(--surface));
+  --viz-seq-5: color-mix(in oklab, var(--primary) 94%, #ffffff);
+}
+
+[data-profile-theme="shu"] { --primary: #c84b28; }
+.dark [data-profile-theme="shu"] { --primary: #eb6b40; --primary-foreground: #170c07; --on-accent: #170c07; }
+
+[data-profile-theme="ai"] { --primary: #2f5a8c; }
+.dark [data-profile-theme="ai"] { --primary: #8bb3e3; --primary-foreground: #0f1c2e; --on-accent: #0f1c2e; }
+
+[data-profile-theme="akane"] { --primary: #b53c3c; }
+.dark [data-profile-theme="akane"] { --primary: #e67e7e; --primary-foreground: #1f0c0c; --on-accent: #1f0c0c; }
+
+[data-profile-theme="sakura"] { --primary: #b5486e; }
+.dark [data-profile-theme="sakura"] { --primary: #eb96b4; --primary-foreground: #240d15; --on-accent: #240d15; }
+
+[data-profile-theme="matcha"] { --primary: #367047; }
+.dark [data-profile-theme="matcha"] { --primary: #7ac48f; --primary-foreground: #0d1e12; --on-accent: #0d1e12; }
+
+[data-profile-theme="fuji"] { --primary: #6250ab; }
+.dark [data-profile-theme="fuji"] { --primary: #b0a3eb; --primary-foreground: #161129; --on-accent: #161129; }
+
+[data-profile-theme="kohaku"] { --primary: #9e6514; }
+.dark [data-profile-theme="kohaku"] { --primary: #e8b25d; --primary-foreground: #211606; --on-accent: #211606; }
+
+[data-profile-theme="asagi"] { --primary: #1f6e7c; }
+.dark [data-profile-theme="asagi"] { --primary: #67becb; --primary-foreground: #0a1d21; --on-accent: #0a1d21; }
+
+[data-profile-theme="none"] { --primary: #3c3630; }
+.dark [data-profile-theme="none"] { --primary: #cdc4b8; --primary-foreground: #161310; --on-accent: #161310; }
 
 
 /* Furigana: small, quiet, and never selected along with the word it reads. Centred
@@ -610,6 +662,12 @@ rt {
 }
 .dark .cover-wash {
   background: radial-gradient(ellipse 75% 100% at 50% 0%, color-mix(in oklab, var(--tint) 24%, transparent), transparent 72%);
+}
+[data-profile-theme] .cover-wash {
+  background: radial-gradient(ellipse 80% 100% at 50% 0%, color-mix(in oklab, var(--tint) 24%, transparent), transparent 75%);
+}
+.dark [data-profile-theme] .cover-wash {
+  background: radial-gradient(ellipse 80% 100% at 50% 0%, color-mix(in oklab, var(--tint) 32%, transparent), transparent 75%);
 }
 .cover-glow {
   box-shadow: 0 28px 56px -24px color-mix(in oklab, var(--tint, #000) 65%, transparent);

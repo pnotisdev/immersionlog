@@ -1,9 +1,11 @@
 import { betterAuth } from "better-auth";
+import { APIError } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import { admin, username } from "better-auth/plugins";
 import { and, asc, eq, like, ne } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { isValidTimeZone, safeTimeZone } from "@/lib/dates";
 import { sendEmail } from "@/lib/email";
 import { revokeAllGrants } from "@/lib/oauth";
 import { resetPasswordEmail, verificationEmail } from "@/lib/emails";
@@ -110,7 +112,11 @@ export const auth = betterAuth({
       // directly with a `db.update` instead, since that flow has no session at all.
       emailNotifications: { type: "boolean", required: false, defaultValue: true, input: true },
       streakGraceEnabled: { type: "boolean", required: false, defaultValue: true, input: true },
-      showAdultCovers: { type: "boolean", required: false, defaultValue: false, input: true },
+      // Read-only here: the three change together through updateContentPreferences
+      // (src/actions/account.ts), which validates them and keeps them consistent.
+      showAdultCovers: { type: "boolean", required: false, defaultValue: false, input: false },
+      nsfwMode: { type: "string", required: false, defaultValue: "safe", input: false },
+      mutedTags: { type: "string[]", required: false, defaultValue: [], input: false },
     },
     deleteUser: {
       enabled: true,
@@ -156,10 +162,32 @@ export const auth = betterAuth({
         // demo account, which the plugin's own hook already validated/normalized by the
         // time this runs, so it's left untouched here.
         async before(user) {
+          const timezone = "timezone" in user ? safeTimeZone(typeof user.timezone === "string" ? user.timezone : undefined) : undefined;
+          const tzChanged = "timezone" in user && timezone !== user.timezone;
           const existing = "username" in user ? user.username : undefined;
-          if (typeof existing === "string" && existing.length > 0) return;
-          const generated = await generateUniqueUsername(user.name, user.email);
-          return { data: { ...user, username: generated } };
+          const needsUsername = !(typeof existing === "string" && existing.length > 0);
+          if (!tzChanged && !needsUsername) return;
+          const generated = needsUsername ? await generateUniqueUsername(user.name, user.email) : existing;
+          return {
+            data: {
+              ...user,
+              ...(tzChanged ? { timezone } : {}),
+              ...(needsUsername ? { username: generated } : {}),
+            },
+          };
+        },
+      },
+      update: {
+        async before(user) {
+          if ("timezone" in user && user.timezone !== undefined) {
+            const trimmed = typeof user.timezone === "string" ? user.timezone.trim() : "";
+            if (!isValidTimeZone(trimmed)) {
+              throw new APIError("BAD_REQUEST", {
+                message: "Please choose a valid IANA timezone (e.g. Asia/Tokyo or America/New_York).",
+              });
+            }
+            return { data: { ...user, timezone: trimmed } };
+          }
         },
       },
     },

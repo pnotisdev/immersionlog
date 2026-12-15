@@ -16,6 +16,20 @@ export interface SearchResult {
   totalAmount: number | null;
   totalUnit: Unit | null;
   metadata?: Record<string, unknown>;
+  /** Numbers a Discover tile shows on the poster. Display only, never stored. */
+  badges?: TileBadges;
+}
+
+/** What the local mirrors know about an external title. Difficulty is Jiten's 0–5 estimate. */
+export interface TileBadges {
+  deckId?: number;
+  difficulty?: number | null;
+  characterCount?: number | null;
+  /** Mora per minute. */
+  speechSpeed?: number | null;
+  /** VNDB: 3 partially voiced, 4 fully. */
+  voicedLevel?: number | null;
+  adult?: boolean;
 }
 
 export interface SearchResponse {
@@ -141,6 +155,8 @@ export class ImportError extends Error {
 export interface JitenStats {
   deckId: number;
   parentDeckId: number | null;
+  /** True when stats were inherited from a YouTube channel's top-level deck rather than an individual video. */
+  channelBaseline?: boolean;
   characterCount?: number;
   wordCount?: number;
   uniqueKanji?: number;
@@ -153,9 +169,48 @@ export interface JitenStats {
   dialoguePercentage?: number;
   /** Mora per minute of speech (anime, drama, audio). */
   speechSpeed?: number;
+  /** Video / episode runtime in seconds (main deck only; never inherited from series/channel parent). */
+  runtimeSeconds?: number;
   /** Fields above that came from the parent (series) deck rather than this one. */
   fromSeries?: string[];
   fetchedAt: string;
+}
+
+export interface TranscriptAnalysis {
+  /** Dictionary & morphological difficulty estimate (0.0 – 5.0), separate from Jiten & community votes. */
+  estimatedDifficulty: number;
+  characterCount: number;
+  wordCount: number;
+  uniqueWords: number;
+  uniqueKanji: number;
+  kanjiDensityPct: number;
+  speechSpeed: number | null;
+  speechSeconds: number | null;
+  avgUtteranceChars: number | null;
+  jlptBreakdown: {
+    n5: number;
+    n4: number;
+    n3: number;
+    n2: number;
+    n1: number;
+    beyond: number;
+  };
+  /** Deduplicated jōyō/other kanji characters found (up to 600), for per-user coverage calculation. */
+  kanjiChars: string;
+  hardestWords: {
+    surface: string;
+    level: "N2" | "N1" | "N1+";
+    count: number;
+    meaning?: string;
+  }[];
+  grammarHits: {
+    id: string;
+    deckId: string;
+    title: string;
+    count: number;
+  }[];
+  captionSource: "youtube_manual" | "youtube_auto" | "pasted";
+  analyzedAt: string;
 }
 
 export interface ImportMetadata {
@@ -164,8 +219,11 @@ export interface ImportMetadata {
   /** The same work on other sites. */
   links?: Partial<Record<MediaSource, string>>;
   jiten?: JitenStats;
-  /** Adult storefront / R18 flag. Covers are stored marked (src/lib/adult-cover.ts) and shown blurred. */
+  transcriptAnalysis?: TranscriptAnalysis;
+  /** The work is 18+. Says nothing about the cover. */
   adult?: boolean;
+  /** The cover itself is explicit, so it's stored marked #adult and shown blurred (src/lib/adult-cover.ts). Absent on an adult work means the source doesn't rate its images: treated as explicit. */
+  explicitCover?: boolean;
   importedAt?: string;
   [key: string]: unknown;
 }

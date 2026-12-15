@@ -11,9 +11,34 @@ import {
   subDays,
 } from "date-fns";
 
+const VALID_TZ_CACHE = new Set<string>(["UTC"]);
+
+/** True when `tz` is a valid IANA timezone accepted by both Intl and @date-fns/tz. */
+export function isValidTimeZone(tz: string): boolean {
+  const trimmed = tz.trim();
+  if (!trimmed || trimmed.length > 64) return false;
+  if (VALID_TZ_CACHE.has(trimmed)) return true;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: trimmed });
+    if (Number.isNaN(new TZDate(0, trimmed).getTime())) return false;
+    if (VALID_TZ_CACHE.size < 600) VALID_TZ_CACHE.add(trimmed);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Normalize any user-supplied timezone to a valid IANA zone, falling back to UTC. */
+export function safeTimeZone(tz: string | null | undefined): string {
+  if (typeof tz !== "string") return "UTC";
+  const trimmed = tz.trim();
+  return isValidTimeZone(trimmed) ? trimmed : "UTC";
+}
+
 /** "2026-09-15" for the given instant, in the user's timezone. */
 export function dayKey(date: Date, tz: string): string {
-  const d = new TZDate(date, tz);
+  const zone = safeTimeZone(tz);
+  const d = new TZDate(date, zone);
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
@@ -22,8 +47,9 @@ export function dayKey(date: Date, tz: string): string {
 
 /** Midnight (start) of the given "YYYY-MM-DD" in the user's timezone, as a UTC instant. */
 export function dayStart(key: string, tz: string): Date {
+  const zone = safeTimeZone(tz);
   const [y, m, d] = key.split("-").map(Number);
-  return new Date(new TZDate(y, m - 1, d, tz).getTime());
+  return new Date(new TZDate(y, m - 1, d, zone).getTime());
 }
 
 /** Exclusive end (next midnight) of a "YYYY-MM-DD" in tz. */
@@ -43,7 +69,8 @@ export interface DateRange {
 
 /** Resolve a preset to concrete UTC instants using the user's timezone. */
 export function presetRange(preset: RangePreset, tz: string, now = new Date()): DateRange {
-  const n = new TZDate(now, tz);
+  const zone = safeTimeZone(tz);
+  const n = new TZDate(now, zone);
   const toDate = (d: Date) => new Date(d.getTime());
   switch (preset) {
     case "today":
@@ -69,18 +96,20 @@ export function presetRange(preset: RangePreset, tz: string, now = new Date()): 
 
 /** Jan 1–Dec 31 of an arbitrary year (not just "this year" like the "year" preset), in tz. */
 export function yearRange(year: number, tz: string): DateRange {
-  const from = new Date(new TZDate(year, 0, 1, tz).getTime());
-  const to = new Date(new TZDate(year + 1, 0, 1, tz).getTime());
+  const zone = safeTimeZone(tz);
+  const from = new Date(new TZDate(year, 0, 1, zone).getTime());
+  const to = new Date(new TZDate(year + 1, 0, 1, zone).getTime());
   return { from, to, label: `${year}` };
 }
 
 /** Every "YYYY-MM-DD" from `from` up to (excluding) `to`, in tz. */
 export function eachDayKey(from: Date, to: Date, tz: string): string[] {
+  const zone = safeTimeZone(tz);
   const keys: string[] = [];
-  let cursor = startOfDay(new TZDate(from, tz));
-  const end = new TZDate(to, tz);
+  let cursor = startOfDay(new TZDate(from, zone));
+  const end = new TZDate(to, zone);
   while (cursor < end) {
-    keys.push(dayKey(cursor, tz));
+    keys.push(dayKey(cursor, zone));
     cursor = addDays(cursor, 1);
   }
   return keys;
@@ -88,15 +117,17 @@ export function eachDayKey(from: Date, to: Date, tz: string): string[] {
 
 /** For <input type="datetime-local">: local wall-clock string in tz, no seconds. */
 export function toLocalInputValue(date: Date, tz: string): string {
-  const d = new TZDate(date, tz);
+  const zone = safeTimeZone(tz);
+  const d = new TZDate(date, zone);
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 /** Inverse of toLocalInputValue: interpret "YYYY-MM-DDTHH:mm" as wall-clock in tz. */
 export function fromLocalInputValue(value: string, tz: string): Date {
+  const zone = safeTimeZone(tz);
   const [datePart, timePart = "00:00"] = value.split("T");
   const [y, m, d] = datePart.split("-").map(Number);
   const [hh, mm] = timePart.split(":").map(Number);
-  return new Date(new TZDate(y, m - 1, d, hh, mm, tz).getTime());
+  return new Date(new TZDate(y, m - 1, d, hh, mm, zone).getTime());
 }

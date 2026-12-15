@@ -224,6 +224,7 @@ Shop signs, titles, definitions, subtitles: all です and だ. And in novels, t
 
 export const topic: Lesson = {
   slug: "topic-wa",
+  seoTitle: "Japanese Particle は (Wa) vs が (Ga): Topic Marker Guide",
   title: "The topic marker は (and も)",
   description:
     "は does not mean 'subject'. It sets the topic: the thing the rest of the sentence is about. How to read it, how it contrasts things, and how も swaps it for 'also'.",

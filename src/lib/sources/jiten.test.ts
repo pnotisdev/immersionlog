@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { deckToResult, type JitenDeck, jitenStats, searchJitenDecks } from "./jiten";
+import { JITEN_TO_TYPE, jitenTypeFits, parseJitenLink, TYPE_TO_JITEN } from "./jiten-deck";
 
 const fixture = (name: string) => JSON.parse(readFileSync(join(__dirname, "__fixtures__", name), "utf8"));
 const deck = (over: Partial<JitenDeck> = {}): JitenDeck => ({
@@ -56,10 +57,19 @@ describe("searchJitenDecks fallback chain", () => {
 });
 
 describe("Jiten stats and import", () => {
-  it("prefers the child's numbers and falls back to the series', noting which", () => {
-    const stats = jitenStats(deck({ deckId: 2, parentDeckId: 1, characterCount: 100, difficultyRaw: -1 }), deck({ characterCount: 999, wordCount: 50, difficultyRaw: 3.456 }));
-    expect(stats).toMatchObject({ deckId: 2, parentDeckId: 1, characterCount: 100, wordCount: 50, difficulty: 3.46 });
+  it("prefers the child's numbers and falls back to the series', without inheriting parent runtimeSeconds", () => {
+    const stats = jitenStats(
+      deck({ deckId: 2, parentDeckId: 1, characterCount: 100, difficultyRaw: -1, runtimeSeconds: 2671 }),
+      deck({ characterCount: 999, wordCount: 50, difficultyRaw: 3.456, runtimeSeconds: 999_999 }),
+    );
+    expect(stats).toMatchObject({ deckId: 2, parentDeckId: 1, characterCount: 100, wordCount: 50, difficulty: 3.46, runtimeSeconds: 2671 });
     expect(stats.fromSeries).toEqual(["wordCount", "difficulty"]);
+
+    const withoutRuntime = jitenStats(
+      deck({ deckId: 3, parentDeckId: 1, characterCount: 100 }),
+      deck({ characterCount: 999, runtimeSeconds: 500_000 }),
+    );
+    expect(withoutRuntime.runtimeSeconds).toBeUndefined();
   });
 
   it("imports a sparse child deck using the parent's title, cover, year and description", () => {
@@ -86,5 +96,19 @@ describe("Jiten stats and import", () => {
     expect(result.totalUnit).toBe("characters");
     expect(result.totalAmount).toBe(sg.characterCount);
     expect((result.metadata?.details as Record<string, string>)["Jiten difficulty"]).toMatch(/^\d\.\d\d \/ 5$/);
+  });
+
+  it("maps Jiten mediaType 11 and channel/short links to youtube", () => {
+    expect(JITEN_TO_TYPE[11]).toBe("youtube");
+    expect(TYPE_TO_JITEN.youtube).toBe(11);
+    expect(jitenTypeFits(11, "youtube")).toBe(true);
+    expect(parseJitenLink("https://www.youtube.com/channel/UCc8QJqwkWe9RcKYZTY2Ezuw/streams")).toMatchObject({
+      source: "youtube",
+      sourceId: "channel:UCc8QJqwkWe9RcKYZTY2Ezuw",
+    });
+    expect(parseJitenLink("https://www.youtube.com/shorts/dQw4w9WgXcQ")).toMatchObject({
+      source: "youtube",
+      sourceId: "dQw4w9WgXcQ",
+    });
   });
 });

@@ -3,9 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type FormEvent } from "react";
 import { toast } from "sonner";
-import { banUserAction, setClubHidden, setSessionHidden, setUserRoleAction, unbanUserAction } from "@/actions/admin";
+import { banUserAction, setClubHidden, setListHidden, setSessionHidden, setUserRoleAction, unbanUserAction } from "@/actions/admin";
 import { dismissPostReports, setPostHidden } from "@/actions/posts";
-import type { AdminClubRow, AdminSessionNoteRow, AdminUserRow } from "@/lib/admin-queries";
+import type { AdminClubRow, AdminListRow, AdminSessionNoteRow, AdminUserRow } from "@/lib/admin-queries";
+import { listPath } from "@/lib/lists";
 import type { AdminPostRow } from "@/lib/post-queries";
 import { postPath } from "@/lib/posts";
 import { Badge } from "@/components/ui/badge";
@@ -182,6 +183,49 @@ export function ClubsList({ clubs }: { clubs: AdminClubRow[] }) {
         </div>
       ))}
       {clubs.length === 0 && <p className="text-sm text-muted-foreground">No clubs yet.</p>}
+    </div>
+  );
+}
+
+export function ListsList({ lists }: { lists: AdminListRow[] }) {
+  const router = useRouter();
+  const [pendingId, setPendingId] = useState<string | null>(null);
+  const [, startTransition] = useTransition();
+
+  function toggle(id: string, hidden: boolean) {
+    setPendingId(id);
+    startTransition(async () => {
+      const res = await setListHidden(id, hidden);
+      setPendingId(null);
+      if (!res.ok) toast.error(res.error);
+      else router.refresh();
+    });
+  }
+
+  return (
+    <div className="grid gap-2">
+      {lists.map((l) => (
+        <div key={l.id} className="flex items-start gap-3 rounded-lg border p-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <a href={listPath(l.slug)} target="_blank" rel="noreferrer" className="text-sm font-medium hover:underline">
+                {l.title}
+              </a>
+              <Badge variant="outline">{l.visibility}</Badge>
+              {l.isNsfw && <Badge variant="outline">18+</Badge>}
+              {l.hidden && <Badge variant="destructive">hidden</Badge>}
+            </div>
+            <div className="text-xs text-muted-foreground">
+              {l.ownerName} · {l.itemCount} titles
+            </div>
+            {l.description && <p className="mt-1 line-clamp-3 text-sm text-muted-foreground">{l.description}</p>}
+          </div>
+          <Button type="button" variant="outline" size="sm" disabled={pendingId === l.id} onClick={() => toggle(l.id, !l.hidden)}>
+            {l.hidden ? "Unhide" : "Hide"}
+          </Button>
+        </div>
+      ))}
+      {lists.length === 0 && <p className="text-sm text-muted-foreground">No lists yet.</p>}
     </div>
   );
 }

@@ -13,6 +13,7 @@ import {
   Dumbbell,
   Languages,
   Library,
+  ListChecks,
   LogOut,
   Menu,
   Monitor,
@@ -85,7 +86,7 @@ const SECTIONS: { label: string; links: NavLink[] }[] = [
   {
     label: "Track",
     links: [
-      { href: "/dashboard", label: "Timer", icon: Timer, also: ["/log/new"] },
+      { href: "/dashboard", label: "Journal", icon: Timer, also: ["/log/new"] },
       { href: "/stats", label: "Reports", icon: ChartColumnBig, also: ["/log"] },
       { href: "/goals", label: "Goals", icon: Target },
     ],
@@ -95,6 +96,7 @@ const SECTIONS: { label: string; links: NavLink[] }[] = [
     links: [
       { href: "/library", label: "Library", icon: Library, also: ["/media"] },
       { href: "/discover", label: "Discover", icon: Compass, also: ["/titles"] },
+      { href: "/lists", label: "Lists", icon: ListChecks },
     ],
   },
   {
@@ -163,7 +165,7 @@ export function Sidebar({
         <nav aria-label="Main" className="no-scrollbar flex-1 overflow-y-auto px-3 pb-4">
           {SECTIONS.map((s) => (
             <div key={s.label} className="mt-4 first:mt-1">
-              <p className="px-2.5 pb-1 text-[12px] font-medium text-dim">{s.label}</p>
+              <p className="px-2.5 pb-1 text-[11px] font-medium tracking-[0.04em] text-dim">{s.label}</p>
               <ul className="grid gap-px">
                 {s.links.map((l) => {
                   const on = active === l.href;
@@ -173,9 +175,9 @@ export function Sidebar({
                         href={l.href}
                         aria-current={on ? "page" : undefined}
                         className={cn(
-                          "flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[14px] transition-colors",
+                          "relative flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[14px] transition-colors",
                           on
-                            ? "bg-accent font-medium text-accent-foreground"
+                            ? "bg-accent font-medium text-accent-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-primary"
                             : "text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground",
                         )}
                       >

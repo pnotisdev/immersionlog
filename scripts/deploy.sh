@@ -28,7 +28,8 @@ echo "==> Active slot: $OLD_SLOT (:$OLD_PORT) -> Building $TARGET_SLOT (:$TARGET
 rm -rf .next/types ".next-blue/types" ".next-green/types" "$TARGET_DIST"
 
 echo "==> Building into $TARGET_DIST..."
-NEXT_DIST_DIR="$TARGET_DIST" pnpm build
+# The default heap is too small for a cold typecheck on this box; only the build gets more.
+NODE_OPTIONS="--max-old-space-size=2200" NEXT_DIST_DIR="$TARGET_DIST" pnpm build
 
 echo "==> Starting candidate immersionlog-$TARGET_SLOT on 127.0.0.1:$TARGET_PORT..."
 pm2 delete "immersionlog-$TARGET_SLOT" 2>/dev/null || true

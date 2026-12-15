@@ -183,6 +183,13 @@
       "when": 1797400000000,
       "tag": "0025_otaku_importers_and_rss",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797500000000,
+      "tag": "0026_discover_lists_vndb",
+      "breakpoints": true
     }
   ]
 }

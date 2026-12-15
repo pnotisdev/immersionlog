@@ -95,7 +95,10 @@ export function fromMangaDexResponse(payload: MangaDexPayload, canonicalUrl: str
       ...(romaji ? { romaji } : {}),
       ...(uniqueAuthors.length ? { authors: uniqueAuthors } : {}),
       ...(attr.originalLanguage ? { originalLanguage: attr.originalLanguage } : {}),
-      ...(adult ? { adult: true } : {}),
+      ...(attr.status ? { status: attr.status } : {}),
+      ...(tags.length ? { tags } : {}),
+      // MangaDex rates the work, not the cover, so finalize() treats the cover as explicit too.
+      ...(adult ? { adult: true, explicitCover: true } : {}),
       details,
     },
   };

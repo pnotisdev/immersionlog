@@ -32,12 +32,14 @@ const PRIVATE_PREFIXES = [
 ];
 
 /** Private only as themselves: /grammar is the signed-in dashboard, /grammar/n5 and its points are public. */
-const PRIVATE_EXACT = ["/grammar"];
+const PRIVATE_EXACT = ["/grammar", "/lists/new"];
 
 export function isPrivate(pathname: string): boolean {
   const path = pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname;
   // /clubs/join/[code] is a public shareable invite page (like /u/… and /titles/…).
   if (path.startsWith("/clubs/join/")) return false;
+  // Lists are public; editing one isn't.
+  if (/^\/lists\/[^/]+\/edit$/.test(path)) return true;
   return PRIVATE_EXACT.includes(path) || PRIVATE_PREFIXES.some((p) => path === p || path.startsWith(`${p}/`));
 }
 

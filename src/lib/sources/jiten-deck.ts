@@ -37,9 +37,12 @@ export interface JitenDeck {
   dialoguePercentage?: number | null;
   hideDialoguePercentage?: boolean | null;
   speechSpeed?: number | null;
+  runtimeSeconds?: number | null;
   /** Only on the list endpoint; detail payloads always send []. */
   aliases?: string[] | null;
   links?: { linkType: number; url: string }[];
+  /** Jiten genre ids; 18 is "Adult Only" (src/lib/jiten-genres.ts). */
+  genres?: number[] | null;
 }
 
 // --- Media types --------------------------------------------------------------------
@@ -56,6 +59,7 @@ export const JITEN_TO_TYPE: Record<number, MediaType> = {
   8: "light_novel",
   9: "manga",
   10: "drama_cd",
+  11: "youtube",
 };
 
 export const JITEN_TYPE_LABELS: Record<number, string> = {
@@ -69,6 +73,7 @@ export const JITEN_TYPE_LABELS: Record<number, string> = {
   8: "Web novel",
   9: "Manga",
   10: "Audio",
+  11: "YouTube",
 };
 
 /** immersionlog type → Jiten search filter. Unmapped types search every Jiten type. */
@@ -83,6 +88,7 @@ export const TYPE_TO_JITEN: Partial<Record<MediaType, number>> = {
   manga: 9,
   drama_cd: 10,
   podcast: 10,
+  youtube: 11,
 };
 
 /**
@@ -102,6 +108,7 @@ const TYPE_FITS: Record<number, readonly MediaType[]> = {
   8: ["light_novel", "book"],
   9: ["manga"],
   10: ["drama_cd", "podcast", "other_listening"],
+  11: ["youtube", "podcast", "other_listening"],
 };
 
 export function jitenTypeFits(jitenType: number, type: MediaType): boolean {
@@ -185,10 +192,20 @@ export function parseJitenLink(raw: string): ParsedJitenLink | null {
     return out("google_books", id && /^[\w-]{8,20}$/.test(id) ? id : null);
   }
   if (onHost(host, "youtube.com") || host === "youtu.be") {
-    const v = host === "youtu.be" ? path.slice(1) : path === "/watch" ? u.searchParams.get("v") : null;
+    const v =
+      host === "youtu.be"
+        ? path.slice(1).split("/")[0]
+        : path === "/watch"
+          ? u.searchParams.get("v")
+          : /^\/(?:shorts|live|embed|v)\/([^/?#]+)/.exec(path)?.[1] ?? null;
     if (v && /^[\w-]{11}$/.test(v)) return out("youtube", v);
     const list = path === "/playlist" ? u.searchParams.get("list") : null;
-    return out("youtube", list && /^[\w-]{10,64}$/.test(list) ? `playlist:${list}` : null);
+    if (list && /^[\w-]{10,64}$/.test(list)) return out("youtube", `playlist:${list}`);
+    const ch = /^\/channel\/(UC[\w-]{20,30})(?:\/|$)/.exec(path);
+    if (ch) return out("youtube", `channel:${ch[1]}`);
+    const handle = /^\/@([\w.-]{2,64})(?:\/|$)/.exec(path);
+    if (handle) return out("youtube", `handle:${handle[1].toLowerCase()}`);
+    return out("youtube", null);
   }
   if (onHost(host, "igdb.com")) return out("igdb");
   if (/(?:^|\.)amazon\.[a-z.]+$/.test(host)) return out("amazon");
@@ -248,7 +265,7 @@ export function pickValue<T>(child: T | null | undefined, series: T | null | und
   return { value: undefined, fromSeries: false };
 }
 
-type StatKey = Exclude<keyof JitenStats, "deckId" | "parentDeckId" | "fromSeries" | "fetchedAt">;
+type StatKey = Exclude<keyof JitenStats, "deckId" | "parentDeckId" | "fromSeries" | "fetchedAt" | "channelBaseline" | "runtimeSeconds">;
 
 const round = (digits: number) => (v: number) => Math.round(v * 10 ** digits) / 10 ** digits;
 const dialogue = (d: JitenDeck | null | undefined) => (d?.hideDialoguePercentage ? null : d?.dialoguePercentage);
@@ -287,6 +304,9 @@ export function jitenStats(main: JitenDeck, parent: JitenDeck | null, fetchedAt 
     stats[key] = fmt ? fmt(picked.value) : picked.value;
     if (picked.fromSeries) fromSeries.push(key);
   }
+  if (positive(main.runtimeSeconds)) {
+    stats.runtimeSeconds = Math.round(main.runtimeSeconds);
+  }
   if (fromSeries.length) stats.fromSeries = fromSeries;
   return stats;
 }
@@ -305,5 +325,6 @@ export function jitenDetails(stats: JitenStats): Record<string, string> {
 export function sameJitenStats(a: JitenStats | null | undefined, b: JitenStats): boolean {
   if (!a || a.deckId !== b.deckId || (a.parentDeckId ?? null) !== b.parentDeckId) return false;
   for (const [key] of STAT_FIELDS) if ((a[key] ?? null) !== (b[key] ?? null)) return false;
+  if ((a.runtimeSeconds ?? null) !== (b.runtimeSeconds ?? null)) return false;
   return (a.fromSeries ?? []).join() === (b.fromSeries ?? []).join();
 }

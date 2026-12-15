@@ -1,7 +1,7 @@
 import "server-only";
-import { desc, eq, ilike, isNotNull, or } from "drizzle-orm";
+import { desc, eq, ilike, isNotNull, ne, or } from "drizzle-orm";
 import { db } from "@/db";
-import { clubs, immersionSessions, user } from "@/db/schema";
+import { clubs, immersionSessions, mediaLists, user } from "@/db/schema";
 
 /** Admin-only: every user, optionally filtered by name/email. Exposes email — never used outside /admin. */
 export async function adminListUsers({ q, limit = 40 }: { q?: string; limit?: number } = {}) {
@@ -60,6 +60,28 @@ export async function adminListClubs(limit = 60) {
     .limit(limit);
 }
 
+/** Admin-only: lists other people can open, newest first. Private ones are nobody else's business. */
+export async function adminListLists(limit = 60) {
+  return db
+    .select({
+      id: mediaLists.id,
+      slug: mediaLists.slug,
+      title: mediaLists.title,
+      description: mediaLists.description,
+      visibility: mediaLists.visibility,
+      isNsfw: mediaLists.isNsfw,
+      hidden: mediaLists.hidden,
+      itemCount: mediaLists.itemCount,
+      ownerName: user.name,
+    })
+    .from(mediaLists)
+    .innerJoin(user, eq(mediaLists.userId, user.id))
+    .where(ne(mediaLists.visibility, "private"))
+    .orderBy(desc(mediaLists.createdAt))
+    .limit(limit);
+}
+
+export type AdminListRow = Awaited<ReturnType<typeof adminListLists>>[number];
 export type AdminUserRow = Awaited<ReturnType<typeof adminListUsers>>[number];
 export type AdminSessionNoteRow = Awaited<ReturnType<typeof adminListSessionNotes>>[number];
 export type AdminClubRow = Awaited<ReturnType<typeof adminListClubs>>[number];

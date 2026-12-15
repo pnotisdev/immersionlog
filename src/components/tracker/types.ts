@@ -22,6 +22,8 @@ export interface RecentPick {
 export interface TrackerData {
   entries: LibraryPick[];
   recent: RecentPick[];
+  /** Active ongoing series (excludes one-off YouTube videos) for the "Currently immersing" shelf. */
+  ongoing: RecentPick[];
   /** The type of the most recent session: what a new free-text entry starts as. */
   defaultType: MediaType;
   tz: string;

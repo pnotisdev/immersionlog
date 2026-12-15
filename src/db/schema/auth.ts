@@ -43,6 +43,11 @@ export const user = pgTable("user", {
   // Opt-in: covers of adult-flagged items render blurred unless this is on
   // (src/lib/adult-cover.ts). Off for everyone by default, including logged-out visitors.
   showAdultCovers: boolean("show_adult_covers").notNull().default(false),
+  // "safe" | "blur" | "show" (src/lib/nsfw.ts). showAdultCovers above is kept in step with
+  // it (true only for "show") by updateContentPreferences in src/actions/account.ts.
+  nsfwMode: text("nsfw_mode").notNull().default("safe"),
+  // Tags this account never wants to see in Discover or search (Jiten or VNDB names).
+  mutedTags: jsonb("muted_tags").$type<string[]>().notNull().default([]),
   // Set by scripts/seed-demo.ts on demo accounts. A safety net independent of
   // `pnpm seed:demo --reset`: even if that's never run before launch, flagged users are
   // excluded from the leaderboard and the member directory's "active" sort (see

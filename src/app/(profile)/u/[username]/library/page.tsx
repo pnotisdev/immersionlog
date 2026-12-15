@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ENTRY_STATUSES, MEDIA_TYPES, type EntryStatus, type MediaType } from "@/db/schema";
 import { dayKey } from "@/lib/dates";
+import { profileThemeAttr, sanitizeProfileConfig } from "@/lib/profile-config";
 import { getPublicUser } from "@/lib/ranking-queries";
 import { getSession } from "@/lib/session";
 import { USERNAME_RE } from "@/lib/username";
@@ -35,8 +36,11 @@ export default async function UserLibraryPage(props: PageProps<"/u/[username]/li
   const firstName = u.name.split(" ")[0];
   const entries = isSelf && viewer ? await getLibraryPicks(viewer.id) : null;
 
+  const cfg = sanitizeProfileConfig(u.profileConfig);
+  const profileTheme = profileThemeAttr(cfg.accent);
+
   return (
-    <div>
+    <div data-profile-theme={profileTheme}>
       {/* Same identity row and tabs as the profile, so Library reads as one of its views
           rather than a separate page you need a back link out of. */}
       <header className="mb-6">

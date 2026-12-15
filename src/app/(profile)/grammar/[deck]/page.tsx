@@ -8,14 +8,16 @@ import { absoluteUrl, breadcrumbs, JsonLd } from "@/lib/seo";
 import { getSession } from "@/lib/session";
 import { STAGE_COLOR } from "@/components/grammar/stage-bar";
 
-function deckTitle(level: string) {
-  return `JLPT ${level} grammar list`;
+function deckTitle(level: string, pointCount?: number) {
+  return pointCount
+    ? `JLPT ${level} Grammar List: All ${pointCount} Points with Examples`
+    : `JLPT ${level} grammar list`;
 }
 
 export async function generateMetadata(props: PageProps<"/grammar/[deck]">): Promise<Metadata> {
   const deck = getDeck((await props.params).deck);
   if (!deck) return {};
-  const title = deckTitle(deck.level);
+  const title = deckTitle(deck.level, deck.points.length);
   const description = `All ${deck.points.length} ${deck.level} grammar points in learning order, each with a plain-English explanation and example sentences with furigana. ${deck.description}`;
   const path = deckPath(deck);
   return {
@@ -63,10 +65,17 @@ export default async function DeckPage(props: PageProps<"/grammar/[deck]">) {
       />
       <header>
         <p className="section-label">Grammar</p>
-        <h1 className="mt-1 text-2xl font-semibold sm:text-4xl">{title}</h1>
+        <h1 className="font-editorial mt-1 text-3xl font-medium tracking-tight sm:text-4xl">{title}</h1>
         <p className="mt-3 max-w-prose text-sm leading-relaxed text-muted-foreground">
-          {deck.points.length} points in learning order. {deck.description} Every explanation and example
-          is written for immersionlog.
+          {deck.points.length} points in learning order. {deck.description} For the bigger picture, see the{" "}
+          <Link href="/grammar-guide" className="text-primary hover:underline">
+            66-lesson grammar course
+          </Link>{" "}
+          or practice verb forms with the{" "}
+          <Link href="/tools/conjugation" className="text-primary hover:underline">
+            conjugation drill
+          </Link>
+          .
         </p>
         <p className="mt-3 text-sm">
           {session ? (
@@ -124,7 +133,7 @@ export default async function DeckPage(props: PageProps<"/grammar/[deck]">) {
         <nav className="flex flex-wrap gap-3 text-sm">
           {DECKS.filter((d) => d.id !== deck.id).map((d) => (
             <Link key={d.id} href={deckPath(d)} className="text-primary hover:underline">
-              {deckTitle(d.level)}
+              JLPT {d.level} grammar list
             </Link>
           ))}
         </nav>

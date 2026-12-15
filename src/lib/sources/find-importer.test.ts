@@ -29,7 +29,8 @@ describe("findImporter", () => {
   it("returns null for a supported host but an unsupported page", () => {
     expect(findImporter("https://bookmeter.com/users/1")).toBeNull();
     expect(findImporter("https://anilist.co/user/someone/")).toBeNull();
-    expect(findImporter("https://www.youtube.com/@cure_dolly")).toBeNull();
+    expect(findImporter("https://www.youtube.com/results?search_query=cure_dolly")).toBeNull();
+    expect(findImporter("https://www.youtube.com/@cure_dolly")?.parsed.sourceId).toBe("handle:cure_dolly");
     expect(findImporter("https://www.youtube.com/playlist?list=PL123")).toBeNull();
     expect(findImporter("https://www.youtube.com/watch?v=tooshort")).toBeNull();
     expect(findImporter("https://open.spotify.com/artist/0TWRqowC0TPhXlG79M0qzv")).toBeNull();

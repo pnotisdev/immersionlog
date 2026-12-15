@@ -159,6 +159,7 @@ See [`.env.example`](./.env.example) for full comments and defaults.
 | `pnpm resolve:link-labels` | Resolve saved URL labels into media entries |
 | `pnpm email:first-log` | Run the first-log nudge email job |
 | `pnpm sync:jiten` | Sync/update the local Jiten.moe mirror |
+| `pnpm sync:vndb` | Sync/update the local VNDB mirror (`vndb_vns`) |
 | `pnpm import:jpdb <file>` | Offline import of an authorized local JPDB JSON/CSV export (`--apply` to write) |
 
 ### Zero-Downtime Blue-Green Deployment
@@ -177,13 +178,23 @@ Jiten deck search, sub-decks, and automatic cross-linking (`autoLinkJiten`) read
 - Schedule syncs via `scripts/run-jiten-sync.sh` from cron rather than an HTTP request.
 - **JPDB policy:** Immersionlog never scrapes JPDB because JPDB's terms forbid automated access; `pnpm import:jpdb` only reads an authorized local file into `jpdb_decks`, and media links remain link-out only behind `ENABLE_JPDB=1`.
 
+### VNDB Mirror
+
+Discover's visual novel explorer and title pages read VNDB data (voice tiers, length, tags, screenshots, relations, 18+ flags) from `vndb_vns`, never from `api.vndb.org` on a page load:
+
+- `pnpm sync:vndb` mirrors every VN linked by Jiten, every VN in `media_items`, and the 500 most-voted Japanese VNs, refetching rows older than 14 days (`--max-age-days`). It then refreshes `media_items.metadata`. `--help` lists the options; `--dry-run` writes nothing.
+- **Run it once before deploying a version that needs it.** Visual novels that aren't mirrored yet count as unverified and stay hidden from members (and visitors) who haven't turned 18+ titles on.
+- Schedule it weekly from cron via `scripts/run-vndb-sync.sh`.
+
+**18+ content:** `metadata.adult` means the work is 18+; `metadata.explicitCover` means the picture is. Explicit covers carry `#adult` (blurred by CSS), safe covers of 18+ works carry `#r18` (not blurred), and `publicCover()` refuses both for anything public or server-rendered.
+
 ---
 
 ## Project Layout & Data Model
 
 ```text
 immersionlog/
-├── drizzle/               # SQL migrations (0000 .. 0025+)
+├── drizzle/               # SQL migrations (0000 .. 0026+)
 ├── extension/             # Browser extension v2.0 (Chrome & Firefox MV3, zero build deps)
 ├── integrations/mpv/      # Official mpv Lua auto-tracking script
 ├── scripts/               # Blue-green deploy, Jiten sync, backfills, demo seeder

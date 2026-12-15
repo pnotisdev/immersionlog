@@ -1,5 +1,6 @@
 export const PROFILE_ACCENTS = [
   { id: "auto", label: "Auto from banner", jp: "自動", tint: null, light: null, dark: null },
+  { id: "shu", label: "Shu (Vermillion)", jp: "朱色", tint: "#d85531", light: "#c84b28", dark: "#eb6b40" },
   { id: "ai", label: "Ai (Indigo)", jp: "藍色", tint: "#4672a6", light: "#2f5a8c", dark: "#93b4dc" },
   { id: "akane", label: "Akane (Madder)", jp: "茜色", tint: "#c24848", light: "#b53c3c", dark: "#e07a7a" },
   { id: "sakura", label: "Sakura (Blossom)", jp: "桜色", tint: "#d46e92", light: "#b84f74", dark: "#e89ab5" },
@@ -100,6 +101,11 @@ export function getAccentPreset(id: ProfileAccentId | undefined) {
 
 export function accentTintOf(id: ProfileAccentId | undefined): string | null {
   return getAccentPreset(id).tint;
+}
+
+export function profileThemeAttr(id: ProfileAccentId | undefined): Exclude<ProfileAccentId, "auto"> | undefined {
+  if (!id || id === "auto") return undefined;
+  return id;
 }
 
 export function resolveProfileSections(cfg: ProfileConfig | null | undefined): ProfileSectionsConfig {

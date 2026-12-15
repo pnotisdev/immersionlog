@@ -1,7 +1,10 @@
 "use client";
 
-import { useState } from "react";
-import { Loader2, Search } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+import { Link2, Loader2, Search } from "lucide-react";
+import { toast } from "sonner";
+import { openMediaFromUrl } from "@/actions/discover";
 import { MEDIA_TYPE_META } from "@/lib/media";
 import type { MediaType } from "@/db/schema";
 import { useMediaSearch } from "@/lib/use-media-search";
@@ -9,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { DiscoverTile } from "./discover-tile";
 
 /** Media types that can actually be searched, in the order people reach for them. */
-const TYPES: MediaType[] = ["anime", "manga", "visual_novel", "light_novel", "book", "series", "movie"];
+const TYPES: MediaType[] = ["anime", "manga", "visual_novel", "light_novel", "book", "youtube", "series", "movie"];
 
 /**
  * Search is the reason this page exists, so it sits in the page head next to the
@@ -20,14 +23,26 @@ export function DiscoverSearch() {
   const [type, setType] = useState<MediaType>("anime");
   const [q, setQ] = useState("");
   const query = q.trim();
-  const { results: visible, warning: visibleWarning, loading } = useMediaSearch(type, query);
+  const isUrl = /^https?:\/\/\S+$/i.test(query);
+  const { results: visible, warning: visibleWarning, loading } = useMediaSearch(type, query, !isUrl);
+  const router = useRouter();
+  const [opening, startOpening] = useTransition();
+
+  function openUrl() {
+    if (opening) return;
+    startOpening(async () => {
+      const res = await openMediaFromUrl(query).catch(() => null);
+      if (res?.ok) router.push(res.data.path);
+      else toast.error(res?.error ?? "Could not open that link");
+    });
+  }
 
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-h1 font-semibold text-foreground">Discover</h1>
         <div className="relative w-full sm:w-[420px]">
-          {loading ? (
+          {loading || opening ? (
             <Loader2 className="absolute top-1/2 left-3 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />
           ) : (
             <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -35,7 +50,8 @@ export function DiscoverSearch() {
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder={`Search ${MEDIA_TYPE_META[type].label.toLowerCase()}…`}
+            onKeyDown={(e) => e.key === "Enter" && isUrl && openUrl()}
+            placeholder={`Search ${MEDIA_TYPE_META[type].label.toLowerCase()}, or paste a link…`}
             aria-label="Search titles"
             className="h-9 w-full rounded-sm border bg-card pr-4 pl-9 text-sm outline-none transition-colors focus-visible:border-ring"
           />
@@ -58,6 +74,19 @@ export function DiscoverSearch() {
         ))}
       </div>
 
+      {isUrl && (
+        <button
+          type="button"
+          onClick={openUrl}
+          disabled={opening}
+          className="flex w-full items-center gap-2 rounded-sm border border-border bg-card px-3 py-2 text-left text-sm outline-none hover:border-primary focus-visible:border-ring disabled:opacity-60"
+        >
+          <Link2 className="size-4 shrink-0 text-muted-foreground" />
+          {opening ? "Opening…" : "Open this title"}
+          <span className="truncate text-xs text-muted-foreground">AniList, VNDB, MangaDex, BOOK☆WALKER, Syosetu and more</span>
+        </button>
+      )}
+
       {visibleWarning && <p className="text-xs text-muted-foreground">{visibleWarning}</p>}
 
       {visible.length > 0 && (
@@ -67,7 +96,7 @@ export function DiscoverSearch() {
           ))}
         </div>
       )}
-      {query.length >= 2 && !loading && visible.length === 0 && !visibleWarning && (
+      {!isUrl && query.length >= 2 && !loading && visible.length === 0 && !visibleWarning && (
         <p className="text-sm text-muted-foreground">No results for “{query}”.</p>
       )}
     </div>

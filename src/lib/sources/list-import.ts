@@ -1,12 +1,14 @@
 import "server-only";
 import { load } from "cheerio";
 import type { EntryStatus, MediaType } from "@/db/schema";
-import { markAdultCover } from "@/lib/adult-cover";
+import { markAdultCover, markCover } from "@/lib/adult-cover";
 import type { ExternalItemInput } from "@/lib/media-upsert";
 import { IMPORT_HOSTS } from "./hosts";
 import { absUrl, firstInt } from "./html";
 import { safeFetchJson, safeFetchText } from "./http";
+import { getVnRecords, rememberVns } from "@/lib/vndb-catalog";
 import { cleanDescription, FETCH_TIMEOUT_MS, ImportError } from "./types";
+import { fetchVnRecords, type VnRecord, vnToResult } from "./vndb";
 
 const ANILIST_ENDPOINT = "https://graphql.anilist.co";
 const MAX_IMPORT_ITEMS = 250;
@@ -124,8 +126,8 @@ function toExternalItem(m: AniListMediaNode): ExternalItemInput {
     mediaType,
     title,
     titleNative: m.title.native,
-    coverUrl: m.coverImage?.large ?? null,
-    bannerUrl: m.bannerImage,
+    coverUrl: m.isAdult ? markAdultCover(m.coverImage?.large ?? null) : (m.coverImage?.large ?? null),
+    bannerUrl: m.isAdult ? markAdultCover(m.bannerImage) : m.bannerImage,
     year: m.startDate?.year ?? null,
     description: cleanDescription(m.description),
     externalUrl: m.siteUrl,
@@ -135,7 +137,7 @@ function toExternalItem(m: AniListMediaNode): ExternalItemInput {
       format: m.format,
       romaji: m.title.romaji,
       ...(mediaType === "anime" && m.duration ? { episodeMinutes: m.duration } : {}),
-      ...(m.isAdult ? { adult: true } : {}),
+      ...(m.isAdult ? { adult: true, explicitCover: true } : {}),
     },
   };
 }
@@ -512,7 +514,7 @@ export async function fetchVndbUserList(usernameOrId: string, includePlanning = 
       if (!includePlanning && status === "planning") continue;
 
       const explicitCover = Boolean(vn.image && (vn.image.sexual >= 1 || vn.image.violence >= 1));
-      const coverUrl = vn.image ? (explicitCover ? markAdultCover(vn.image.url) : vn.image.url) : null;
+      const coverUrl = vn.image ? (markCover(vn.image.url, { adult: true, explicit: explicitCover })) : null;
       const devs = (vn.developers ?? []).map((d) => d.name?.trim()).filter((n): n is string => Boolean(n));
       const details: Record<string, string> = {};
       if (devs.length) details.Developer = devs.slice(0, 3).join(", ");
@@ -539,7 +541,10 @@ export async function fetchVndbUserList(usernameOrId: string, includePlanning = 
           totalUnit: null,
           metadata: {
             lengthMinutes: vn.length_minutes,
-            ...(explicitCover ? { adult: true } : {}),
+            // The list endpoint doesn't say whether a VN is 18+. withVnRecords() fills that in;
+            // where it can't, the title stays out of public pages until the next sync:vndb.
+            adult: true,
+            explicitCover,
             ...(Object.keys(details).length ? { details } : {}),
           },
         },
@@ -551,7 +556,27 @@ export async function fetchVndbUserList(usernameOrId: string, includePlanning = 
     if (!json.more || entries.length >= MAX_IMPORT_ITEMS) break;
   }
 
-  return entries.sort((a, b) => STATUS_PRIORITY[a.status] - STATUS_PRIORITY[b.status]).slice(0, MAX_IMPORT_ITEMS);
+  return withVnRecords(entries.sort((a, b) => STATUS_PRIORITY[a.status] - STATUS_PRIORITY[b.status]).slice(0, MAX_IMPORT_ITEMS));
+}
+
+/** Swap the list's thin rows for full ones: from the local mirror, then VNDB for the rest. */
+async function withVnRecords(entries: ImportedListEntry[]): Promise<ImportedListEntry[]> {
+  const records = new Map<string, VnRecord>();
+  try {
+    for (const [id, vn] of await getVnRecords(entries.map((e) => e.item.sourceId))) records.set(id, vn);
+    const missing = entries.map((e) => e.item.sourceId).filter((id) => !records.has(id));
+    for (let i = 0; i < missing.length; i += 50) {
+      const batch = await fetchVnRecords(missing.slice(i, i + 50));
+      rememberVns(batch);
+      for (const vn of batch) records.set(vn.vndbId, vn);
+    }
+  } catch (err) {
+    console.warn("[import] VNDB details unavailable:", err instanceof Error ? err.message : err);
+  }
+  return entries.map((e) => {
+    const vn = records.get(e.item.sourceId);
+    return vn ? { ...e, item: { ...e.item, ...vnToResult(vn) } } : e;
+  });
 }
 
 // --- LearnNatively public reading list ---------------------------------------------

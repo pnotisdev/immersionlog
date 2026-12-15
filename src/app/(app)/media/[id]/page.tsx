@@ -2,12 +2,17 @@ import type { CSSProperties } from "react";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { canEditItemTotal, isOthersManualItem } from "@/lib/item-access";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, ListPlus } from "lucide-react";
 import { coverTint } from "@/lib/cover-tint";
 import { getComparisonCandidates, getDifficultyContext, getDifficultyStats, getMyDifficultyVote } from "@/lib/difficulty-queries";
 import { formatDuration, formatNumber } from "@/lib/format";
 import { getKanjiProgress } from "@/lib/kanji-queries";
-import { getLearnerProfile } from "@/lib/learner-picks";
+import { getLearnerProfile, getTitleComparison, type LearnerPick } from "@/lib/learner-picks";
+import { listsWithTitle } from "@/lib/list-queries";
+import { allowsAdult, mutedTagsOf, nsfwModeOf } from "@/lib/nsfw";
+import { buildVnView, kanjiFit } from "@/lib/vn-view";
+import { getVnForItem } from "@/lib/vndb-catalog";
+import { isAdultCover } from "@/lib/adult-cover";
 import { getLinguisticProfile } from "@/lib/linguistic-difficulty";
 import { MEDIA_TYPE_META, SOURCE_LABELS, UNIT_LABELS } from "@/lib/media";
 import { listMilestonesForEntry } from "@/lib/milestones-queries";
@@ -19,9 +24,16 @@ import { isAdult, mediaPath, titlePath } from "@/lib/titles";
 import { getSiteUrl } from "@/lib/site";
 import { requireUser } from "@/lib/session";
 import { jpdbEnabled } from "@/lib/sources/jpdb";
-import type { JitenStats } from "@/lib/sources/types";
+import type { JitenStats, TranscriptAnalysis } from "@/lib/sources/types";
 import { getActiveTimerView, getLibraryPicks } from "@/lib/view-models";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { DiscoverTile } from "@/components/discover/discover-tile";
+import { AddToList } from "@/components/lists/add-to-list";
+import { ListCard } from "@/components/lists/list-card";
+import { Rail } from "@/components/media/scroll-rail";
+import { SteppingStones } from "@/components/media/stepping-stones";
+import { VnRelations, VnScreenshots, VnSpecs, VnTags } from "@/components/media/vn-panels";
+import { Button } from "@/components/ui/button";
 import { AddToLibraryButton } from "@/components/library/add-to-library-button";
 import { EntryEditor } from "@/components/library/entry-editor";
 import { Milestones } from "@/components/library/milestones";
@@ -35,6 +47,7 @@ import { LinguisticProfile } from "@/components/media/linguistic-profile";
 import { MediaReviews } from "@/components/media/media-reviews";
 import { TitleHeader } from "@/components/media/title-header";
 import { TmdbLogo } from "@/components/media/tmdb-logo";
+import { TranscriptAnalysisCard, type KanjiCoverageSummary } from "@/components/media/transcript-analysis-card";
 import { Panel } from "@/components/layout/panel";
 import { Avatar } from "@/components/ranking/avatar";
 import { LogSessionButton } from "@/components/sessions/log-session-button";
@@ -71,8 +84,15 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
 
   const md = item.metadata ?? {};
   const jiten = md.jiten && typeof md.jiten === "object" ? (md.jiten as JitenStats) : null;
+  const transcriptAnalysis =
+    md.transcriptAnalysis && typeof md.transcriptAnalysis === "object"
+      ? (md.transcriptAnalysis as TranscriptAnalysis)
+      : null;
 
+  const mode = nsfwModeOf(user);
   const adult = isAdult(item);
+  // An 18+ title only lends its cover to the page's art when the cover is safe and the member lists such titles.
+  const noArt = isAdultCover(item.coverUrl) || (adult && !allowsAdult(mode));
   const [
     entry,
     sessions,
@@ -89,6 +109,9 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
     readingMetrics,
     kanjiRows,
     reviewsData,
+    comparison,
+    onLists,
+    vn,
   ] = await Promise.all([
     getLibraryEntry(user.id, id),
     getSessionsForItem(user.id, id),
@@ -97,7 +120,7 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
     getDifficultyStats(id),
     getMyDifficultyVote(user.id, id),
     getActiveTimerView(user.id),
-    adult ? null : coverTint(item.coverUrl),
+    noArt ? null : coverTint(item.coverUrl),
     getLinguisticProfile(jiten, item.type).catch(() => null),
     getDifficultyContext(id),
     getComparisonCandidates(user.id, id, item.type),
@@ -105,6 +128,11 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
     getReadingMetrics(user.id, new Date(0), new Date()),
     getKanjiProgress(user.id),
     getMediaReviews(id, user.id),
+    jiten ? getTitleComparison(jiten, item.type, undefined, { mode, mutedTags: mutedTagsOf(user) }).catch(() => null) : null,
+    item.source === "manual" ? { lists: [], total: 0 } : listsWithTitle(id, { id: user.id, mode }),
+    getVnForItem(item)
+      .then((record) => (record ? buildVnView(record, mode) : null))
+      .catch(() => null),
   ]);
   const timer =
     rawTimer && rawTimer.mediaItemId
@@ -159,9 +187,36 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
     const estSec = Math.round((jiten.characterCount / readingMetrics.charsPerHour) * 3600);
     personalFit.push(`~${formatDuration(estSec)} at your ${formatNumber(readingMetrics.charsPerHour)} chars/hr pace`);
   }
-  if (kanjiRows.length > 0 && jiten?.uniqueKanji) {
-    personalFit.push(`${formatNumber(kanjiRows.length)} jōyō kanji studied · ${formatNumber(jiten.uniqueKanji)} unique here`);
-  }
+  const kanjiLine = kanjiFit(kanjiRows.length, jiten?.uniqueKanji, jiten?.characterCount);
+  const readingTime =
+    readingMetrics.charsPerHour && jiten?.characterCount ? `~${formatDuration(Math.round((jiten.characterCount / readingMetrics.charsPerHour) * 3600))}` : null;
+  const stones = (picks: LearnerPick[] | undefined) =>
+    (picks ?? []).map((p) => (
+      <DiscoverTile key={p.deckId} item={p.result} inLibrary={learnerProfile?.owned.has(p.deckId)} sizes="152px" className="w-[152px] shrink-0" />
+    ));
+
+  const studiedKanjiSet = new Set(kanjiRows.map((k) => k.kanji));
+  const transcriptKanji = transcriptAnalysis?.kanjiChars ? [...transcriptAnalysis.kanjiChars] : [];
+  const kanjiCoverage: KanjiCoverageSummary | null =
+    transcriptKanji.length > 0 && studiedKanjiSet.size > 0
+      ? {
+          known: transcriptKanji.filter((ch) => studiedKanjiSet.has(ch)).length,
+          total: transcriptKanji.length,
+          pct: Math.round((transcriptKanji.filter((ch) => studiedKanjiSet.has(ch)).length / transcriptKanji.length) * 100),
+        }
+      : null;
+  const showTranscriptSection =
+    Boolean(transcriptAnalysis) ||
+    item.type === "youtube" ||
+    item.type === "podcast" ||
+    item.type === "anime" ||
+    item.type === "movie" ||
+    item.type === "series";
+  const canFetchYouTubeCaptions =
+    item.source === "youtube" &&
+    Boolean(item.sourceId) &&
+    !item.sourceId!.startsWith("channel:") &&
+    !item.sourceId!.startsWith("playlist:");
 
   return (
     // isolate: the cover wash sits at z -10 inside this page, never behind the layout's own background.
@@ -169,7 +224,7 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
       {tint && <div aria-hidden className="cover-wash pointer-events-none absolute inset-x-0 -top-8 -z-10 h-[42rem]" />}
 
       {/* The same header as the public title page: key art, or the blurred cover, dissolving into the page. */}
-      <TitleHeader banner={item.bannerUrl} cover={item.coverUrl} noArt={adult} title={item.title} type={item.type}>
+      <TitleHeader banner={item.bannerUrl} cover={item.coverUrl} noArt={noArt} title={item.title} type={item.type}>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-dim">
           <span>
             {meta.label}
@@ -200,10 +255,25 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
 
       {/* Once it's in the library, the timer/log card below is the one place to record
           time against it — a second button up here would just be the same action twice. */}
-      {!entry && (
+      {(!entry || item.source !== "manual") && (
         <div className="flex flex-wrap items-center gap-3">
-          <AddToLibraryButton mediaItemId={item.id} />
-          <LogSessionButton entries={picks} tz={tz} defaultMediaType={item.type} variant="outline" />
+          {!entry && (
+            <>
+              <AddToLibraryButton mediaItemId={item.id} />
+              <LogSessionButton entries={picks} tz={tz} defaultMediaType={item.type} variant="outline" />
+            </>
+          )}
+          {/* Titles typed in by hand are private to whoever made them, so they can't go on a list. */}
+          {item.source !== "manual" && (
+            <AddToList
+              target={{ mediaItemId: item.id }}
+              trigger={
+                <Button variant="outline">
+                  <ListPlus /> Add to list
+                </Button>
+              }
+            />
+          )}
         </div>
       )}
 
@@ -233,6 +303,27 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
           <JitenCard mediaItemId={item.id} stats={jiten} deckUrl={jitenUrl} defaultQuery={item.titleNative ?? item.title} readOnly={isOthersManualItem(item, user.id)} />
         </Panel>
       </div>
+
+      {vn && (
+        <div className="grid items-start gap-6 lg:grid-cols-2">
+          <Panel plain title="Visual novel details" description="From VNDB">
+            <VnSpecs vn={vn} characters={jiten?.characterCount ? formatNumber(jiten.characterCount) : null} readingTime={readingTime} signedIn />
+          </Panel>
+          <Panel plain title="Tags">
+            <VnTags tags={vn.tags} linked />
+          </Panel>
+          {vn.screenshots.length > 0 && (
+            <Panel plain title="Screenshots">
+              <VnScreenshots title={item.title} shots={vn.screenshots} />
+            </Panel>
+          )}
+          {vn.relations.length > 0 && (
+            <Panel plain title="Same series">
+              <VnRelations relations={vn.relations} signedIn />
+            </Panel>
+          )}
+        </div>
+      )}
 
       {community.learners > 0 && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -344,6 +435,7 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
                 For you: <span className="text-foreground">{personalFit.join(" · ")}</span>
               </p>
             )}
+            {kanjiLine && <p className="text-xs text-muted-foreground">{kanjiLine}</p>}
             <DifficultyCompare
               targetId={item.id}
               targetTitle={item.title}
@@ -364,6 +456,26 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
       </div>
 
       {linguistic && <LinguisticProfile profile={linguistic} />}
+
+      {comparison && <SteppingStones groups={{ easier: stones(comparison.easier), similar: stones(comparison.similar), harder: stones(comparison.harder) }} />}
+
+      {onLists.lists.length > 0 && (
+        <Rail title={`On ${onLists.total} community list${onLists.total === 1 ? "" : "s"}`}>
+          {onLists.lists.map((l) => (
+            <ListCard key={l.id} list={l} className="w-72 shrink-0" />
+          ))}
+        </Rail>
+      )}
+
+      {showTranscriptSection && (
+        <TranscriptAnalysisCard
+          mediaItemId={item.id}
+          analysis={transcriptAnalysis}
+          canAnalyze={!isOthersManualItem(item, user.id)}
+          canFetchYouTube={canFetchYouTubeCaptions}
+          kanjiCoverage={kanjiCoverage}
+        />
+      )}
 
       {!isOthersManualItem(item, user.id) && (
         <MediaReviews

@@ -2,6 +2,7 @@ import type { Lesson } from "../types";
 
 export const ga: Lesson = {
   slug: "subject-ga",
+  seoTitle: "Japanese Subject Particle が (Ga) vs は (Wa) Explained",
   title: "が: who, what, and the new thing",
   description:
     "How が differs from は without hand-waving: が points at something and says 'this one'. When Japanese uses it, why question words take it, and how to choose between the two when reading.",

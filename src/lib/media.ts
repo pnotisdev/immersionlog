@@ -25,7 +25,7 @@ export const MEDIA_TYPE_META: Record<MediaType, MediaTypeMeta> = {
   series: { label: "Series", group: "listening", defaultUnit: "episodes", searchSource: "tmdb", importSources: ["imdb", "jiten"] },
   book: { label: "Book", group: "reading", defaultUnit: "pages", searchSource: "google_books", importSources: ["bookmeter", "aozora", "bookwalker", "syosetu", "kakuyomu", "pixiv", "booth", "jiten"] },
   graded_reader: { label: "Graded reader", group: "reading", defaultUnit: "pages", searchSource: "google_books", importSources: ["bookmeter"] },
-  youtube: { label: "YouTube", group: "listening", defaultUnit: null, searchSource: "youtube", importSources: ["youtube"] },
+  youtube: { label: "YouTube", group: "listening", defaultUnit: null, searchSource: "youtube", importSources: ["youtube", "jiten"] },
   podcast: { label: "Podcast", group: "listening", defaultUnit: null, searchSource: null, importSources: ["podcast_rss", "spotify", "youtube", "jiten"] },
   drama_cd: { label: "Drama CD", group: "listening", defaultUnit: null, searchSource: null, importSources: ["jiten", "dlsite", "booth"] },
   game: { label: "Game", group: "other", defaultUnit: null, searchSource: null, importSources: ["backloggd", "dlsite", "dmm", "booth", "erogamescape", "jiten"] },
@@ -143,4 +143,23 @@ export function activityVerb(type: MediaType): string {
 
 export function typesInGroup(group: MediaGroup): MediaType[] {
   return (Object.keys(MEDIA_TYPE_META) as MediaType[]).filter((t) => MEDIA_TYPE_META[t].group === group);
+}
+
+/**
+ * Single YouTube watch/shorts/live videos are one-off viewing sessions rather than
+ * ongoing series. Channels (`channel:` / `handle:` / `/@handle`) and playlists
+ * (`playlist:` / `/playlist`) still count as ongoing series.
+ */
+export function isOneOffYouTubeVideo(item: {
+  type: MediaType;
+  source?: string | null;
+  sourceId?: string | null;
+  externalUrl?: string | null;
+}): boolean {
+  if (item.type !== "youtube") return false;
+  const sid = item.sourceId ?? "";
+  if (sid.startsWith("channel:") || sid.startsWith("handle:") || sid.startsWith("playlist:")) return false;
+  const url = item.externalUrl ?? "";
+  if (/youtube\.com\/(?:channel\/|@|playlist\b)/i.test(url)) return false;
+  return true;
 }

@@ -3,12 +3,17 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { ExternalLink } from "lucide-react";
+import type { TranscriptAnalysis } from "@/lib/sources/types";
 import { coverTint } from "@/lib/cover-tint";
 import { getDifficultyContext } from "@/lib/difficulty-queries";
 import { formatDuration, formatNumber } from "@/lib/format";
 import { getLinguisticProfile } from "@/lib/linguistic-difficulty";
 import { MEDIA_TYPE_META, SOURCE_LABELS, UNIT_LABELS } from "@/lib/media";
-import { existingItemsFor, getTitleComparison } from "@/lib/learner-picks";
+import { existingItemsFor, getTitleComparison, type LearnerPick } from "@/lib/learner-picks";
+import { listsWithTitle } from "@/lib/list-queries";
+import { mutedTagsOf, nsfwModeOf } from "@/lib/nsfw";
+import { buildVnView } from "@/lib/vn-view";
+import { getVnForItem } from "@/lib/vndb-catalog";
 import { getMediaReviews } from "@/lib/review-queries";
 import { getSession } from "@/lib/session";
 import { absoluteUrl, breadcrumbs, JsonLd, SCHEMA_TYPE } from "@/lib/seo";
@@ -23,6 +28,9 @@ import {
   resolvePublicTitle,
   titlePath,
 } from "@/lib/titles";
+import { ListCard } from "@/components/lists/list-card";
+import { SteppingStones } from "@/components/media/stepping-stones";
+import { VnRelations, VnScreenshots, VnSpecs, VnTags } from "@/components/media/vn-panels";
 import { DiscoverTile } from "@/components/discover/discover-tile";
 import { Panel } from "@/components/layout/panel";
 import { DifficultyCompare } from "@/components/media/difficulty-compare";
@@ -34,6 +42,7 @@ import { Poster } from "@/components/media/poster";
 import { Rail } from "@/components/media/scroll-rail";
 import { TitleHeader } from "@/components/media/title-header";
 import { TmdbLogo } from "@/components/media/tmdb-logo";
+import { TranscriptAnalysisCard } from "@/components/media/transcript-analysis-card";
 import { StatStrip } from "@/components/stats/stat-strip";
 import { cn } from "@/lib/utils";
 
@@ -63,6 +72,14 @@ function hoursLabel(hours: number): string {
   return hours < 10 ? `${hours.toFixed(1)} h` : `${formatNumber(Math.round(hours))} h`;
 }
 
+function recommendedLevelBand(difficulty: number): string {
+  if (difficulty <= 1.8) return "Beginner (JLPT N5–N4)";
+  if (difficulty <= 2.6) return "Upper Beginner / Lower Intermediate (N4–N3)";
+  if (difficulty <= 3.4) return "Intermediate (N3–N2)";
+  if (difficulty <= 4.2) return "Upper Intermediate (N2–N1)";
+  return "Advanced (N1+)";
+}
+
 function summary(item: NonNullable<Awaited<ReturnType<typeof load>>>["item"], stats: Awaited<ReturnType<typeof getTitleStats>>): string {
   const meta = MEDIA_TYPE_META[item.type];
   const jiten = jitenOf(item);
@@ -85,7 +102,7 @@ export async function generateMetadata(props: PageProps<"/titles/[slug]">): Prom
   const { item, stats } = data;
   const path = titlePath(item);
   const description = summary(item, stats);
-  const title = `${item.title} in Japanese: difficulty and time to finish`;
+  const title = `${item.title} in Japanese: Difficulty, Length & Level`;
   return {
     title,
     description,
@@ -117,6 +134,10 @@ export default async function TitlePage(props: PageProps<"/titles/[slug]">) {
   const signedIn = !!session;
   const meta = MEDIA_TYPE_META[item.type];
   const jiten = jitenOf(item);
+  const transcriptAnalysis =
+    item.metadata?.transcriptAnalysis && typeof item.metadata.transcriptAnalysis === "object"
+      ? (item.metadata.transcriptAnalysis as TranscriptAnalysis)
+      : null;
   const chars = jiten?.characterCount ?? null;
   const links = safeLinks(item.metadata?.links, item.externalUrl);
   const jitenUrl = safeLinks(item.metadata?.links).find(([s]) => s === "jiten")?.[1] ?? (item.source === "jiten" ? item.externalUrl : null);
@@ -125,14 +146,43 @@ export default async function TitlePage(props: PageProps<"/titles/[slug]">) {
   // by their URL fragment and banners don't carry it, so those titles go without.
   const banner = item.bannerUrl && !isAdult(item) ? item.bannerUrl : null;
 
-  const [comparison, tint, linguistic, diffContext, reviewsData] = await Promise.all([
-    jiten ? getTitleComparison(jiten, item.type) : null,
+  // Signed out, this is always "safe".
+  const mode = nsfwModeOf(session?.user);
+  const [comparison, tint, linguistic, diffContext, reviewsData, onLists, vn] = await Promise.all([
+    jiten ? getTitleComparison(jiten, item.type, undefined, { mode, mutedTags: mutedTagsOf(session?.user) }) : null,
     isAdult(item) ? null : coverTint(item.coverUrl),
     jiten ? getLinguisticProfile(jiten, item.type).catch(() => null) : null,
     getDifficultyContext(item.id),
     getMediaReviews(item.id, session?.user?.id),
+    listsWithTitle(item.id, { id: session?.user?.id ?? null, mode }),
+    getVnForItem(item)
+      .then((record) => (record ? buildVnView(record, mode) : null))
+      .catch(() => null),
   ]);
-  const easierItems = comparison ? await existingItemsFor(comparison.easier) : new Map();
+  const stoneItems = comparison ? await existingItemsFor([...comparison.easier, ...comparison.similar, ...comparison.harder]) : new Map();
+  // A title's own public page when there is one; otherwise a member opens its media page
+  // without adding it to their library, and anyone else gets Jiten's page for it.
+  const stones = (picks: LearnerPick[]) =>
+    picks.map((p) => {
+      const existing = stoneItems.get(p.deckId);
+      if (signedIn) return <DiscoverTile key={p.deckId} item={p.result} sizes="152px" className="w-[152px] shrink-0" />;
+      const tile = (
+        <>
+          <Poster src={p.result.coverUrl} title={p.result.title} type={p.result.mediaType} sizes="152px" />
+          <span className="mt-1.5 line-clamp-2 h-10 text-h3 leading-snug font-semibold group-hover:text-primary">{existing?.title ?? p.result.title}</span>
+          {p.difficulty != null && <span className="block truncate text-meta text-dim">Difficulty {p.difficulty.toFixed(1)}/5</span>}
+        </>
+      );
+      return existing ? (
+        <Link key={p.deckId} href={titlePath(existing)} className="group block w-[152px] shrink-0">
+          {tile}
+        </Link>
+      ) : (
+        <a key={p.deckId} href={p.result.externalUrl ?? "#"} target="_blank" rel="noreferrer" className="group block w-[152px] shrink-0">
+          {tile}
+        </a>
+      );
+    });
   const speech = comparison?.slowerThan != null ? (jiten?.speechSpeed ?? null) : null;
 
   const communityDifficulty = stats.difficulty.average != null ? DIFFICULTY_LABELS[Math.round(stats.difficulty.average) - 1] : null;
@@ -153,7 +203,22 @@ export default async function TitlePage(props: PageProps<"/titles/[slug]">) {
     ...(stats.learners > 0 ? [{ "@type": "PropertyValue", name: "Learners tracked on immersionlog", value: stats.learners }] : []),
   ];
 
+  const recommendedBand = jiten?.difficulty != null ? recommendedLevelBand(jiten.difficulty) : null;
+
   const titleFaq: { q: string; a: string }[] = [
+    {
+      q: `Is ${item.title} good for learning Japanese?`,
+      a: [
+        `${item.title} is a Japanese ${meta.label.toLowerCase()}`,
+        recommendedBand ? ` best suited for learners around ${recommendedBand}` : "",
+        jiten?.difficulty != null ? ` (Jiten.moe difficulty ${jiten.difficulty.toFixed(1)}/5).` : ".",
+        chars ? ` It runs about ${formatNumber(chars)} characters` : "",
+        jiten?.uniqueKanji ? ` with ${formatNumber(jiten.uniqueKanji)} unique kanji` : "",
+        speech != null ? ` and averages roughly ${Math.round(speech)} mora/min spoken speech speed.` : chars || jiten?.uniqueKanji ? "." : "",
+      ]
+        .join("")
+        .trim(),
+    },
     {
       q: `How long does it take to ${meta.group === "listening" ? "watch" : "read"} ${item.title} in Japanese?`,
       a: chars
@@ -230,7 +295,7 @@ export default async function TitlePage(props: PageProps<"/titles/[slug]">) {
           {meta.label}
           {item.year ? ` · ${item.year}` : ""}
         </p>
-        <h1 className="mt-1 text-2xl font-semibold sm:text-4xl">{item.title}</h1>
+        <h1 className="font-editorial mt-1 text-3xl font-medium tracking-tight sm:text-4xl">{item.title}</h1>
         {item.titleNative && (
           <p className="mt-1 text-base text-muted-foreground sm:text-lg" lang="ja">
             {item.titleNative}
@@ -288,6 +353,12 @@ export default async function TitlePage(props: PageProps<"/titles/[slug]">) {
                     {comparison?.easierThan != null && (
                       <dd className="text-meta text-dim">{comparedLine(comparison.easierThan, "Easier", "Harder", comparison.typePlural)}</dd>
                     )}
+                  </div>
+                )}
+                {recommendedBand && (
+                  <div>
+                    <dt className="text-meta text-dim">Recommended level</dt>
+                    <dd className="mt-0.5 text-base font-medium text-foreground">{recommendedBand}</dd>
                   </div>
                 )}
                 {speech != null && comparison?.slowerThan != null && (
@@ -365,33 +436,34 @@ export default async function TitlePage(props: PageProps<"/titles/[slug]">) {
         </div>
       )}
 
-      {comparison && comparison.easier.length >= 3 && (
-        <Rail title="Similar titles at an easier difficulty">
-          {comparison.easier.map((p) => {
-            const meta = p.difficulty != null ? `Difficulty ${p.difficulty.toFixed(1)}/5` : undefined;
-            const existing = easierItems.get(p.deckId);
-            // Its own public page when there is one; otherwise a signed-in visitor opens its
-            // media page directly without adding it to their library, and anyone else gets Jiten's page for it.
-            if (!existing && signedIn) {
-              return <DiscoverTile key={p.deckId} item={p.result} meta={meta} className="w-[152px] shrink-0" />;
-            }
-            const tile = (
-              <>
-                <Poster src={p.result.coverUrl} title={p.result.title} type={p.result.mediaType} sizes="152px" />
-                <span className="mt-1.5 line-clamp-2 h-10 text-h3 leading-snug font-semibold group-hover:text-primary">{existing?.title ?? p.result.title}</span>
-                {meta && <span className="block truncate text-meta text-dim">{meta}</span>}
-              </>
-            );
-            return existing ? (
-              <Link key={p.deckId} href={titlePath(existing)} className="group block w-[152px] shrink-0">
-                {tile}
-              </Link>
-            ) : (
-              <a key={p.deckId} href={p.result.externalUrl ?? "#"} target="_blank" rel="noreferrer" className="group block w-[152px] shrink-0">
-                {tile}
-              </a>
-            );
-          })}
+      {vn && (
+        <div className="grid items-start gap-10 lg:grid-cols-2">
+          <Panel plain title="Visual novel details" description="From VNDB">
+            <VnSpecs vn={vn} characters={chars ? formatNumber(chars) : null} readingTime={null} signedIn={signedIn} />
+          </Panel>
+          <Panel plain title="Tags">
+            <VnTags tags={vn.tags} linked={signedIn} />
+          </Panel>
+          {vn.screenshots.length > 0 && (
+            <Panel plain title="Screenshots">
+              <VnScreenshots title={item.title} shots={vn.screenshots} />
+            </Panel>
+          )}
+          {vn.relations.length > 0 && (
+            <Panel plain title="Same series">
+              <VnRelations relations={vn.relations} signedIn={signedIn} />
+            </Panel>
+          )}
+        </div>
+      )}
+
+      {comparison && <SteppingStones groups={{ easier: stones(comparison.easier), similar: stones(comparison.similar), harder: stones(comparison.harder) }} />}
+
+      {onLists.lists.length > 0 && (
+        <Rail title={`On ${onLists.total} community list${onLists.total === 1 ? "" : "s"}`}>
+          {onLists.lists.map((l) => (
+            <ListCard key={l.id} list={l} className="w-72 shrink-0" />
+          ))}
         </Rail>
       )}
 
@@ -403,6 +475,8 @@ export default async function TitlePage(props: PageProps<"/titles/[slug]">) {
       )}
 
       {linguistic && <LinguisticProfile profile={linguistic} />}
+
+      {transcriptAnalysis && <TranscriptAnalysisCard mediaItemId={item.id} analysis={transcriptAnalysis} />}
 
       {item.description && (
         <Panel plain title="About">

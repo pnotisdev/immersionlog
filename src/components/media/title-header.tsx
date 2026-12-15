@@ -1,6 +1,8 @@
 import Image from "next/image";
 import type { ReactNode } from "react";
 import type { MediaType } from "@/db/schema";
+import { isAdultCover } from "@/lib/adult-cover";
+import { AdultReveal } from "./adult-reveal";
 import { isVndbImage, Poster, shouldBypassImageOptimizer } from "./poster";
 
 /**
@@ -67,7 +69,9 @@ export function TitleHeader({
 
       <header className={art ? "relative -mt-20 flex gap-5 sm:-mt-36 sm:gap-8 sm:px-8" : "flex gap-5 sm:gap-8"}>
         <div className="w-32 shrink-0 sm:w-52">
-          <Poster src={cover} title={title} type={type} sizes="208px" priority className="cover-glow" />
+          <AdultReveal active={isAdultCover(cover)}>
+            <Poster src={cover} title={title} type={type} sizes="208px" priority className="cover-glow" />
+          </AdultReveal>
         </div>
         <div className={art ? "min-w-0 flex-1 pt-20 sm:pt-36" : "min-w-0 flex-1"}>{children}</div>
       </header>

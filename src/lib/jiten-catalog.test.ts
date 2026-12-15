@@ -49,7 +49,7 @@ describe("parseJitenLink", () => {
     ["https://www.googleapis.com/books/v1/volumes/im6VCwAAQBAJ", "google_books", "im6VCwAAQBAJ"],
     ["https://www.google.co.jp/books/edition/コンビニ人間/mxDNDwAAQBAJ", "google_books", "mxDNDwAAQBAJ"],
     ["https://www.youtube.com/watch?v=dQw4w9WgXcQ", "youtube", "dQw4w9WgXcQ"],
-    ["https://www.youtube.com/channel/UCdZHET-9_Comx6UaVTSETiQ", "youtube", null],
+    ["https://www.youtube.com/channel/UCdZHET-9_Comx6UaVTSETiQ", "youtube", "channel:UCdZHET-9_Comx6UaVTSETiQ"],
     ["https://www.igdb.com/games/persona-5-royal", "igdb", null],
     ["https://www.amazon.co.jp/dp/4834042006", "amazon", null],
     ["https://kakuyomu.jp/works/16816452219192161720", "kakuyomu", "16816452219192161720"],

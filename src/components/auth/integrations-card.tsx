@@ -74,8 +74,8 @@ export function IntegrationsCard() {
         <div>
           <h3 className="text-sm font-semibold">Ttsu Reader · Mokuro · Yomitan · Custom Webhook</h3>
           <p className="text-xs text-muted-foreground">
-            Any local reader script or automation can post sessions (plus character/page progress &amp; lookup counts) to{" "}
-            <code className="font-mono text-[11px]">POST /api/ext/webhook</code> using the same extension connection key.
+            Any local reader script or automation can post sessions (plus character/page progress, lookup counts, and optional transcripts) to{" "}
+            <code className="font-mono text-[11px]">POST /api/ext/webhook</code> using the same extension connection key. Browser Extension v2.1 also analyzes YouTube Japanese captions automatically while you watch.
           </p>
         </div>
         <CopySnippet label="Example webhook call" code={WEBHOOK_CURL} />

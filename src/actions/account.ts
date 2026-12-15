@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import sharp from "sharp";
 import { db } from "@/db";
 import { libraryEntries, mediaItems, posts, user, userAvatars, userBanners, type ProfileLink } from "@/db/schema";
+import { cleanTags, NSFW_MODES, type NsfwMode } from "@/lib/nsfw";
 import { requireUser } from "@/lib/session";
 import { AVATAR_CONTENT_TYPE, AVATAR_SIZE, avatarUrl, MAX_AVATAR_UPLOAD_BYTES } from "@/lib/avatar";
 import { BANNER_CONTENT_TYPE, BANNER_HEIGHT, BANNER_WIDTH, MAX_BANNER_UPLOAD_BYTES } from "@/lib/banner";
@@ -212,4 +213,17 @@ export async function updateProfileCustomization(input: {
   revalidateProfile(me.username);
   if (me.username) revalidatePath(`/u/${me.username}/card.svg`);
   return { ok: true, data: { bio, links, config } };
+}
+
+/** The adult-content mode and muted tags. showAdultCovers follows the mode: older code still reads it. */
+export async function updateContentPreferences(input: { nsfwMode: NsfwMode; mutedTags: string[] }): Promise<ActionResult<{ mutedTags: string[] }>> {
+  const me = await requireUser();
+  if (!(NSFW_MODES as readonly string[]).includes(input?.nsfwMode)) return { ok: false, error: "Pick one of the three options" };
+  const mutedTags = cleanTags(input.mutedTags);
+  await db
+    .update(user)
+    .set({ nsfwMode: input.nsfwMode, showAdultCovers: input.nsfwMode === "show", mutedTags, updatedAt: new Date() })
+    .where(eq(user.id, me.id));
+  revalidatePath("/", "layout");
+  return { ok: true, data: { mutedTags } };
 }

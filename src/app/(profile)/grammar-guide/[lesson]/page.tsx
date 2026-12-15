@@ -18,11 +18,12 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   const lesson = getLesson((await props.params).lesson);
   if (!lesson) return {};
   const path = lessonPath(lesson);
+  const metaTitle = lesson.seoTitle ?? lesson.title;
   return {
-    title: `${lesson.title} · Japanese grammar course`,
+    title: metaTitle,
     description: lesson.description,
     alternates: { canonical: path },
-    openGraph: { type: "article", title: `${lesson.title} · immersionlog`, description: lesson.description, url: path, modifiedTime: GUIDE_UPDATED },
+    openGraph: { type: "article", title: `${metaTitle} · immersionlog`, description: lesson.description, url: path, modifiedTime: GUIDE_UPDATED },
   };
 }
 
@@ -53,6 +54,19 @@ export default async function LessonPage(props: Props) {
             dateModified: GUIDE_UPDATED,
             isPartOf: { "@type": "Course", name: "Japanese grammar course", url: absoluteUrl("/grammar-guide") },
           },
+          ...(lesson.faq?.length
+            ? [
+                {
+                  "@context": "https://schema.org",
+                  "@type": "FAQPage",
+                  mainEntity: lesson.faq.map((f) => ({
+                    "@type": "Question",
+                    name: f.q,
+                    acceptedAnswer: { "@type": "Answer", text: f.a },
+                  })),
+                },
+              ]
+            : []),
           breadcrumbs([
             { name: "immersionlog", path: "/" },
             { name: "Grammar course", path: "/grammar-guide" },
@@ -65,7 +79,7 @@ export default async function LessonPage(props: Props) {
         <p className="section-label mb-3">
           {part.title} · Lesson {number}
         </p>
-        <h1 className="text-[1.75rem] leading-9 font-semibold tracking-tight text-balance sm:text-[2.5rem] sm:leading-[3rem]">{lesson.title}</h1>
+        <h1 className="font-editorial text-[2rem] leading-[1.15] font-medium tracking-tight text-balance sm:text-[2.6rem]">{lesson.title}</h1>
         <p className="mt-3 text-[1.0625rem] leading-relaxed text-muted-foreground sm:mt-4">{lesson.description}</p>
         <p className="mt-2 text-meta text-dim">About {minutes} minutes to read</p>
       </header>
@@ -105,6 +119,25 @@ export default async function LessonPage(props: Props) {
                 </li>
               ))}
             </ul>
+          </section>
+        )}
+
+        {lesson.faq && lesson.faq.length > 0 && (
+          <section className="mt-10 border-t border-border pt-8">
+            <h2 className="font-editorial text-2xl font-medium">Frequently asked questions</h2>
+            <div className="mt-4 divide-y divide-border border-y border-border">
+              {lesson.faq.map((f) => (
+                <details key={f.q} className="group">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-3.5 text-[15px] font-medium text-foreground [&::-webkit-details-marker]:hidden">
+                    {f.q}
+                    <span aria-hidden className="text-lg leading-none text-dim transition-transform group-open:rotate-45">
+                      +
+                    </span>
+                  </summary>
+                  <p className="pb-4 text-[0.95rem] leading-[1.7] text-muted-foreground">{f.a}</p>
+                </details>
+              ))}
+            </div>
           </section>
         )}
 

@@ -6,10 +6,11 @@ import { MEDIA_TYPES, type MediaType, UNITS, type Unit, activeTimers, immersionS
 import { dayEnd, dayKey, dayStart } from "@/lib/dates";
 import { formatDate, formatDuration } from "@/lib/format";
 import { importRateLimit } from "@/lib/import-rate-limit";
-import { MEDIA_TYPE_META } from "@/lib/media";
+import { isOneOffYouTubeVideo, MEDIA_TYPE_META } from "@/lib/media";
 import { upsertExternalItem } from "@/lib/media-upsert";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { findImporter, importFromUrl } from "@/lib/sources";
+import { analyzeJapaneseTranscript } from "@/lib/transcript-analyzer";
 
 export type ServiceResult<T = undefined> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -26,6 +27,7 @@ export const sessionInputSchema = z.object({
   amount: optionalInt,
   amountUnit: optionalUnit,
   notes: z.string().trim().max(5000).nullable().optional().or(z.literal("")),
+  transcriptRaw: z.string().max(250_000).nullable().optional(),
 });
 export type SessionInput = z.infer<typeof sessionInputSchema>;
 
@@ -40,6 +42,7 @@ export const stopTimerSchema = z.object({
   amount: optionalInt,
   amountUnit: optionalUnit,
   notes: z.string().trim().max(5000).nullable().optional().or(z.literal("")),
+  transcriptRaw: z.string().max(250_000).nullable().optional(),
 });
 
 export const updateTimerSchema = z.object({
@@ -133,14 +136,16 @@ export async function applyProgress(userId: string, mediaItemId: string | null, 
   if (!item) return;
 
   const today = new Date().toISOString().slice(0, 10);
+  const oneOff = isOneOffYouTubeVideo(item);
   await db
     .insert(libraryEntries)
     .values({
       userId,
       mediaItemId,
-      status: "active",
+      status: oneOff ? "finished" : "active",
       progressUnit: item.totalUnit ?? MEDIA_TYPE_META[item.type].defaultUnit,
       startedAt: today,
+      finishedAt: oneOff ? today : null,
     })
     .onConflictDoNothing({ target: [libraryEntries.userId, libraryEntries.mediaItemId] });
 
@@ -151,8 +156,9 @@ export async function applyProgress(userId: string, mediaItemId: string | null, 
 
   const set: Partial<typeof libraryEntries.$inferInsert> = { updatedAt: new Date() };
   if (entry.status === "planning") {
-    set.status = "active";
+    set.status = oneOff ? "finished" : "active";
     set.startedAt = entry.startedAt ?? today;
+    if (oneOff) set.finishedAt = entry.finishedAt ?? today;
   }
   if (amountDelta !== 0 && unit && unit === entry.progressUnit) {
     set.progress = Math.max(0, entry.progress + amountDelta);
@@ -188,6 +194,26 @@ export async function createUserSession(
     .returning({ id: immersionSessions.id });
 
   await applyProgress(userId, v.mediaItemId, v.amount ?? 0, v.amountUnit);
+
+  const rawTx = parsed.data.transcriptRaw?.trim();
+  if (rawTx && rawTx.length >= 15 && v.mediaItemId) {
+    try {
+      const analysis = analyzeJapaneseTranscript({
+        raw: rawTx,
+        captionSource: "pasted",
+        durationSeconds: v.durationSeconds,
+      });
+      await db
+        .update(mediaItems)
+        .set({
+          metadata: sql`coalesce(${mediaItems.metadata}, '{}'::jsonb) || jsonb_build_object('transcriptAnalysis', ${JSON.stringify(analysis)}::jsonb)`,
+        })
+        .where(eq(mediaItems.id, v.mediaItemId));
+    } catch (err) {
+      console.warn("[sessions] inline transcript analysis skipped:", err instanceof Error ? err.message : err);
+    }
+  }
+
   return { ok: true, data: { id: row.id } };
 }
 

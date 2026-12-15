@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { MEDIA_TYPES } from "@/db/schema";
 import { formatDuration, formatNumber } from "@/lib/format";
@@ -7,9 +8,9 @@ import { absoluteUrl, breadcrumbs, JsonLd } from "@/lib/seo";
 import { classifyLengthBand, extractTitleTags, getVoicedVndbSet, isVoicedMetadata, jitenOf, listPublicTitles, titlePath } from "@/lib/titles";
 import { type CatalogTitleGroup, TitleCatalogFilter } from "@/components/titles/title-catalog-filter";
 
-const title = "Japanese titles: difficulty, length and time to finish";
+const title = "Japanese Titles by Difficulty: Anime, Manga, VNs & Books";
 const description =
-  "Anime, manga, visual novels, light novels and books that learners track on immersionlog, with Japanese character counts, reading-time estimates and how long learners take to finish them.";
+  "Anime, manga, visual novels, light novels and books that learners track on immersionlog, with Jiten.moe difficulty scores, Japanese character counts, and reading-time estimates.";
 
 export const metadata: Metadata = {
   title,
@@ -105,10 +106,18 @@ export default async function TitlesPage() {
         ]}
       />
       <header>
-        <h1 className="text-2xl font-semibold sm:text-4xl">Japanese titles</h1>
+        <h1 className="font-editorial text-3xl font-medium tracking-tight sm:text-4xl">Japanese titles by difficulty</h1>
         <p className="mt-3 max-w-prose text-sm leading-relaxed text-muted-foreground">
-          What learners are reading, watching and playing in Japanese, with character counts, rough reading times and how long
-          people take to finish each one.
+          What learners are reading, watching and playing in Japanese, with Jiten.moe difficulty scores, character counts and
+          reading time estimates. Looking for beginner starter picks? Check the{" "}
+          <Link href="/guide#find" className="text-primary hover:underline">
+            immersion guide media finder
+          </Link>{" "}
+          or measure your reading pace with the{" "}
+          <Link href="/tools/reading-speed" className="text-primary hover:underline">
+            Japanese reading speed test
+          </Link>
+          .
         </p>
       </header>
 

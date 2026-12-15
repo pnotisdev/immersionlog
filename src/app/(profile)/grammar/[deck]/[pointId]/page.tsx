@@ -3,8 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { formatDueIn } from "@/lib/format";
+import { CONTRAST_GROUPS } from "@/lib/grammar/contrasts";
 import { deckPath, getDeck, getPoint, pointPath } from "@/lib/grammar/decks";
 import type { GrammarPoint } from "@/lib/grammar/types";
+import { LESSONS, lessonPath } from "@/lib/grammar-guide";
 import { getPointProgress } from "@/lib/grammar-queries";
 import { absoluteUrl, breadcrumbs, JsonLd } from "@/lib/seo";
 import { getSession } from "@/lib/session";
@@ -31,7 +33,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   const point = await resolve(props);
   if (!point) return {};
   const deck = getDeck(point.deck)!;
-  const title = `${point.title}: ${point.meaning} (JLPT ${deck.level} grammar)`;
+  const title = `${point.title} (${point.meaning}) — JLPT ${deck.level} Grammar`;
   const description = `${point.structure}. ${summary(point)}`;
   const path = pointPath(point);
   return {
@@ -43,8 +45,8 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
 }
 
 /**
- * One grammar point: explanation, every example sentence, related points. Public and
- * indexable; signed-in readers also get their stage and the add/reset control.
+ * One grammar point: explanation, every example sentence, common learner traps,
+ * contrast comparisons, grammar-course links, FAQ, and related points.
  */
 export default async function PointPage(props: Props) {
   const point = await resolve(props);
@@ -58,6 +60,56 @@ export default async function PointPage(props: Props) {
   const next = deck.points[point.order];
   const related = point.related.map(getPoint).filter((p): p is GrammarPoint => !!p);
   const path = pointPath(point);
+
+  // Deduplicate hand-written near-miss nudges across sentences into concrete pitfalls.
+  const trapsMap = new Map<string, { answer: string; nudge: string; exampleJa: string; exampleEn: string }>();
+  for (const s of point.sentences) {
+    for (const nm of s.nearMisses) {
+      const key = `${nm.answer}::${nm.nudge}`;
+      if (!trapsMap.has(key)) {
+        trapsMap.set(key, {
+          answer: nm.answer,
+          nudge: nm.nudge,
+          exampleJa: s.japanese.replace(/[{}]/g, ""),
+          exampleEn: s.english,
+        });
+      }
+      if (trapsMap.size >= 6) break;
+    }
+    if (trapsMap.size >= 6) break;
+  }
+  const traps = [...trapsMap.values()];
+
+  const contrastGroups = CONTRAST_GROUPS.filter((g) => g.points.some((p) => p.pointId === point.id));
+  const guideLessons = LESSONS.filter((l) => l.points?.includes(point.id));
+
+  const faq: { q: string; a: string }[] = [
+    {
+      q: `How do you form ${point.title} in Japanese?`,
+      a: `Structure: ${point.structure}. Meaning: ${point.meaning}. ${summary(point)}`,
+    },
+    {
+      q: `What JLPT level is ${point.title}?`,
+      a: `${point.title} (${point.meaning}) is part of the JLPT ${deck.level} grammar deck (${point.order} of ${deck.points.length} points in ${deck.title}).${point.register ? ` Register: ${point.register}` : ""}`,
+    },
+    ...(contrastGroups.length > 0
+      ? [
+          {
+            q: `What is the difference between ${contrastGroups[0].points.map((p) => getPoint(p.pointId)?.title ?? p.pointId).join(", ")}?`,
+            a: `${contrastGroups[0].blurb} ${contrastGroups[0].points
+              .map((p) => `${getPoint(p.pointId)?.title ?? p.pointId}: ${p.gist}`)
+              .join("; ")}.`,
+          },
+        ]
+      : related.length > 0
+        ? [
+            {
+              q: `How does ${point.title} relate to ${related[0].title}?`,
+              a: `${point.title} means "${point.meaning}" (${point.structure}), while related point ${related[0].title} means "${related[0].meaning}" (${related[0].structure}).`,
+            },
+          ]
+        : []),
+  ];
 
   return (
     <article className="mx-auto grid max-w-3xl gap-8">
@@ -74,10 +126,19 @@ export default async function PointPage(props: Props) {
             educationalLevel: `JLPT ${deck.level}`,
             inLanguage: ["en", "ja"],
             isAccessibleForFree: true,
-            dateModified: "2026-10-08",
+            dateModified: "2026-12-15",
             author: { "@type": "Organization", name: "immersionlog", url: absoluteUrl("/") },
             publisher: { "@type": "Organization", name: "immersionlog", url: absoluteUrl("/") },
             isPartOf: { "@type": "ItemList", name: `JLPT ${deck.level} grammar list`, url: absoluteUrl(deckPath(deck)) },
+          },
+          {
+            "@context": "https://schema.org",
+            "@type": "FAQPage",
+            mainEntity: faq.map((f) => ({
+              "@type": "Question",
+              name: f.q,
+              acceptedAnswer: { "@type": "Answer", text: f.a },
+            })),
           },
           breadcrumbs([
             { name: "immersionlog", path: "/" },
@@ -95,7 +156,7 @@ export default async function PointPage(props: Props) {
       </nav>
 
       <header className="grid gap-2">
-        <h1 lang="ja" className="text-4xl font-semibold sm:text-5xl">
+        <h1 lang="ja" className="font-editorial text-4xl font-medium sm:text-5xl">
           {point.title}
         </h1>
         <p className="text-lg text-muted-foreground">{point.meaning}</p>
@@ -132,7 +193,7 @@ export default async function PointPage(props: Props) {
       )}
 
       <section>
-        <h2 className="text-h2 font-semibold">Examples</h2>
+        <h2 className="font-editorial text-2xl font-medium">Examples</h2>
         <FuriganaToggle className="mt-2">
           <ul className="grid gap-3">
             {point.sentences.map((s) => (
@@ -147,9 +208,98 @@ export default async function PointPage(props: Props) {
         </FuriganaToggle>
       </section>
 
+      {traps.length > 0 && (
+        <section className="grid gap-3">
+          <h2 className="font-editorial text-2xl font-medium">Common mistakes &amp; nuance</h2>
+          <ul className="grid gap-2.5 border-y border-border py-3">
+            {traps.map((t, idx) => (
+              <li key={`${t.answer}-${idx}`} className="grid gap-1 text-sm">
+                <p className="text-muted-foreground">
+                  <span lang="ja" className="mr-1.5 rounded bg-muted px-1.5 py-0.5 font-medium text-foreground">
+                    Not {t.answer}
+                  </span>
+                  {t.nudge}
+                </p>
+                <p className="text-xs text-dim">
+                  <span lang="ja">{t.exampleJa}</span> · {t.exampleEn}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {contrastGroups.length > 0 && (
+        <section className="grid gap-4">
+          <h2 className="font-editorial text-2xl font-medium">Compare with similar grammar</h2>
+          {contrastGroups.map((g) => (
+            <div key={g.id} className="grid gap-3 rounded-lg border border-border bg-surface p-4">
+              <div>
+                <h3 lang="ja" className="text-base font-medium text-foreground">
+                  {g.title}
+                </h3>
+                <p className="mt-0.5 text-xs text-muted-foreground">{g.blurb}</p>
+              </div>
+              <dl className="grid gap-2 border-t border-border/70 pt-3 text-sm">
+                {g.points.map((gp) => {
+                  const target = getPoint(gp.pointId);
+                  return (
+                    <div key={gp.pointId} className="flex flex-wrap items-baseline gap-x-2">
+                      <dt className="min-w-20 font-medium text-foreground">
+                        {target && target.id !== point.id ? (
+                          <Link href={pointPath(target)} lang="ja" className="text-primary hover:underline">
+                            {target.title}
+                          </Link>
+                        ) : (
+                          <span lang="ja">{target?.title ?? gp.pointId}</span>
+                        )}
+                      </dt>
+                      <dd className="text-muted-foreground">{gp.gist}</dd>
+                    </div>
+                  );
+                })}
+              </dl>
+              {g.questions.length > 0 && (
+                <ul className="grid gap-2 border-t border-border/70 pt-3 text-xs">
+                  {g.questions.slice(0, 3).map((q, qi) => (
+                    <li key={qi} className="grid gap-0.5">
+                      <p lang="ja" className="font-medium text-foreground">
+                        {q.japanese.replace(/[{}]/g, "")}
+                      </p>
+                      <p className="text-muted-foreground">
+                        {q.english} — {q.why}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ))}
+        </section>
+      )}
+
+      {guideLessons.length > 0 && (
+        <section className="grid gap-2.5">
+          <h2 className="font-editorial text-2xl font-medium">In the grammar course</h2>
+          <ul className="grid gap-2">
+            {guideLessons.map((lesson) => (
+              <li key={lesson.slug}>
+                <Link
+                  href={lessonPath(lesson)}
+                  className="group block rounded-lg border border-border bg-surface px-4 py-3 transition-colors hover:border-primary/50"
+                >
+                  <p className="text-sm font-medium text-foreground group-hover:text-primary">{lesson.title}</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">{lesson.description}</p>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {related.length > 0 && (
         <section>
-          <h2 className="text-h2 font-semibold">Related</h2>
+          <h2 className="font-editorial text-2xl font-medium">Related points</h2>
           <ul className="mt-3 flex flex-wrap gap-2">
             {related.map((r) => (
               <li key={r.id}>
@@ -164,6 +314,18 @@ export default async function PointPage(props: Props) {
           </ul>
         </section>
       )}
+
+      <section className="grid gap-3">
+        <h2 className="font-editorial text-2xl font-medium">Quick answers</h2>
+        <dl className="grid gap-4 border-y border-border py-4 text-sm">
+          {faq.map((f) => (
+            <div key={f.q}>
+              <dt className="font-medium text-foreground">{f.q}</dt>
+              <dd className="mt-1 leading-relaxed text-muted-foreground">{f.a}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
 
       <nav className="flex flex-wrap justify-between gap-3 border-t border-border pt-5 text-sm">
         {prev ? (

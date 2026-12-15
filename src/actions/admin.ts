@@ -3,7 +3,7 @@
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { clubs, immersionSessions, session, user } from "@/db/schema";
+import { clubs, immersionSessions, mediaLists, session, user } from "@/db/schema";
 import { requireAdmin } from "@/lib/admin";
 import type { ActionResult } from "./types";
 
@@ -29,6 +29,14 @@ export async function setClubHidden(clubId: string, hidden: boolean): Promise<Ac
   await db.update(clubs).set({ hidden }).where(eq(clubs.id, clubId));
   revalidatePath("/admin");
   revalidatePath("/clubs", "layout");
+  return { ok: true, data: undefined };
+}
+
+export async function setListHidden(listId: string, hidden: boolean): Promise<ActionResult> {
+  await requireAdmin();
+  await db.update(mediaLists).set({ hidden }).where(eq(mediaLists.id, listId));
+  revalidatePath("/admin");
+  revalidatePath("/lists", "layout");
   return { ok: true, data: undefined };
 }
 

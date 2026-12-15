@@ -4,14 +4,17 @@ import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState, useSyncExternalStore, useTransition, type ChangeEvent, type FormEvent } from "react";
 import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { removeAvatar, updateProfileLinks, uploadAvatar } from "@/actions/account";
+import { removeAvatar, updateContentPreferences, updateProfileLinks, uploadAvatar } from "@/actions/account";
 import { authClient } from "@/lib/auth-client";
 import { MAX_AVATAR_UPLOAD_BYTES } from "@/lib/avatar";
+import { isValidTimeZone } from "@/lib/dates";
+import { MAX_MUTED_TAGS, NSFW_MODE_META, NSFW_MODES, type NsfwMode } from "@/lib/nsfw";
 import { BIO_MAX_LENGTH, MAX_PROFILE_LINKS, PROFILE_LINK_PLATFORMS } from "@/lib/profile-links";
 import { USERNAME_MAX, USERNAME_MIN, USERNAME_RE } from "@/lib/username";
 import type { ProfileLink } from "@/db/schema";
 import { Avatar } from "@/components/ranking/avatar";
 import { Button } from "@/components/ui/button";
+import { TagChipsInput } from "@/components/ui/tag-chips-input";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -39,7 +42,8 @@ export interface SettingsUser {
   username: string;
   emailNotifications: boolean;
   streakGraceEnabled: boolean;
-  showAdultCovers: boolean;
+  nsfwMode: NsfwMode;
+  mutedTags: string[];
   bio: string;
   profileLinks: ProfileLink[];
 }
@@ -186,7 +190,8 @@ export function SettingsForm({ user }: { user: SettingsUser }) {
   const [publicProfile, setPublicProfile] = useState(user.publicProfile);
   const [emailNotifications, setEmailNotifications] = useState(user.emailNotifications);
   const [streakGraceEnabled, setStreakGraceEnabled] = useState(user.streakGraceEnabled);
-  const [showAdultCovers, setShowAdultCovers] = useState(user.showAdultCovers);
+  const [nsfwMode, setNsfwMode] = useState(user.nsfwMode);
+  const [mutedTags, setMutedTags] = useState(user.mutedTags);
   const [username, setUsername] = useState(user.username);
   const [bio, setBio] = useState(user.bio);
   const [links, setLinks] = useState<ProfileLink[]>(user.profileLinks);
@@ -205,6 +210,8 @@ export function SettingsForm({ user }: { user: SettingsUser }) {
   const usernameChanged = trimmedUsername !== user.username;
   const usernameLooksValid = trimmedUsername.length === 0 || USERNAME_RE.test(trimmedUsername);
   const usernameTooShort = trimmedUsername.length > 0 && trimmedUsername.length < USERNAME_MIN;
+  const trimmedTz = tz.trim();
+  const tzValid = isValidTimeZone(trimmedTz);
 
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -215,25 +222,30 @@ export function SettingsForm({ user }: { user: SettingsUser }) {
       return;
     }
 
+    if (!tzValid) {
+      toast.error("Please choose a valid IANA timezone from the list (e.g. Asia/Tokyo or America/New_York).");
+      return;
+    }
+
     startTransition(async () => {
-      // Two calls, one Save button: bio rides authClient.updateUser (a plain
+      // Three calls, one Save button: bio rides authClient.updateUser (a plain
       // additionalField), links go through their own action since a structured array
       // isn't a type that mechanism supports (see updateProfileLinks in
-      // src/actions/account.ts).
-      const [userRes, linksRes] = await Promise.all([
+      // src/actions/account.ts), and so does the adult-content setting.
+      const [userRes, linksRes, contentRes] = await Promise.all([
         authClient.updateUser({
           name,
-          timezone: tz,
+          timezone: trimmedTz,
           publicProfile,
           emailNotifications,
           streakGraceEnabled,
-          showAdultCovers,
           bio: bio.trim(),
           // Only sent when actually changed and non-empty — an empty field never clears an
           // existing username (every account should always resolve to a profile URL).
           ...(usernameChanged && trimmedUsername.length > 0 ? { username: trimmedUsername } : {}),
         }),
         updateProfileLinks(links),
+        updateContentPreferences({ nsfwMode, mutedTags }),
       ]);
       if (userRes.error) {
         // The username plugin's own errors ("Username is already taken. Please try
@@ -245,7 +257,12 @@ export function SettingsForm({ user }: { user: SettingsUser }) {
         toast.error(linksRes.error);
         return;
       }
+      if (!contentRes.ok) {
+        toast.error(contentRes.error);
+        return;
+      }
       setLinks(linksRes.data.links);
+      setMutedTags(contentRes.data.mutedTags);
       toast.success("Settings saved");
       router.refresh();
     });
@@ -284,12 +301,17 @@ export function SettingsForm({ user }: { user: SettingsUser }) {
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor="s-tz">Timezone</Label>
-        <Input id="s-tz" list="tz-list" value={tz} onChange={(e) => setTz(e.target.value)} required />
+        <Input id="s-tz" list="tz-list" value={tz} onChange={(e) => setTz(e.target.value)} aria-invalid={!tzValid} required />
         <datalist id="tz-list">
           {zones.map((z) => (
             <option key={z} value={z} />
           ))}
         </datalist>
+        {!tzValid && (
+          <p className="text-xs text-destructive">
+            Enter a valid IANA timezone (e.g. Asia/Tokyo or America/New_York).
+          </p>
+        )}
         <p className="text-xs text-muted-foreground">
           Sessions are grouped into days using this zone.
           {browserTz && browserTz !== tz && (
@@ -353,20 +375,31 @@ export function SettingsForm({ user }: { user: SettingsUser }) {
           </span>
         </span>
       </label>
-      <label className="flex items-start gap-3">
-        <input
-          type="checkbox"
-          className="mt-1 size-4 accent-[var(--viz-series)]"
-          checked={showAdultCovers}
-          onChange={(e) => setShowAdultCovers(e.target.checked)}
-        />
-        <span className="grid gap-0.5 text-sm">
-          <span className="font-medium">Show adult covers</span>
-          <span className="text-xs text-muted-foreground">
-            Covers of titles flagged as adult (R18) are blurred everywhere by default. Turn this on to see them unblurred.
-          </span>
-        </span>
-      </label>
+      <fieldset id="adult-content" className="grid scroll-mt-24 gap-2 rounded-lg border p-3">
+        <legend className="px-1 text-sm font-medium">Adult content</legend>
+        {NSFW_MODES.map((m) => (
+          <label key={m} className="flex items-start gap-3">
+            <input
+              type="radio"
+              name="nsfw-mode"
+              value={m}
+              checked={nsfwMode === m}
+              onChange={() => setNsfwMode(m)}
+              className="mt-1 size-4 shrink-0 accent-[var(--viz-series)]"
+            />
+            <span className="grid gap-0.5 text-sm">
+              <span className="font-medium">{NSFW_MODE_META[m].label}</span>
+              <span className="text-xs text-muted-foreground">{NSFW_MODE_META[m].hint}</span>
+            </span>
+          </label>
+        ))}
+        <p className="text-xs text-muted-foreground">The public title index and share images never include 18+ titles, whatever you pick here.</p>
+      </fieldset>
+      <div className="grid gap-1.5">
+        <Label htmlFor="s-muted">Muted tags</Label>
+        <TagChipsInput id="s-muted" tags={mutedTags} onChange={setMutedTags} max={MAX_MUTED_TAGS} placeholder="Horror, Gore…" />
+        <p className="text-xs text-muted-foreground">Titles with any of these Jiten or VNDB tags stay out of Discover and search.</p>
+      </div>
       <div>
         <Button type="submit" disabled={pending}>
           {pending ? "Saving…" : "Save"}

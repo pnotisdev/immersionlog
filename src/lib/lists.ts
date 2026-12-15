@@ -1,0 +1,58 @@
+import type { ListVisibility } from "@/db/schema";
+
+/** Limits and labels for community lists, shared by the editor and the server. No zod here: it would ship to the browser. */
+export const LIST_TITLE_MAX = 120;
+export const LIST_DESCRIPTION_MAX = 2000;
+export const LIST_NOTE_MAX = 600;
+export const LIST_COMMENT_MAX = 1500;
+export const LIST_TAGS_MAX = 8;
+export const LIST_ITEMS_MAX = 500;
+export const LISTS_PER_USER_MAX = 200;
+/** Titles "Add all to planning" takes per click. */
+export const PLAN_BATCH = 50;
+
+export const LIST_TAG_SUGGESTIONS = [
+  "anime", "manga", "visual-novel", "light-novel", "beginner", "intermediate", "advanced", "progression",
+  "romance", "slice-of-life", "mystery", "fantasy", "short", "listening", "reading",
+] as const;
+
+export const VISIBILITY_META: Record<ListVisibility, { label: string; hint: string }> = {
+  public: { label: "Public", hint: "Anyone can find it." },
+  unlisted: { label: "Unlisted", hint: "Only people with the link." },
+  private: { label: "Private", hint: "Only you." },
+};
+
+/** "Slice of Life" → "slice-of-life". Keeps Japanese. */
+export const listTag = (raw: string) =>
+  raw.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 30);
+
+export interface ListInput {
+  title: string;
+  description?: string;
+  visibility?: ListVisibility;
+  isRanked?: boolean;
+  isNsfw?: boolean;
+  tags?: string[];
+}
+
+export const listPath = (slug: string) => `/lists/${slug}`;
+
+export const LIST_SORTS = ["popular", "updated", "saved", "items", "newest"] as const;
+export type ListSort = (typeof LIST_SORTS)[number];
+export const LIST_SORT_LABELS: Record<ListSort, string> = {
+  popular: "Popular",
+  updated: "Recently updated",
+  saved: "Most saved",
+  items: "Most titles",
+  newest: "Newest",
+};
+
+export const LIST_ITEM_SORTS = ["order", "easiest", "hardest", "shortest", "rated"] as const;
+export type ListItemSort = (typeof LIST_ITEM_SORTS)[number];
+export const LIST_ITEM_SORT_LABELS: Record<ListItemSort, string> = {
+  order: "List order",
+  easiest: "Easiest first",
+  hardest: "Hardest first",
+  shortest: "Shortest first",
+  rated: "Highest rated",
+};

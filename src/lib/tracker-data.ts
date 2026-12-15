@@ -1,15 +1,13 @@
 import "server-only";
 import type { RecentPick, TrackerData } from "@/components/tracker/types";
-import { MEDIA_TYPE_META } from "./media";
+import { isOneOffYouTubeVideo, MEDIA_TYPE_META } from "./media";
 import { getLibrary, getRecentSessions } from "./queries";
 import { getLibraryPicks } from "./view-models";
 
 /**
- * The entry bar's data: the library (for picking) and the last few distinct things
- * logged (offered first, so "the same as yesterday" is one click). Free-text labels
- * count as distinct things too — "NHK Easy" logged every morning should be one click
- * as much as a library title is. Active library entries also populate the visual
- * "Jump back in" shelf if the user has fewer than 6 recently logged titles.
+ * The entry bar's data: the library (for picking), the last few distinct things
+ * logged (offered first inside WhatPicker), and `ongoing` — strictly active ongoing
+ * series (never one-off YouTube videos) for the "Currently immersing" shelf.
  */
 export async function getTrackerData(userId: string, tz: string): Promise<TrackerData> {
   const [entries, libraryRows, sessions] = await Promise.all([
@@ -19,15 +17,15 @@ export async function getTrackerData(userId: string, tz: string): Promise<Tracke
   ]);
   const libByItem = new Map(libraryRows.map((r) => [r.mediaItemId, r]));
   const recent: RecentPick[] = [];
-  const seen = new Set<string>();
+  const seenRecent = new Set<string>();
+  const ongoing: RecentPick[] = [];
+  const seenOngoing = new Set<string>();
 
   for (const s of sessions) {
     const key = s.mediaItemId ?? `label:${s.mediaType}:${(s.label ?? "").toLowerCase()}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
     const pick = s.mediaItemId ? entries.find((e) => e.mediaItemId === s.mediaItemId) : undefined;
     const lib = s.mediaItemId ? libByItem.get(s.mediaItemId) : undefined;
-    recent.push({
+    const itemView: RecentPick = {
       key,
       mediaItemId: s.mediaItemId,
       slug: s.mediaItem?.slug ?? null,
@@ -40,16 +38,30 @@ export async function getTrackerData(userId: string, tz: string): Promise<Tracke
       totalAmount: s.mediaItem?.totalAmount ?? null,
       totalUnit: s.mediaItem?.totalUnit ?? null,
       status: lib?.status,
-    });
-    if (recent.length >= 6) break;
+    };
+
+    if (!seenRecent.has(key) && recent.length < 6) {
+      seenRecent.add(key);
+      recent.push(itemView);
+    }
+
+    if (
+      s.mediaItem &&
+      lib?.status === "active" &&
+      !isOneOffYouTubeVideo(s.mediaItem) &&
+      !seenOngoing.has(s.mediaItem.id) &&
+      ongoing.length < 12
+    ) {
+      seenOngoing.add(s.mediaItem.id);
+      ongoing.push(itemView);
+    }
   }
 
-  // Fill remaining slots with active library items not logged recently so Jump Back In stays rich.
+  // Fill remaining recent slots with active library items not logged recently.
   if (recent.length < 6) {
     for (const r of libraryRows) {
-      if (r.status !== "active") continue;
-      if (seen.has(r.mediaItemId)) continue;
-      seen.add(r.mediaItemId);
+      if (r.status !== "active" || seenRecent.has(r.mediaItemId)) continue;
+      seenRecent.add(r.mediaItemId);
       recent.push({
         key: r.mediaItemId,
         mediaItemId: r.mediaItemId,
@@ -68,5 +80,28 @@ export async function getTrackerData(userId: string, tz: string): Promise<Tracke
     }
   }
 
-  return { entries, recent, defaultType: sessions[0]?.mediaType ?? "anime", tz };
+  // Fill `ongoing` with remaining active ongoing series (excluding one-off YouTube videos).
+  if (ongoing.length < 12) {
+    for (const r of libraryRows) {
+      if (r.status !== "active" || seenOngoing.has(r.mediaItemId) || isOneOffYouTubeVideo(r.mediaItem)) continue;
+      seenOngoing.add(r.mediaItemId);
+      ongoing.push({
+        key: r.mediaItemId,
+        mediaItemId: r.mediaItemId,
+        slug: r.mediaItem.slug,
+        mediaType: r.mediaItem.type,
+        label: null,
+        title: r.mediaItem.title,
+        coverUrl: r.mediaItem.coverUrl,
+        progressUnit: r.progressUnit ?? r.mediaItem.totalUnit ?? MEDIA_TYPE_META[r.mediaItem.type].defaultUnit,
+        progress: r.progress,
+        totalAmount: r.mediaItem.totalAmount,
+        totalUnit: r.mediaItem.totalUnit,
+        status: r.status,
+      });
+      if (ongoing.length >= 12) break;
+    }
+  }
+
+  return { entries, recent, ongoing, defaultType: sessions[0]?.mediaType ?? "anime", tz };
 }

@@ -1,8 +1,8 @@
-import { adminListClubs, adminListSessionNotes, adminListUsers } from "@/lib/admin-queries";
+import { adminListClubs, adminListLists, adminListSessionNotes, adminListUsers } from "@/lib/admin-queries";
 import { requireAdmin } from "@/lib/admin";
 import { adminListPosts } from "@/lib/post-queries";
 import { PageHeader, SectionHeader } from "@/components/layout/page-header";
-import { ClubsList, PostsList, SessionNotesList, UsersTable } from "@/components/admin/admin-panels";
+import { ClubsList, ListsList, PostsList, SessionNotesList, UsersTable } from "@/components/admin/admin-panels";
 
 export const metadata = { title: "Admin" };
 
@@ -12,7 +12,7 @@ export default async function AdminPage(props: PageProps<"/admin">) {
   const sp = await props.searchParams;
   const q = str(sp.q)?.trim();
 
-  const [users, posts, sessions, clubs] = await Promise.all([adminListUsers({ q }), adminListPosts(), adminListSessionNotes(), adminListClubs()]);
+  const [users, posts, sessions, clubs, lists] = await Promise.all([adminListUsers({ q }), adminListPosts(), adminListSessionNotes(), adminListClubs(), adminListLists()]);
 
   return (
     <div className="grid gap-8">
@@ -48,6 +48,12 @@ export default async function AdminPage(props: PageProps<"/admin">) {
         <SectionHeader title="Clubs" />
         <p className="mb-3 text-sm text-muted-foreground">All clubs. Hiding one removes it from public discovery and non-members.</p>
         <ClubsList clubs={clubs} />
+      </section>
+
+      <section>
+        <SectionHeader title="Lists" />
+        <p className="mb-3 text-sm text-muted-foreground">Public and unlisted lists. Hiding one removes it for everyone but its owner.</p>
+        <ListsList lists={lists} />
       </section>
     </div>
   );

@@ -22,6 +22,8 @@ if (!globalThis.__immersionlogTrackerLoaded) {
   let pendingDeltaAmount = 0;
   let lastTtsuChars = null;
   let lastSentAt = Date.now();
+  let analyzedYouTubeVideos = new Set();
+  let pendingTranscript = null;
 
   const markActivity = () => {
     lastInputAt = Date.now();
@@ -80,6 +82,111 @@ if (!globalThis.__immersionlogTrackerLoaded) {
     return false;
   }
 
+  function extractBalancedArrayText(src, startIdx) {
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let i = startIdx; i < src.length && i < startIdx + 50000; i += 1) {
+      const ch = src[i];
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (ch === "\\") escaped = true;
+        else if (ch === '"') inString = false;
+        continue;
+      }
+      if (ch === '"') inString = true;
+      else if (ch === "[") depth += 1;
+      else if (ch === "]") {
+        depth -= 1;
+        if (depth === 0) return src.slice(startIdx, i + 1);
+      }
+    }
+    return null;
+  }
+
+  function findCaptionTracksForVideo(sourceText, vid) {
+    if (!sourceText) return null;
+    const marker = '"captionTracks":[';
+    const idx = sourceText.indexOf(marker);
+    if (idx === -1) return null;
+    const rawArr = extractBalancedArrayText(sourceText, idx + '"captionTracks":'.length);
+    if (!rawArr) return null;
+    try {
+      const tracks = JSON.parse(rawArr);
+      if (!Array.isArray(tracks) || tracks.length === 0) return null;
+      if (vid && tracks[0]?.baseUrl && !String(tracks[0].baseUrl).includes(`v=${vid}`)) {
+        return null;
+      }
+      return tracks;
+    } catch {
+      return null;
+    }
+  }
+
+  async function collectYouTubeTranscript(vid, channelName, channelUrl) {
+    try {
+      let tracks = null;
+      for (const s of document.scripts) {
+        const txt = s.textContent || "";
+        if (txt.includes('"captionTracks":[')) {
+          tracks = findCaptionTracksForVideo(txt, vid);
+          if (tracks) break;
+        }
+      }
+      if (!tracks) {
+        const res = await fetch(`https://www.youtube.com/watch?v=${encodeURIComponent(vid)}`, { credentials: "same-origin" });
+        if (res.ok) {
+          tracks = findCaptionTracksForVideo(await res.text(), vid);
+        }
+      }
+      if (!tracks) return;
+
+      const jaTracks = tracks.filter(
+        (t) => typeof t?.languageCode === "string" && t.languageCode.toLowerCase().startsWith("ja") && typeof t.baseUrl === "string",
+      );
+      if (jaTracks.length === 0) return;
+
+      const chosen = jaTracks.find((t) => t.kind !== "asr") || jaTracks[0];
+      const trackUrl = new URL(chosen.baseUrl, "https://www.youtube.com");
+      if (trackUrl.hostname !== "www.youtube.com") return;
+      trackUrl.searchParams.set("fmt", "json3");
+
+      const capRes = await fetch(trackUrl.toString(), { credentials: "same-origin" });
+      if (!capRes.ok) return;
+      const capJson = await capRes.json();
+      if (!Array.isArray(capJson?.events)) return;
+
+      const lines = [];
+      let speechMs = 0;
+      for (const ev of capJson.events) {
+        const segText = Array.isArray(ev.segs) ? ev.segs.map((x) => x.utf8 || "").join("").trim() : "";
+        if (!segText) continue;
+        if (lines[lines.length - 1] !== segText) lines.push(segText);
+        if (typeof ev.dDurationMs === "number" && ev.dDurationMs > 0) {
+          speechMs += Math.min(15000, ev.dDurationMs);
+        }
+      }
+      const joined = lines.join("\n").slice(0, 35000);
+      if (joined.length < 15) return;
+
+      const videoEl = document.querySelector("video");
+      const videoDurationSeconds =
+        videoEl && Number.isFinite(videoEl.duration) && videoEl.duration > 0 ? Math.round(videoEl.duration) : null;
+
+      pendingTranscript = {
+        videoKey: `youtube:https://www.youtube.com/watch?v=${vid}`,
+        text: joined,
+        captionSource: chosen.kind === "asr" ? "youtube_auto" : "youtube_manual",
+        speechSeconds: speechMs >= 10000 ? Math.round(speechMs / 1000) : null,
+        videoDurationSeconds,
+        channelName: channelName || null,
+        channelUrl: channelUrl || null,
+      };
+    } catch {
+      /* ignore caption extraction errors cleanly */
+    }
+  }
+
   function detectContext() {
     const host = location.hostname.toLowerCase();
     const path = location.pathname;
@@ -90,9 +197,17 @@ if (!globalThis.__immersionlogTrackerLoaded) {
       const vidTitle =
         document.querySelector("h1.ytd-watch-metadata yt-formatted-string, h1.ytd-watch-metadata")?.textContent?.trim() ||
         document.title.replace(/\s*-\s*YouTube\s*$/i, "").trim();
+      const channelEl = document.querySelector("ytd-video-owner-renderer ytd-channel-name a, #owner #channel-name a");
+      const channelName = channelEl?.textContent?.trim() || null;
+      const channelHref = channelEl?.getAttribute("href") || null;
+      const channelUrl = channelHref ? `https://www.youtube.com${channelHref}` : null;
       const urlObj = new URL(location.href);
       const vid = urlObj.searchParams.get("v");
       const canonical = vid ? `https://www.youtube.com/watch?v=${vid}` : location.href.split("#")[0];
+      if (vid && !analyzedYouTubeVideos.has(vid)) {
+        analyzedYouTubeVideos.add(vid);
+        void collectYouTubeTranscript(vid, channelName, channelUrl);
+      }
       return {
         site: "youtube",
         tool: "extension",
@@ -316,6 +431,19 @@ if (!globalThis.__immersionlogTrackerLoaded) {
     pendingDeltaAmount = 0;
     pendingLookups = 0;
 
+    let transcript = null;
+    if (pendingTranscript && pendingTranscript.videoKey === ctx.key) {
+      transcript = {
+        text: pendingTranscript.text,
+        captionSource: pendingTranscript.captionSource,
+        speechSeconds: pendingTranscript.speechSeconds,
+        videoDurationSeconds: pendingTranscript.videoDurationSeconds,
+        channelName: pendingTranscript.channelName,
+        channelUrl: pendingTranscript.channelUrl,
+      };
+      pendingTranscript = null;
+    }
+
     try {
       ext.runtime.sendMessage({
         type: "heartbeat",
@@ -330,6 +458,7 @@ if (!globalThis.__immersionlogTrackerLoaded) {
         deltaAmount,
         amountUnit: ctx.amountUnit || null,
         deltaLookups,
+        transcript,
         forceFlush,
       });
     } catch {

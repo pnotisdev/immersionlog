@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { PenLine } from "lucide-react";
 import { dayKey } from "@/lib/dates";
 import { listDrafts, listPosts } from "@/lib/post-queries";
+import { profileThemeAttr, sanitizeProfileConfig } from "@/lib/profile-config";
 import { getPublicUser } from "@/lib/ranking-queries";
 import { getSession } from "@/lib/session";
 import { USERNAME_RE } from "@/lib/username";
@@ -39,8 +40,11 @@ export default async function UserPostsPage(props: PageProps<"/u/[username]/post
     </Button>
   );
 
+  const cfg = sanitizeProfileConfig(u.profileConfig);
+  const profileTheme = profileThemeAttr(cfg.accent);
+
   return (
-    <div>
+    <div data-profile-theme={profileTheme}>
       <header className="mb-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link href={`/u/${u.username}`} className="group inline-flex items-center gap-3">

@@ -43,9 +43,8 @@ interface WeekGroup {
 }
 
 /**
- * The time-entry list, Toggl-style: weeks, then days as cards, newest first. Every row
- * can be continued (▶ starts a timer on the same thing), logged again, edited or
- * deleted; clicking a row opens it for editing.
+ * Unboxed study-journal logbook: grouped by week and day with hairline dividers,
+ * Japanese weekday stamps, crisp cover thumbnails, and quick hover/menu actions.
  */
 export function EntryList({
   sessions,
@@ -175,37 +174,40 @@ export function EntryList({
   return (
     <div className="grid gap-8">
       {weeks.map((w) => (
-        <section key={w.key} className="grid gap-3">
+        <section key={w.key} className="grid gap-4">
           {groupByWeek && (
-            <div className="flex items-baseline justify-between px-1">
-              <h2 className="text-sm font-semibold">{weekLabel(w.key)}</h2>
-              <p className="text-sm text-muted-foreground">
-                Week total <span className="ml-1 font-semibold text-foreground tabular-nums">{formatDuration(w.seconds)}</span>
+            <div className="flex items-baseline justify-between border-b border-line-strong/80 pb-1.5">
+              <h2 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{weekLabel(w.key)}</h2>
+              <p className="text-xs text-muted-foreground">
+                Total <span className="ml-1 font-medium text-foreground tabular-nums">{formatDuration(w.seconds)}</span>
               </p>
             </div>
           )}
-          {w.days.map((d) => (
-            <div key={d.key} className="overflow-hidden rounded-xl border border-border bg-surface shadow-xs dark:shadow-none">
-              <div className="flex items-center justify-between border-b border-border bg-surface-2/50 px-4 py-2.5">
-                <h3 className="text-sm font-medium">{dayLabel(d.key)}</h3>
-                <span className="text-sm font-semibold tabular-nums">{formatDuration(d.seconds)}</span>
+
+          <div className="grid gap-5">
+            {w.days.map((d) => (
+              <div key={d.key}>
+                <div className="flex items-baseline justify-between border-b border-border/70 pb-1.5">
+                  <h3 className="text-sm font-medium text-foreground">{dayLabel(d.key)}</h3>
+                  <span className="text-sm font-medium text-foreground tabular-nums">{formatDuration(d.seconds)}</span>
+                </div>
+                <ul className="divide-y divide-border/55">
+                  {d.items.map((s) => (
+                    <EntryRow
+                      key={s.id}
+                      s={s}
+                      range={`${time.format(new Date(s.startedAt))} – ${time.format(new Date(new Date(s.startedAt).getTime() + s.durationSeconds * 1000))}`}
+                      pending={pending}
+                      onEdit={() => setEditing(s)}
+                      onContinue={() => continueSession(s)}
+                      onLogAgain={() => logAgain(s)}
+                      onDelete={() => remove(s)}
+                    />
+                  ))}
+                </ul>
               </div>
-              <ul className="divide-y divide-border">
-                {d.items.map((s) => (
-                  <EntryRow
-                    key={s.id}
-                    s={s}
-                    range={`${time.format(new Date(s.startedAt))} – ${time.format(new Date(new Date(s.startedAt).getTime() + s.durationSeconds * 1000))}`}
-                    pending={pending}
-                    onEdit={() => setEditing(s)}
-                    onContinue={() => continueSession(s)}
-                    onLogAgain={() => logAgain(s)}
-                    onDelete={() => remove(s)}
-                  />
-                ))}
-              </ul>
-            </div>
-          ))}
+            ))}
+          </div>
         </section>
       ))}
 
@@ -259,13 +261,13 @@ function EntryRow({
 
   return (
     <li
-      className="group flex min-h-14 cursor-pointer items-center gap-3 px-4 py-2 transition-colors hover:bg-muted/50"
+      className="group -mx-2 flex min-h-14 cursor-pointer items-center gap-3 rounded-md px-2 py-2.5 transition-colors hover:bg-surface/85"
       onClick={(e) => {
         if ((e.target as HTMLElement).closest("a,button,[role=menu]")) return;
         onEdit();
       }}
     >
-      <div className="h-10 w-7 shrink-0 overflow-hidden rounded-[4px] bg-muted">
+      <div className="h-11 w-[30px] shrink-0 overflow-hidden rounded-[4px] bg-muted ring-1 ring-border/70 ring-inset">
         {s.coverUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={s.coverUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
@@ -278,11 +280,11 @@ function EntryRow({
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-baseline gap-2">
           {s.mediaItemId ? (
-            <Link href={mediaPath({ id: s.mediaItemId, slug: s.slug })} className="truncate text-sm font-medium hover:underline">
+            <Link href={mediaPath({ id: s.mediaItemId, slug: s.slug })} className="truncate text-sm font-medium text-foreground hover:text-primary">
               {what}
             </Link>
           ) : (
-            <span className="truncate text-sm font-medium">{what}</span>
+            <span className="truncate text-sm font-medium text-foreground">{what}</span>
           )}
         </div>
         <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
@@ -290,13 +292,15 @@ function EntryRow({
           <span className="min-w-0 truncate">
             {MEDIA_TYPE_META[s.mediaType].label}
             {amount && <> · {amount}</>}
-            <span className="tabular-nums sm:hidden"> · {range}</span>
-            {s.notes && <> · {s.notes}</>}
+            <span className="font-mono font-normal tabular-nums sm:hidden"> · {range}</span>
+            {s.notes && <span className="text-foreground/80 italic"> — {s.notes}</span>}
           </span>
         </div>
       </div>
-      <span className="hidden shrink-0 text-xs text-muted-foreground tabular-nums sm:block">{range}</span>
-      <span className="shrink-0 text-right text-sm font-semibold tabular-nums sm:w-16">{formatDuration(s.durationSeconds)}</span>
+      <span className="hidden shrink-0 font-mono text-xs font-normal text-dim tabular-nums sm:block">{range}</span>
+      <span className="shrink-0 text-right text-sm font-medium text-foreground tabular-nums sm:w-16">
+        {formatDuration(s.durationSeconds)}
+      </span>
       <div className="flex shrink-0 items-center transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 sm:has-aria-expanded:opacity-100">
         <Button variant="ghost" size="icon-sm" aria-label={`Continue ${what}`} title="Continue: start a timer for this" onClick={onContinue} disabled={pending}>
           <Play className="fill-current" />

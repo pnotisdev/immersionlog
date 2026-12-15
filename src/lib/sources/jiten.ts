@@ -12,6 +12,7 @@
  * Copyright (c) 2026 Federico "Morg" Pareschi.
  */
 import "server-only";
+import { JITEN_ADULT_GENRE } from "@/lib/jiten-genres";
 import { db as defaultDb, type Db } from "@/db";
 import type { MediaType } from "@/db/schema";
 import { cacheGet, cacheSet } from "@/lib/cache-store";
@@ -261,6 +262,7 @@ export function deckToResult(main: JitenDeck, parent: JitenDeck | null, hintType
   if (description.fromSeries) warnings.push("Using the series description.");
   const date = pickValue(main.releaseDate, parent?.releaseDate, hasDate);
   const cover = coverOf(main) ?? coverOf(parent);
+  const adult = [...(main.genres ?? []), ...(parent?.genres ?? [])].includes(JITEN_ADULT_GENRE);
 
   // Only characters: Jiten doesn't know page or episode counts, and a character total
   // in a pages-tracked item would be meaningless.
@@ -283,6 +285,7 @@ export function deckToResult(main: JitenDeck, parent: JitenDeck | null, hintType
       jiten: stats,
       details: jitenDetails(stats),
       links: { ...crossLinks(parent), ...crossLinks(main) },
+      ...(adult ? { adult: true } : {}),
     },
   };
   return { result, warnings };
@@ -349,7 +352,7 @@ export const jitenImporter: UrlImporter = {
   source: "jiten",
   hosts: IMPORT_HOSTS.jiten,
   fetchHosts: JITEN_API_HOSTS,
-  mediaTypes: ["anime", "manga", "light_novel", "visual_novel", "movie", "series", "book", "game", "drama_cd", "podcast"],
+  mediaTypes: ["anime", "manga", "light_novel", "visual_novel", "movie", "series", "book", "game", "drama_cd", "podcast", "youtube"],
   parse(url) {
     // Current deck pages are /decks/media/{id}/detail; /decks/{id} is the older form
     // (Kechimochi's) and still worth accepting from old bookmarks.

@@ -2,7 +2,7 @@
  * The guide's index. Drives navigation, metadata, and the sitemap.
  */
 
-export const GUIDE_UPDATED = "2026-12-12";
+export const GUIDE_UPDATED = "2026-12-15";
 
 export const A_YEAR_TO_LEARN_JAPANESE = "https://docs.google.com/document/d/10bRzVblKVOsQJjTc2PIi1Gbj_LrsJCkMkh0SutXCZdI/edit";
 export const MORG = "https://morg.systems";
@@ -13,6 +13,8 @@ export interface GuideChapter {
   slug: string;
   /** Short label for navigation. */
   nav: string;
+  /** Tight, keyword-aligned HTML <title> override (defaults to `title`). */
+  seoTitle?: string;
   title: string;
   description: string;
   minutes: number;
@@ -22,18 +24,35 @@ export interface GuideChapter {
 export const GUIDE_CHAPTERS: GuideChapter[] = [
   {
     slug: "",
-    nav: "Guide",
-    title: "Japanese immersion quickstart & resources",
+    nav: "Immersion guide",
+    seoTitle: "Japanese Immersion Guide: Learn with Anime, Manga & Books",
+    title: "Japanese immersion guide: how to learn with native media",
     description:
-      "A short getting-started overview, links to the community guides worth reading in full, the core lookup and mining tools, goal sizing, and a difficulty-ranked media finder.",
+      "How Japanese immersion works from week one: kana, Anki FSRS, Yomitan setup, best beginner anime and Japanese graded readers ranked by Jiten.moe difficulty, and daily hour goals.",
     minutes: 5,
     sections: [
-      { id: "start", label: "Quickstart" },
-      { id: "guides", label: "Full community guides" },
-      { id: "tools", label: "Core tools" },
-      { id: "find", label: "What to watch and read" },
-      { id: "realistic-goals", label: "Sizing goals" },
-      { id: "how-it-fits", label: "Using immersionlog" },
+      { id: "start", label: "How to start" },
+      { id: "guides", label: "Community guides" },
+      { id: "tools", label: "Essential tools" },
+      { id: "find", label: "Media & graded readers" },
+      { id: "realistic-goals", label: "Hours & goals" },
+      { id: "how-it-fits", label: "Tracking immersion" },
+    ],
+  },
+  {
+    slug: "how-many-hours",
+    nav: "How many hours?",
+    seoTitle: "How Many Hours to Learn Japanese? JLPT, FSI & Immersion Data",
+    title: "How many hours does it take to learn Japanese?",
+    description:
+      "Honest hour estimates for JLPT N5 to N1, FSI's 2,200-hour benchmark, reading speed milestones in characters per hour, and how daily immersion hours add up.",
+    minutes: 6,
+    sections: [
+      { id: "summary", label: "Quick answer" },
+      { id: "jlpt-hours", label: "JLPT & FSI hours" },
+      { id: "reading-speed", label: "Reading speed & volume" },
+      { id: "daily-pace", label: "Calendar time by pace" },
+      { id: "measuring", label: "Measuring hours" },
     ],
   },
 ];

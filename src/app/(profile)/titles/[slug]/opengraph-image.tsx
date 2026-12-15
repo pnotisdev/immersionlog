@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import sharp from "sharp";
 import { OG_PALETTE } from "@/lib/brand";
 import { formatDuration, formatNumber } from "@/lib/format";
 import { MEDIA_TYPE_META } from "@/lib/media";
@@ -14,11 +15,11 @@ async function japaneseFont(text: string): Promise<ArrayBuffer | null> {
   try {
     const css = await fetch(
       `https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@700&text=${encodeURIComponent(text)}`,
-      { signal: AbortSignal.timeout(4000) },
+      { signal: AbortSignal.timeout(2500) },
     ).then((r) => r.text());
     const url = /src: url\(([^)]+)\) format\('(?:opentype|truetype)'\)/.exec(css)?.[1];
     if (!url) return null;
-    return await fetch(url, { signal: AbortSignal.timeout(4000) }).then((r) => r.arrayBuffer());
+    return await fetch(url, { signal: AbortSignal.timeout(2500) }).then((r) => r.arrayBuffer());
   } catch {
     return null;
   }
@@ -26,10 +27,17 @@ async function japaneseFont(text: string): Promise<ArrayBuffer | null> {
 
 async function inlineImage(url: string): Promise<string | null> {
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
+    const res = await fetch(url, { signal: AbortSignal.timeout(3500) });
     const type = res.headers.get("content-type") ?? "";
-    if (!res.ok || !type.startsWith("image/")) return null;
-    return `data:${type};base64,${Buffer.from(await res.arrayBuffer()).toString("base64")}`;
+    if (!res.ok || !type.startsWith("image/") || type.includes("svg")) return null;
+    if (Number(res.headers.get("content-length") ?? 0) > 20_000_000) return null;
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.byteLength > 20_000_000) return null;
+    const resized = await sharp(buf, { limitInputPixels: 50_000_000 })
+      .resize(320, 460, { fit: "cover", position: "attention" })
+      .jpeg({ quality: 82 })
+      .toBuffer();
+    return `data:image/jpeg;base64,${resized.toString("base64")}`;
   } catch {
     return null;
   }
@@ -49,8 +57,10 @@ export default async function Image({ params }: { params: Promise<{ slug: string
           : null,
       ].filter((x): x is string => !!x)
     : [];
-  const cover = item && item.coverUrl && !isAdult(item) ? await inlineImage(item.coverUrl) : null;
-  const jp = item?.titleNative ? await japaneseFont(item.titleNative) : null;
+  const [cover, jp] = await Promise.all([
+    item && item.coverUrl && !isAdult(item) ? inlineImage(item.coverUrl) : Promise.resolve(null),
+    item?.titleNative ? japaneseFont(item.titleNative) : Promise.resolve(null),
+  ]);
 
   return new ImageResponse(
     (

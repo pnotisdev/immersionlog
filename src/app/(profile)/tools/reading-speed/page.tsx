@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { countChars } from "@/lib/characters";
 import { formatNumber } from "@/lib/format";
 import { getSession } from "@/lib/session";
@@ -9,9 +10,10 @@ import { ReadingSpeedTest } from "@/components/tools/reading-speed-test";
 import { PASSAGES } from "@/components/tools/reading-passages";
 
 const PATH = "/tools/reading-speed";
-const title = "Japanese reading speed test";
+const title = "Japanese Reading Speed Test: Characters per Minute & Hour";
+const heading = "Japanese reading speed test";
 const description =
-  "Free Japanese reading speed test with beginner, intermediate and advanced passages. Get your speed in characters per minute and per hour, and how long a novel or visual novel would take you.";
+  "Free Japanese reading speed test with beginner, intermediate and advanced passages. Get your speed in characters per minute and per hour, and see how long a novel or visual novel would take you.";
 
 export const metadata: Metadata = {
   title,
@@ -76,17 +78,65 @@ export default async function ReadingSpeedPage() {
         ]}
       />
       <header>
-        <h1 className="text-2xl font-semibold sm:text-4xl">{title}</h1>
+        <h1 className="font-editorial text-3xl font-medium tracking-tight sm:text-4xl">{heading}</h1>
         <p className="mt-3 max-w-prose text-sm leading-relaxed text-muted-foreground">
-          Read a short passage, answer one question, and get your speed in characters per minute and per hour. Three levels,
-          from a {formatNumber(countChars(PASSAGES[0].text))}-character beginner text to an N1-style essay. No account needed.
+          Read a short passage, answer one comprehension check, and get your reading speed in characters per minute and per hour.
+          Three levels, from a {formatNumber(countChars(PASSAGES[0].text))}-character beginner text to an N1-style essay. No account needed.
         </p>
       </header>
 
       <ReadingSpeedTest references={references} signedIn={!!session} pageUrl={absoluteUrl(PATH)} />
 
+      <section className="grid gap-3 rounded-lg border border-border bg-surface p-5">
+        <h2 className="font-editorial text-2xl font-medium">Japanese reading speed benchmarks</h2>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-border text-xs text-muted-foreground">
+                <th className="py-2 pr-4 font-medium">Band</th>
+                <th className="py-2 pr-4 font-medium">Speed</th>
+                <th className="py-2 font-medium">100k-char light novel</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/70">
+              <tr>
+                <td className="py-2 pr-4 font-medium text-foreground">Starting out</td>
+                <td className="py-2 pr-4 text-muted-foreground tabular-nums">&lt; 5,000 chars / hour</td>
+                <td className="py-2 text-muted-foreground tabular-nums">20+ hours</td>
+              </tr>
+              <tr>
+                <td className="py-2 pr-4 font-medium text-foreground">Building up</td>
+                <td className="py-2 pr-4 text-muted-foreground tabular-nums">5,000 – 10,000 chars / hour</td>
+                <td className="py-2 text-muted-foreground tabular-nums">10 – 20 hours</td>
+              </tr>
+              <tr>
+                <td className="py-2 pr-4 font-medium text-foreground">Comfortable</td>
+                <td className="py-2 pr-4 text-muted-foreground tabular-nums">10,000 – 20,000 chars / hour</td>
+                <td className="py-2 text-muted-foreground tabular-nums">5 – 10 hours</td>
+              </tr>
+              <tr>
+                <td className="py-2 pr-4 font-medium text-foreground">Fluent</td>
+                <td className="py-2 pr-4 text-muted-foreground tabular-nums">20,000+ chars / hour</td>
+                <td className="py-2 text-muted-foreground tabular-nums">&lt; 5 hours</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          See how reading pace ties into total hours in{" "}
+          <Link href="/guide/how-many-hours" className="text-primary hover:underline">
+            how many hours to learn Japanese
+          </Link>{" "}
+          or check character counts across real books in{" "}
+          <Link href="/titles" className="text-primary hover:underline">
+            Japanese titles
+          </Link>
+          .
+        </p>
+      </section>
+
       <section className="grid gap-5">
-        <h2 className="text-h2 font-semibold">Questions</h2>
+        <h2 className="font-editorial text-2xl font-medium">Frequently asked questions</h2>
         {FAQ.map((f) => (
           <div key={f.q}>
             <h3 className="font-medium">{f.q}</h3>

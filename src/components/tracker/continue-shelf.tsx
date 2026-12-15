@@ -21,9 +21,9 @@ function isRunning(pick: RecentPick, timer: ActiveTimerView | null) {
 }
 
 /**
- * Art-led "Jump back in" shelf on the dashboard: library titles show as posters with a
- * subtle bottom progress bar and a 1-click ▶ timer button; free-text labels sit cleanly
- * below as quick chips.
+ * Media-first "Currently immersing" shelf on the dashboard: library titles show as
+ * crisp 2:3 posters with a bottom vermillion progress line and a 1-click ▶ timer button;
+ * free-text labels sit cleanly below as quick chips.
  */
 export function ContinueShelf({ picks, timer }: { picks: RecentPick[]; timer: ActiveTimerView | null }) {
   const router = useRouter();
@@ -51,17 +51,22 @@ export function ContinueShelf({ picks, timer }: { picks: RecentPick[]; timer: Ac
   return (
     <section aria-labelledby="continue-shelf" className="grid gap-3">
       <div className="flex items-baseline justify-between gap-2">
-        <h2 id="continue-shelf" className="text-xs font-medium text-muted-foreground">
-          Jump back in
-        </h2>
-        <Link href="/library?status=active" className="text-xs text-muted-foreground hover:text-foreground">
-          Library →
+        <div className="flex items-baseline gap-2.5">
+          <h2 id="continue-shelf" className="font-editorial text-xl font-medium tracking-tight text-foreground">
+            Currently immersing
+          </h2>
+          {mediaPicks.length > 0 && (
+            <span className="font-mono text-xs text-muted-foreground tabular-nums">{Math.min(mediaPicks.length, 10)}</span>
+          )}
+        </div>
+        <Link href="/library?status=active" className="text-xs font-medium text-primary hover:underline hover:underline-offset-4">
+          Full library →
         </Link>
       </div>
 
       {mediaPicks.length > 0 && (
         <div className="no-scrollbar -mx-4 flex gap-4 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
-          {mediaPicks.slice(0, 6).map((p) => {
+          {mediaPicks.slice(0, 10).map((p) => {
             const running = isRunning(p, timer);
             const hasTotal = Boolean(p.totalAmount && p.totalUnit && p.totalUnit === p.progressUnit);
             const pct = hasTotal && p.progress != null ? Math.min(100, (p.progress / p.totalAmount!) * 100) : null;
@@ -71,10 +76,10 @@ export function ContinueShelf({ picks, timer }: { picks: RecentPick[]; timer: Ac
                 : MEDIA_TYPE_META[p.mediaType].label;
 
             return (
-              <div key={p.key} className="group relative w-[124px] shrink-0 sm:w-[132px]">
+              <div key={p.key} className="group relative w-[130px] shrink-0 sm:w-[142px]">
                 <div className="relative">
                   <Link href={mediaPath({ id: p.mediaItemId!, slug: p.slug })} className="block">
-                    <Poster src={p.coverUrl} title={p.title} type={p.mediaType} sizes="132px" />
+                    <Poster src={p.coverUrl} title={p.title} type={p.mediaType} sizes="142px" />
                   </Link>
                   {pct != null && (
                     <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[3px] overflow-hidden rounded-b-md bg-surface-2">
@@ -91,7 +96,7 @@ export function ContinueShelf({ picks, timer }: { picks: RecentPick[]; timer: Ac
                       "absolute right-1.5 bottom-2 flex size-8 items-center justify-center rounded-full shadow-md transition-all",
                       running
                         ? "bg-primary text-primary-foreground"
-                        : "bg-background/90 text-foreground opacity-90 hover:scale-105 hover:bg-primary hover:text-primary-foreground sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100",
+                        : "bg-background/92 text-foreground opacity-90 hover:scale-105 hover:bg-primary hover:text-primary-foreground sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100",
                       startingKey === p.key && "animate-pulse",
                     )}
                   >
@@ -100,12 +105,14 @@ export function ContinueShelf({ picks, timer }: { picks: RecentPick[]; timer: Ac
                 </div>
                 <Link
                   href={mediaPath({ id: p.mediaItemId!, slug: p.slug })}
-                  className="mt-1.5 line-clamp-2 block text-[13px] leading-snug font-semibold hover:text-primary"
+                  className="mt-1.5 line-clamp-2 block text-[13px] leading-snug font-semibold text-foreground hover:text-primary"
                   lang={/[\u3040-\u30ff\u4e00-\u9fff]/.test(p.title) ? "ja" : undefined}
                 >
                   {p.title}
                 </Link>
-                <p className="truncate text-meta text-dim">{running ? "Running now" : progressLine}</p>
+                <p className={cn("truncate text-xs", running ? "font-medium text-primary" : "text-muted-foreground")}>
+                  {running ? "Running now" : progressLine}
+                </p>
               </div>
             );
           })}
@@ -123,8 +130,8 @@ export function ContinueShelf({ picks, timer }: { picks: RecentPick[]; timer: Ac
                 onClick={() => start(p)}
                 disabled={pending || running}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full border bg-surface px-3 py-1 text-xs font-medium transition-colors",
-                  running ? "border-primary/50 text-primary" : "border-border text-muted-foreground hover:border-line-strong hover:text-foreground",
+                  "inline-flex items-center gap-1.5 rounded-md border bg-surface px-3 py-1 text-xs font-medium transition-colors",
+                  running ? "border-primary/60 text-primary" : "border-border text-muted-foreground hover:border-line-strong hover:text-foreground",
                 )}
               >
                 <Play className="size-3 fill-current" />

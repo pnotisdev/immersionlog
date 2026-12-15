@@ -14,10 +14,10 @@ import { formatDuration, formatMonthYear, formatNumber, pluralize } from "@/lib/
 import { getGrammarProgress } from "@/lib/grammar-queries";
 import { getKanjiProgress } from "@/lib/kanji-queries";
 import { getLearnerProfile } from "@/lib/learner-picks";
-import { MEDIA_TYPE_META } from "@/lib/media";
+import { isOneOffYouTubeVideo, MEDIA_TYPE_META } from "@/lib/media";
 import { listRecentMilestones } from "@/lib/milestones-queries";
 import { countPublishedPosts, listPosts } from "@/lib/post-queries";
-import { accentTintOf, resolveProfileSections, sanitizeProfileConfig } from "@/lib/profile-config";
+import { accentTintOf, profileThemeAttr, resolveProfileSections, sanitizeProfileConfig } from "@/lib/profile-config";
 import { platformLabel } from "@/lib/profile-links";
 import { getProgression } from "@/lib/progression-queries";
 import { getHeatmapActivity, getLibrary, getTopItems, getTypeBreakdown } from "@/lib/queries";
@@ -146,7 +146,7 @@ export default async function ProfilePage(props: PageProps<"/u/[username]">) {
     return (pinned ? [pinned, ...rest] : recentPosts.items).slice(0, 3);
   })();
 
-  const active = library.filter((e) => e.status === "active");
+  const active = library.filter((e) => e.status === "active" && !isOneOffYouTubeVideo(e.mediaItem));
   const finished = library
     .filter((e) => e.status === "finished")
     .sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || (b.finishedAt ?? "").localeCompare(a.finishedAt ?? ""));
@@ -226,9 +226,15 @@ export default async function ProfilePage(props: PageProps<"/u/[username]">) {
 
   const hasIdentityChips = Boolean(cfg.jlptLevel || cfg.jlptTarget || cfg.learningSince || (cfg.focusTags && cfg.focusTags.length > 0));
 
+  const profileTheme = profileThemeAttr(cfg.accent);
+
   return (
     // isolate: the wash sits at z -10 inside this page, never behind the layout's own background.
-    <div className="relative isolate grid gap-8" style={tint ? ({ "--tint": tint } as CSSProperties) : undefined}>
+    <div
+      className="relative isolate grid gap-8"
+      data-profile-theme={profileTheme}
+      style={tint ? ({ "--tint": tint } as CSSProperties) : undefined}
+    >
       {tint && <div aria-hidden className="cover-wash pointer-events-none absolute inset-x-0 -top-8 -z-10 h-[42rem]" />}
       <header>
         <ArtBanner banner={banner} priority position={cfg.bannerPosition ?? "center"} className="h-44 sm:h-72">

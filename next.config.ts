@@ -46,6 +46,10 @@ const nextConfig: NextConfig = {
       bodySizeLimit: "12mb",
     },
   },
+  async redirects() {
+    // The old "fully voiced" shelf is now one filter of the visual novel explorer.
+    return [{ source: "/discover/voiced_vn", destination: "/discover/visual_novel?voiced=full", permanent: true }];
+  },
   async headers() {
     return [
       {
@@ -71,6 +75,9 @@ const nextConfig: NextConfig = {
     ];
   },
   images: {
+    // Cache proxied covers for 7 days and avoid generating unused 4K (2048/3840) sizes.
+    minimumCacheTTL: 604800,
+    deviceSizes: [640, 750, 828, 1080, 1200, 1920],
     // Restricted to the CDNs this app actually pulls media from (see src/lib/sources/*)
     // plus DiceBear (generated avatars, see scripts/seed-demo.ts). A wildcard hostname here
     // would let anyone proxy arbitrary third-party images through /_next/image.

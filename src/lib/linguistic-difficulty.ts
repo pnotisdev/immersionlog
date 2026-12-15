@@ -53,7 +53,7 @@ interface CohortSamples {
 }
 
 const COHORT_TTL_MS = 6 * 60 * 60 * 1000;
-const SPOKEN_TYPES = new Set([1, 2, 3, 10]);
+const SPOKEN_TYPES = new Set([1, 2, 3, 10, 11]);
 const EXCLUDED_CLUE_TAGS = new Set(["Nudity", "Incest", "Not Originally JP", "Adult", "Hentai", "Erotica"]);
 
 const REGISTER_NOTES: Record<string, string> = {

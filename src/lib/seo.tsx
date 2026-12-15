@@ -62,6 +62,7 @@ export function siteJsonLd() {
       name: "immersionlog",
       url,
       logo: `${url}/icon`,
+      sameAs: ["https://github.com/pnotisdev/immersionlog"],
     },
     {
       "@context": "https://schema.org",
@@ -75,10 +76,10 @@ export function siteJsonLd() {
       featureList: [
         "Immersion timer and manual logging across 14 Japanese media types",
         "Reading speed analytics in characters per hour",
+        "Jiten.moe difficulty scores, character lengths, speech speed, and YouTube caption analysis",
+        "Browser extension v2, mpv Lua script, and visual novel WebSocket texthooker",
         "Auto-import from AniList, MyAnimeList, Syosetu, VNDB, TMDB, Jiten.moe, YouTube, NDL, Google Books, and Spotify",
-        "Local AnkiConnect daily review and study-time sync",
-        "Built-in JLPT N5-N1 grammar and kanji spaced repetition",
-        "Browser extension, visual novel texthooker, and Claude MCP connector",
+        "Local AnkiConnect daily review sync, JLPT N5-N1 grammar & kanji SRS, and Claude MCP connector",
       ],
       description:
         "A free tracker for Japanese immersion: time anime, manga, visual novels, books, web novels, YouTube and podcasts, and track your hours, characters read, reading speed, streaks and goals.",

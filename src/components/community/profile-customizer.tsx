@@ -17,6 +17,7 @@ import {
   MAX_FAVORITES,
   MAX_FOCUS_TAGS,
   PROFILE_ACCENTS,
+  profileThemeAttr,
   TAGLINE_MAX_LENGTH,
   type BannerPosition,
   type FavoritesLayout,
@@ -175,7 +176,7 @@ export function ProfileCustomizer({
       </Button>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-2xl">
+        <DialogContent data-profile-theme={profileThemeAttr(accent)} className="max-h-[88vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>Customize profile</DialogTitle>
             <DialogDescription>Shape your public learner page, colors, favorites and visible sections.</DialogDescription>
@@ -342,7 +343,8 @@ export function ProfileCustomizer({
 
             <TabsContent value="appearance" className="grid gap-5 pt-4">
               <div className="grid gap-2">
-                <Label>Profile wash color (和色)</Label>
+                <Label>Profile theme color (和色)</Label>
+                <p className="text-xs text-muted-foreground">Themes your profile accents, activity heatmap, bingo board, and banner wash.</p>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                   {PROFILE_ACCENTS.map((preset) => {
                     const selected = accent === preset.id;

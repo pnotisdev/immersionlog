@@ -4,7 +4,8 @@ import { absoluteUrl, breadcrumbs, JsonLd } from "@/lib/seo";
 import { Panel } from "@/components/layout/panel";
 
 const PATH = "/compare";
-const TITLE = "Japanese immersion tracker comparison: immersionlog vs spreadsheets, Toggl, AniList & JPDB";
+const TITLE = "immersionlog vs Toggl, Spreadsheets, AniList & JPDB";
+const HEADING = "immersionlog vs spreadsheets, Toggl, AniList & JPDB";
 const DESCRIPTION =
   "An honest, feature-by-feature comparison of immersionlog against custom spreadsheets, Toggl Track, AniList / MyAnimeList, and JPDB / Jiten, plus how immersionlog measures reading speed and immersion time.";
 
@@ -46,6 +47,14 @@ const ROWS: { feature: string; ilog: string; sheets: string; toggl: string; anil
     sheets: "Formula setup",
     toggl: "No",
     anilist: "No",
+    jpdb: "No",
+  },
+  {
+    feature: "Browser extension, mpv & YouTube caption difficulty",
+    ilog: "Built-in extension, mpv Lua & transcript analyzer",
+    sheets: "No",
+    toggl: "Idle browser extension only",
+    anilist: "Third-party scrobblers (anime only)",
     jpdb: "No",
   },
   {
@@ -148,7 +157,7 @@ export default function ComparePage() {
 
       <header className="max-w-3xl">
         <p className="section-label mb-2">Comparison &amp; methodology</p>
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-4xl">{TITLE}</h1>
+        <h1 className="font-editorial text-3xl font-medium tracking-tight sm:text-4xl">{HEADING}</h1>
         <p className="mt-3 text-base leading-relaxed text-muted-foreground">
           Most Japanese learners start with a notebook, a Google Sheet, Toggl Track, or AniList. Here is where immersionlog overlaps with those tools, where it differs, and how it measures immersion time.
         </p>

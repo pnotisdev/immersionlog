@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, gt, gte, inArray, lt, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, isNotNull, lt, or, sql, type SQL } from "drizzle-orm";
 import { unstable_cache } from "next/cache";
 import { db } from "@/db";
 import {
@@ -12,7 +12,9 @@ import {
   type MediaType,
   type Unit,
 } from "@/db/schema";
+import { isRestrictedCover } from "./adult-cover";
 import { getSessionCommentsMap, type CommentView } from "./comment-queries";
+import { sanitizeProfileConfig } from "./profile-config";
 import { levelFromSeconds, type LevelInfo } from "./progression";
 
 export interface FeedItem {
@@ -501,4 +503,154 @@ export async function getMediaCommunity(mediaItemId: string): Promise<MediaCommu
     avgRating: shelves?.avgRating ?? null,
     recent,
   };
+}
+
+export interface FeaturedCommunityProfile {
+  userId: string;
+  username: string;
+  name: string;
+  image: string | null;
+  bio: string | null;
+  tagline: string | null;
+  jlptLevel: string | null;
+  focusTags: string[];
+  lifetimeSeconds: number;
+  level: LevelInfo;
+  recentCovers: { title: string; coverUrl: string; mediaType: MediaType }[];
+}
+
+function isSafePublicMedia(coverUrl: string | null, metadata: unknown): coverUrl is string {
+  if (!coverUrl || isRestrictedCover(coverUrl)) return false;
+  if (metadata && typeof metadata === "object" && (metadata as { adult?: unknown }).adult === true) return false;
+  return true;
+}
+
+async function featuredCommunityProfilesBase(limit: number): Promise<FeaturedCommunityProfile[]> {
+  const poolLimit = Math.max(limit * 3, 12);
+  const candidates = await db
+    .select({
+      userId: user.id,
+      username: sql<string>`${user.username}`,
+      name: user.name,
+      image: user.image,
+      bio: user.bio,
+      profileConfig: user.profileConfig,
+      lifetimeSeconds: sumSeconds,
+    })
+    .from(user)
+    .innerJoin(immersionSessions, eq(immersionSessions.userId, user.id))
+    .where(and(eq(user.publicProfile, true), eq(user.isDemo, false), eq(user.banned, false), isNotNull(user.username)))
+    .groupBy(user.id)
+    .having(gt(sumSeconds, 0))
+    .orderBy(
+      desc(sql`case when ${user.bio} is not null and ${user.bio} <> '' then 1 else 0 end`),
+      desc(sumSeconds),
+    )
+    .limit(poolLimit);
+
+  if (candidates.length === 0) return [];
+
+  const candidateIds = candidates.map((c) => c.userId);
+  const parsedConfigs = new Map(candidates.map((c) => [c.userId, sanitizeProfileConfig(c.profileConfig)]));
+  const favIds = [...new Set(candidates.flatMap((c) => parsedConfigs.get(c.userId)?.favorites ?? []))];
+
+  const [favMediaRows, sessionMediaRows] = await Promise.all([
+    favIds.length > 0
+      ? db
+          .select({
+            id: mediaItems.id,
+            title: mediaItems.title,
+            coverUrl: mediaItems.coverUrl,
+            mediaType: mediaItems.type,
+            metadata: mediaItems.metadata,
+          })
+          .from(mediaItems)
+          .where(inArray(mediaItems.id, favIds))
+      : Promise.resolve([]),
+    db
+      .select({
+        userId: immersionSessions.userId,
+        mediaItemId: mediaItems.id,
+        title: mediaItems.title,
+        coverUrl: mediaItems.coverUrl,
+        mediaType: mediaItems.type,
+        metadata: mediaItems.metadata,
+        totalDuration: sumSeconds,
+      })
+      .from(immersionSessions)
+      .innerJoin(mediaItems, eq(immersionSessions.mediaItemId, mediaItems.id))
+      .where(inArray(immersionSessions.userId, candidateIds))
+      .groupBy(immersionSessions.userId, mediaItems.id)
+      .orderBy(desc(sumSeconds)),
+  ]);
+
+  const favMap = new Map(favMediaRows.map((m) => [m.id, m]));
+  const sessionCoversByUser = new Map<string, { id: string; title: string; coverUrl: string; mediaType: MediaType }[]>();
+  for (const row of sessionMediaRows) {
+    if (!isSafePublicMedia(row.coverUrl, row.metadata)) continue;
+    const list = sessionCoversByUser.get(row.userId) ?? [];
+    if (list.length < 6) {
+      list.push({ id: row.mediaItemId, title: row.title, coverUrl: row.coverUrl, mediaType: row.mediaType });
+      sessionCoversByUser.set(row.userId, list);
+    }
+  }
+
+  const profiles = candidates.map((c) => {
+    const cfg = parsedConfigs.get(c.userId) ?? {};
+    const covers: { title: string; coverUrl: string; mediaType: MediaType }[] = [];
+    const seen = new Set<string>();
+
+    for (const favId of cfg.favorites ?? []) {
+      const m = favMap.get(favId);
+      if (m && isSafePublicMedia(m.coverUrl, m.metadata) && !seen.has(m.id)) {
+        seen.add(m.id);
+        covers.push({ title: m.title, coverUrl: m.coverUrl, mediaType: m.mediaType });
+        if (covers.length >= 4) break;
+      }
+    }
+    if (covers.length < 4) {
+      for (const s of sessionCoversByUser.get(c.userId) ?? []) {
+        if (!seen.has(s.id)) {
+          seen.add(s.id);
+          covers.push({ title: s.title, coverUrl: s.coverUrl, mediaType: s.mediaType });
+          if (covers.length >= 4) break;
+        }
+      }
+    }
+
+    return {
+      userId: c.userId,
+      username: c.username,
+      name: c.name,
+      image: c.image,
+      bio: c.bio,
+      tagline: cfg.tagline ?? null,
+      jlptLevel: cfg.jlptLevel ?? null,
+      focusTags: cfg.focusTags ?? [],
+      lifetimeSeconds: c.lifetimeSeconds,
+      level: levelFromSeconds(c.lifetimeSeconds),
+      recentCovers: covers,
+    } satisfies FeaturedCommunityProfile;
+  });
+
+  // Prefer profiles with cover art or bio/tagline so cards look vivid and authentic.
+  profiles.sort((a, b) => {
+    const aScore = (a.recentCovers.length > 0 ? 2 : 0) + (a.bio || a.tagline ? 1 : 0);
+    const bScore = (b.recentCovers.length > 0 ? 2 : 0) + (b.bio || b.tagline ? 1 : 0);
+    if (bScore !== aScore) return bScore - aScore;
+    return b.lifetimeSeconds - a.lifetimeSeconds;
+  });
+
+  return profiles.slice(0, limit);
+}
+
+const cachedFeaturedCommunityProfiles = unstable_cache(
+  featuredCommunityProfilesBase,
+  ["social", "featured-profiles", "v1"],
+  { revalidate: 120 },
+);
+
+/** Real active public profiles (excluding demo/banned users) with favorite or recent covers. */
+export async function getFeaturedCommunityProfiles(limit = 4): Promise<FeaturedCommunityProfile[]> {
+  return cachedFeaturedCommunityProfiles(limit);
 }

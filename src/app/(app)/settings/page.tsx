@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { account as accountTable, user as userTable } from "@/db/schema";
 import { autoBanner, getBannerChoice, listBannerOptions, resolveBanner } from "@/lib/banner-queries";
 import { getTopItems } from "@/lib/queries";
+import { mutedTagsOf, nsfwModeOf } from "@/lib/nsfw";
 import { requireUser } from "@/lib/session";
 import { BannerField } from "@/components/auth/banner-field";
 import { CsvExportButtons, DeleteAccountDialog, ExportDataButton } from "@/components/auth/account-actions";
@@ -56,7 +57,8 @@ export default async function SettingsPage() {
           username: user.username ?? "",
           emailNotifications: user.emailNotifications ?? true,
           streakGraceEnabled: user.streakGraceEnabled ?? true,
-          showAdultCovers: user.showAdultCovers ?? false,
+          nsfwMode: nsfwModeOf(user),
+          mutedTags: mutedTagsOf(user),
           bio: row?.bio ?? "",
           profileLinks: row?.profileLinks ?? [],
         }}

@@ -148,10 +148,29 @@ You will meet hundreds of these. They all conjugate like する.
 
 export const particlesCompared: Lesson = {
   slug: "particles-compared",
+  seoTitle: "Japanese Particles Guide: は, が, を, に, で, へ & と",
   title: "Particles side by side: に, で, へ, と, を and から",
   description:
-    "The pairs that cause most beginner mistakes, placed next to each other: に vs で, に vs と, を vs に, へ vs に, から vs で. For each one, a question to ask yourself that settles which to use.",
+    "The Japanese particle pairs that cause most beginner mistakes, side by side: は vs が, に vs で, に vs と, を vs に, へ vs に, and から vs で.",
   points: ["n5-ni-location", "n5-de-place", "n5-to-with", "n5-ni-target", "n5-he"],
+  faq: [
+    {
+      q: "What are Japanese particles and why do they matter?",
+      a: "Japanese particles (は, が, を, に, で, へ, と, の, から, まで) follow a word or phrase to show its grammatical role — topic, subject, object, location, tool, or direction — instead of relying on word order like English does.",
+    },
+    {
+      q: "What is the difference between は (wa) and が (ga)?",
+      a: "は sets the known topic you are talking about ('as for X…'). が spotlights the grammatical subject itself, especially new information, observations, and question words like だれが.",
+    },
+    {
+      q: "When do you use に vs で for locations?",
+      a: "Use に when something simply exists, lives, or arrives at a location (いる, ある, 住む, 着く). Use で when someone performs an action there (食べる, 勉強する, 働く, 遊ぶ).",
+    },
+    {
+      q: "What is the difference between へ and に for movement?",
+      a: "Both work with verbs like 行く and 来る. に points at the destination you arrive at, while へ (pronounced e) emphasizes heading toward that general direction.",
+    },
+  ],
   body: `
 Once you know what each particle does, the trouble starts: several seem to mean the same English word. This lesson takes the confusing pairs one at a time. For each, there is one question you can ask yourself.
 

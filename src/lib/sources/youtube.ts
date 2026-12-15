@@ -7,7 +7,7 @@
 import "server-only";
 import type { MediaType } from "@/db/schema";
 import { IMPORT_HOSTS } from "./hosts";
-import { safeFetchJson } from "./http";
+import { safeFetchJson, safeFetchText } from "./http";
 import { cleanDescription, type ImportResult, ImportError, type ParsedImportUrl, type SearchResponse, type SearchResult, type UrlImporter, yearFrom } from "./types";
 
 const OEMBED_HOSTS = ["www.youtube.com"] as const;
@@ -16,14 +16,26 @@ const COVER_HOSTS = ["i.ytimg.com"];
 
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 const PLAYLIST_ID = /^[A-Za-z0-9_-]{10,64}$/;
+const CHANNEL_ID = /^UC[A-Za-z0-9_-]{20,30}$/;
+const HANDLE_RE = /^[A-Za-z0-9._-]{2,64}$/;
 
-/** Pure: video or playlist id for supported YouTube URL shapes, or null (channels, search). */
+/** Pure: video, playlist, or channel id for supported YouTube URL shapes. */
 export function parseYouTubeUrl(url: URL): ParsedImportUrl | null {
   const host = url.hostname.toLowerCase();
   if (url.pathname === "/playlist" && host !== "youtu.be") {
     const listId = url.searchParams.get("list");
     if (!listId || !PLAYLIST_ID.test(listId)) return null;
     return { sourceId: `playlist:${listId}`, canonicalUrl: `https://www.youtube.com/playlist?list=${listId}` };
+  }
+  if (host !== "youtu.be") {
+    const ch = /^\/channel\/(UC[A-Za-z0-9_-]{20,30})(?:\/|$)/.exec(url.pathname);
+    if (ch) {
+      return { sourceId: `channel:${ch[1]}`, canonicalUrl: `https://www.youtube.com/channel/${ch[1]}` };
+    }
+    const handle = /^\/@([A-Za-z0-9._-]{2,64})(?:\/|$)/.exec(url.pathname);
+    if (handle) {
+      return { sourceId: `handle:${handle[1].toLowerCase()}`, canonicalUrl: `https://www.youtube.com/@${handle[1]}` };
+    }
   }
   let id: string | null = null;
   if (host === "youtu.be") {
@@ -74,11 +86,27 @@ interface OEmbed {
   thumbnail_url?: string;
 }
 
+export function extractChannelMetaFromUrl(authorUrl: string | undefined): { channelUrl?: string; channelId?: string; channelHandle?: string } {
+  if (!authorUrl) return {};
+  try {
+    const u = new URL(authorUrl);
+    if (!u.hostname.toLowerCase().endsWith("youtube.com")) return {};
+    const ch = /^\/channel\/(UC[A-Za-z0-9_-]{20,30})(?:\/|$)/.exec(u.pathname);
+    if (ch) return { channelUrl: `https://www.youtube.com/channel/${ch[1]}`, channelId: ch[1] };
+    const handle = /^\/@([A-Za-z0-9._-]{2,64})(?:\/|$)/.exec(u.pathname);
+    if (handle) return { channelUrl: `https://www.youtube.com/@${handle[1]}`, channelHandle: handle[1].toLowerCase() };
+    return { channelUrl: u.toString() };
+  } catch {
+    return {};
+  }
+}
+
 export function fromOEmbed(o: OEmbed, parsed: ParsedImportUrl, hintType?: MediaType): ImportResult {
   const title = o.title?.trim();
   if (!title) throw new ImportError("no_title", parsed.sourceId);
   const details: Record<string, string> = {};
   if (o.author_name) details.Channel = o.author_name;
+  const chMeta = extractChannelMetaFromUrl(o.author_url);
   return {
     result: {
       source: "youtube",
@@ -93,7 +121,11 @@ export function fromOEmbed(o: OEmbed, parsed: ParsedImportUrl, hintType?: MediaT
       externalUrl: parsed.canonicalUrl,
       totalAmount: null,
       totalUnit: null,
-      metadata: { details, ...(o.author_name ? { channel: o.author_name } : {}) },
+      metadata: {
+        details,
+        ...(o.author_name ? { channel: o.author_name } : {}),
+        ...chMeta,
+      },
     },
     warnings: [],
   };
@@ -223,6 +255,111 @@ async function fetchPlaylistViaApi(listId: string, parsed: ParsedImportUrl, key:
   return fromPlaylistApi(playlist, parsed, hintType);
 }
 
+function decodeXml(raw: string): string {
+  return raw
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .trim();
+}
+
+export function fromChannelAtom(xml: string, parsed: ParsedImportUrl, hintType?: MediaType): ImportResult {
+  const channelId = parsed.sourceId.replace(/^channel:/, "");
+  const titleMatch = /<feed[\s\S]*?<title>([^<]+)<\/title>/.exec(xml);
+  const title = titleMatch ? decodeXml(titleMatch[1]) : "";
+  if (!title) throw new ImportError("not_found", parsed.sourceId);
+  const thumbMatch = /<media:thumbnail[^>]+url="([^"]+)"/.exec(xml);
+  const descMatch = /<media:description>([\s\S]*?)<\/media:description>/.exec(xml);
+  const cover = allowedCover(thumbMatch?.[1] ? decodeXml(thumbMatch[1]) : null);
+  return {
+    result: {
+      source: "youtube",
+      sourceId: parsed.sourceId,
+      mediaType: typeFor(hintType),
+      title,
+      titleNative: null,
+      coverUrl: cover,
+      bannerUrl: null,
+      year: null,
+      description: cleanDescription(descMatch ? decodeXml(descMatch[1]) : null),
+      externalUrl: parsed.canonicalUrl,
+      totalAmount: null,
+      totalUnit: null,
+      metadata: {
+        details: { Channel: title },
+        channel: title,
+        channelId,
+        channelUrl: parsed.canonicalUrl,
+      },
+    },
+    warnings: [],
+  };
+}
+
+interface ApiChannel {
+  id?: string;
+  snippet?: {
+    title?: string;
+    description?: string;
+    customUrl?: string;
+    publishedAt?: string;
+    thumbnails?: Partial<Record<"default" | "medium" | "high", Thumb>>;
+  };
+}
+
+async function fetchChannelViaApi(parsed: ParsedImportUrl, key: string, hintType?: MediaType): Promise<ImportResult> {
+  const url = new URL("https://www.googleapis.com/youtube/v3/channels");
+  url.searchParams.set("part", "snippet");
+  if (parsed.sourceId.startsWith("channel:")) {
+    url.searchParams.set("id", parsed.sourceId.slice(8));
+  } else {
+    url.searchParams.set("forHandle", parsed.sourceId.slice(7));
+  }
+  url.searchParams.set("key", key);
+  const json = await safeFetchJson<{ items?: ApiChannel[] }>(url, { allowedHosts: API_HOSTS });
+  const ch = json.items?.[0];
+  const sn = ch?.snippet;
+  const title = sn?.title?.trim();
+  if (!ch?.id || !title) throw new ImportError("not_found", parsed.sourceId);
+  const canonicalId = `channel:${ch.id}`;
+  const channelUrl = `https://www.youtube.com/channel/${ch.id}`;
+  const thumb = sn?.thumbnails?.high?.url ?? sn?.thumbnails?.medium?.url ?? sn?.thumbnails?.default?.url ?? null;
+  const details: Record<string, string> = { Channel: title };
+  if (sn?.customUrl) details.Handle = sn.customUrl;
+  return {
+    result: {
+      source: "youtube",
+      sourceId: canonicalId,
+      mediaType: typeFor(hintType),
+      title,
+      titleNative: null,
+      coverUrl: thumb && thumb.startsWith("https://") ? thumb : null,
+      bannerUrl: null,
+      year: yearFrom(sn?.publishedAt),
+      description: cleanDescription(sn?.description),
+      externalUrl: channelUrl,
+      totalAmount: null,
+      totalUnit: null,
+      metadata: {
+        details,
+        channel: title,
+        channelId: ch.id,
+        channelUrl,
+      },
+    },
+    warnings: [],
+  };
+}
+
+async function fetchChannelViaAtom(channelId: string, parsed: ParsedImportUrl, hintType?: MediaType): Promise<ImportResult> {
+  const url = new URL("https://www.youtube.com/feeds/videos.xml");
+  url.searchParams.set("channel_id", channelId);
+  const res = await safeFetchText(url, { allowedHosts: OEMBED_HOSTS, accept: "xml" });
+  return fromChannelAtom(res.text, parsed, hintType);
+}
+
 async function fetchViaOEmbed(parsed: ParsedImportUrl, hintType?: MediaType): Promise<ImportResult> {
   const url = new URL("https://www.youtube.com/oembed");
   url.searchParams.set("url", parsed.canonicalUrl);
@@ -287,6 +424,12 @@ export async function getYouTube(sourceId: string, hintType?: MediaType): Promis
   } else if (sourceId.startsWith("playlist:") && PLAYLIST_ID.test(sourceId.slice(9))) {
     const listId = sourceId.slice(9);
     parsed = { sourceId, canonicalUrl: `https://www.youtube.com/playlist?list=${listId}` };
+  } else if (sourceId.startsWith("channel:") && CHANNEL_ID.test(sourceId.slice(8))) {
+    const chId = sourceId.slice(8);
+    parsed = { sourceId, canonicalUrl: `https://www.youtube.com/channel/${chId}` };
+  } else if (sourceId.startsWith("handle:") && HANDLE_RE.test(sourceId.slice(7))) {
+    const h = sourceId.slice(7);
+    parsed = { sourceId, canonicalUrl: `https://www.youtube.com/@${h}` };
   }
   if (!parsed) return null;
   try {
@@ -306,17 +449,28 @@ export const youtubeImporter: UrlImporter = {
   async fetch(parsed, options) {
     const key = process.env.YOUTUBE_API_KEY;
     const isPlaylist = parsed.sourceId.startsWith("playlist:");
+    const isChannel = parsed.sourceId.startsWith("channel:");
+    const isHandle = parsed.sourceId.startsWith("handle:");
     if (key) {
       try {
+        if (isChannel || isHandle) {
+          return await fetchChannelViaApi(parsed, key, options.hintType);
+        }
         if (isPlaylist) {
           return await fetchPlaylistViaApi(parsed.sourceId.slice(9), parsed, key, options.hintType);
         }
         return await fetchViaApi(parsed, key, options.hintType);
       } catch (err) {
-        // A bad/exhausted key shouldn't break imports: oEmbed still has the basics.
+        // A bad/exhausted key shouldn't break imports: oEmbed / Atom still has the basics.
         if (err instanceof ImportError && err.code === "not_found") throw err;
-        console.warn("[import] youtube API failed, using oEmbed:", err instanceof ImportError ? `${err.code} (${err.detail})` : err);
+        console.warn("[import] youtube API failed, using oEmbed/Atom:", err instanceof ImportError ? `${err.code} (${err.detail})` : err);
       }
+    }
+    if (isChannel) {
+      return fetchChannelViaAtom(parsed.sourceId.slice(8), parsed, options.hintType);
+    }
+    if (isHandle) {
+      throw new ImportError("not_found", parsed.sourceId, "Use a video URL or /channel/UC… URL when YOUTUBE_API_KEY isn't set.");
     }
     return fetchViaOEmbed(parsed, options.hintType);
   },

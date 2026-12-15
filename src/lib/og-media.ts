@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import sharp from "sharp";
 import { db } from "@/db";
 import { user } from "@/db/schema";
-import { isAdultCover } from "./adult-cover";
+import { isRestrictedCover } from "./adult-cover";
 import { getPublicUser } from "./ranking-queries";
 import { getSession } from "./session";
 
@@ -38,7 +38,7 @@ export async function fetchJapaneseFont(text: string): Promise<ArrayBuffer | nul
  * remote posters always render reliably inside Satori `ImageResponse`.
  */
 export async function inlineCoverDataUri(url: string | null | undefined, width = 360): Promise<string | null> {
-  if (!url || isAdultCover(url)) return null;
+  if (!url || isRestrictedCover(url)) return null;
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(4000), referrerPolicy: "no-referrer" });
     const type = res.headers.get("content-type") ?? "";

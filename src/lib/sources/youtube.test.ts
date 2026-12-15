@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { ImportError } from "./types";
-import { fromApi, fromOEmbed, fromPlaylistApi, parseYouTubeDuration, parseYouTubeUrl, searchYouTube } from "./youtube";
+import { fromApi, fromChannelAtom, fromOEmbed, fromPlaylistApi, parseYouTubeDuration, parseYouTubeUrl, searchYouTube } from "./youtube";
 
 const parsed = { sourceId: "dQw4w9WgXcQ", canonicalUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" };
 
@@ -89,5 +89,50 @@ describe("YouTube", () => {
     const res = await searchYouTube("Nihongo con Teppei");
     expect(res.results).toEqual([]);
     expect(res.warning).toContain("YOUTUBE_API_KEY");
+  });
+
+  it("parses channel & handle URLs and builds channel rows from Atom feeds", () => {
+    expect(parseYouTubeUrl(new URL("https://www.youtube.com/channel/UCc8QJqwkWe9RcKYZTY2Ezuw/videos"))).toEqual({
+      sourceId: "channel:UCc8QJqwkWe9RcKYZTY2Ezuw",
+      canonicalUrl: "https://www.youtube.com/channel/UCc8QJqwkWe9RcKYZTY2Ezuw",
+    });
+    expect(parseYouTubeUrl(new URL("https://www.youtube.com/@BiteSizeJapanese"))).toEqual({
+      sourceId: "handle:bitesizejapanese",
+      canonicalUrl: "https://www.youtube.com/@BiteSizeJapanese",
+    });
+
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+      <feed xmlns:media="http://search.yahoo.com/mrss/">
+        <title>Bite Size Japanese</title>
+        <entry>
+          <media:group>
+            <media:thumbnail url="https://i.ytimg.com/vi/abc12345678/hqdefault.jpg" />
+            <media:description>Daily Japanese podcast</media:description>
+          </media:group>
+        </entry>
+      </feed>`;
+    const { result } = fromChannelAtom(xml, {
+      sourceId: "channel:UCc8QJqwkWe9RcKYZTY2Ezuw",
+      canonicalUrl: "https://www.youtube.com/channel/UCc8QJqwkWe9RcKYZTY2Ezuw",
+    });
+    expect(result.title).toBe("Bite Size Japanese");
+    expect(result.coverUrl).toBe("https://i.ytimg.com/vi/abc12345678/hqdefault.jpg");
+    expect(result.metadata).toMatchObject({ channel: "Bite Size Japanese", channelId: "UCc8QJqwkWe9RcKYZTY2Ezuw" });
+  });
+
+  it("extracts channelId and channelUrl from oEmbed author_url", () => {
+    const { result } = fromOEmbed(
+      {
+        title: "Ep 1",
+        author_name: "Bite Size Japanese",
+        author_url: "https://www.youtube.com/channel/UCc8QJqwkWe9RcKYZTY2Ezuw",
+      },
+      parsed,
+    );
+    expect(result.metadata).toMatchObject({
+      channel: "Bite Size Japanese",
+      channelId: "UCc8QJqwkWe9RcKYZTY2Ezuw",
+      channelUrl: "https://www.youtube.com/channel/UCc8QJqwkWe9RcKYZTY2Ezuw",
+    });
   });
 });

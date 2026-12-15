@@ -23,9 +23,11 @@
     "seed:demo": "node --conditions=react-server -r tsx/cjs scripts/seed-demo.ts",
     "backfill:usernames": "node --conditions=react-server -r tsx/cjs scripts/backfill-usernames.ts",
     "backfill:slugs": "node --conditions=react-server -r tsx/cjs scripts/backfill-slugs.ts",
+    "backfill:youtube-jiten": "node --conditions=react-server -r tsx/cjs scripts/backfill-youtube-jiten.ts",
     "resolve:link-labels": "node --conditions=react-server -r tsx/cjs scripts/resolve-link-labels.ts",
     "email:first-log": "node --conditions=react-server -r tsx/cjs scripts/send-first-log-emails.ts",
     "sync:jiten": "node --conditions=react-server -r tsx/cjs scripts/sync-jiten.ts",
+    "sync:vndb": "node --conditions=react-server -r tsx/cjs scripts/sync-vndb.ts",
     "import:jpdb": "node --conditions=react-server -r tsx/cjs scripts/import-jpdb-file.ts"
   },
   "dependencies": {

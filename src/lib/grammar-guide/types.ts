@@ -6,6 +6,8 @@
 export interface Lesson {
   /** URL segment: /grammar-guide/{slug}. */
   slug: string;
+  /** Optional SEO title override (defaults to `title`). */
+  seoTitle?: string;
   title: string;
   /** One or two sentences for search results and the course index. */
   description: string;
@@ -13,6 +15,8 @@ export interface Lesson {
   body: string;
   /** Ids of JLPT grammar points (src/lib/grammar/decks) worth drilling after this lesson. */
   points?: string[];
+  /** Optional lesson FAQ rendered visibly and as FAQPage JSON-LD. */
+  faq?: { q: string; a: string }[];
 }
 
 export interface Part {

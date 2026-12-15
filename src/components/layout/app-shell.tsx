@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { getNotifications } from "@/lib/notification-queries";
+import type { NsfwMode } from "@/lib/nsfw";
 import { getActiveTimerView } from "@/lib/view-models";
 import { Footer } from "@/components/layout/footer";
 import { MobileHeader, MobileTabs, Sidebar, type NavUser } from "@/components/layout/nav";
@@ -13,7 +14,7 @@ import { QuickAddHost } from "@/components/tracker/quick-add";
  * bottom tab bar below lg. The running timer is fetched here so every page can show
  * and stop it.
  */
-export async function AppShell({ user, showAdult, children }: { user: NavUser; showAdult: boolean; children: ReactNode }) {
+export async function AppShell({ user, nsfwMode, children }: { user: NavUser; nsfwMode: NsfwMode; children: ReactNode }) {
   const [timer, notifications] = await Promise.all([
     getActiveTimerView(user.id),
     getNotifications(user.id),
@@ -31,12 +32,13 @@ export async function AppShell({ user, showAdult, children }: { user: NavUser; s
         {/* The attribute lifts the adult-cover blur on first paint (globals.css). */}
         <main
           className="mx-auto w-full max-w-[1320px] flex-1 px-4 pt-6 pb-10 sm:px-6 lg:px-8 lg:pt-8"
-          data-adult-covers={showAdult ? "show" : undefined}
+          data-adult-covers={nsfwMode === "show" ? "show" : undefined}
+          data-nsfw-mode={nsfwMode}
         >
           <SectionBoundary name="page">{children}</SectionBoundary>
         </main>
         {/* Bottom padding clears the mobile tab bar. */}
-        <Footer className="pb-28 lg:pb-0" containerClassName="max-w-[1320px] sm:px-6 lg:px-8" homeHref="/dashboard" />
+        <Footer variant="app" className="pb-28 lg:pb-0" containerClassName="max-w-[1320px] sm:px-6 lg:px-8" homeHref="/dashboard" />
       </div>
       <SectionBoundary name="mobile-tabs" fallback={null}>
         <MobileTabs />
@@ -54,7 +56,7 @@ export async function AppShell({ user, showAdult, children }: { user: NavUser; s
 /** Plain links in the sidebar's place if it ever fails to render. */
 function FallbackNav() {
   const links: [string, string][] = [
-    ["/dashboard", "Timer"],
+    ["/dashboard", "Journal"],
     ["/stats", "Reports"],
     ["/library", "Library"],
     ["/community", "Activity"],

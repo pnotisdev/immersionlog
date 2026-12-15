@@ -463,10 +463,29 @@ Notice what happened there: the festival (an event) is *happening at* a place, s
 
 export const teForm: Lesson = {
   slug: "te-form",
+  seoTitle: "Japanese Te-Form (て-form): Conjugation Rules & Examples",
   title: "The て-form: the joining verb",
   description:
-    "How to make the て-form of every verb, and the half-dozen jobs it does: giving requests, linking actions in order, giving reasons, and acting as the base for dozens of everyday patterns.",
+    "How to conjugate the Japanese て-form (te-form) of every ru-verb, u-verb, and irregular verb, plus how to use it for requests, chaining actions, ongoing states (ている), and permissions.",
   points: ["n5-te-kudasai", "n5-te-kara", "n5-te-and"],
+  faq: [
+    {
+      q: "How do you form the te-form in Japanese?",
+      a: "For ru-verbs (ichidan), drop る and add て (食べる → 食べて). For u-verbs (godan), the ending changes by sound: う/つ/る → って, む/ぶ/ぬ → んで, く → いて (exception: 行く → 行って), ぐ → いで, す → して. Irregular verbs: する → して, 来る → きて.",
+    },
+    {
+      q: "Why is 行く (iku) irregular in te-form?",
+      a: "Normally く verbs become いて (書く → 書いて), but 行く is the single everyday exception: its te-form and past form are 行って (itte) and 行った (itta).",
+    },
+    {
+      q: "What are the main uses of the Japanese te-form?",
+      a: "You use the te-form to make polite requests (〜てください), link sequential actions ('do A, and then B'), express ongoing states or habits (〜ている), ask permission (〜てもいい), and join helper verbs like 〜てみる (try doing).",
+    },
+    {
+      q: "How can I practice Japanese te-form conjugation quickly?",
+      a: "Use the free Japanese conjugation drill under Tools (/tools/conjugation), toggle on the て-form, and type answers in romaji or kana until every verb ending becomes automatic.",
+    },
+  ],
   body: `
 If there is one verb form to know well, it's this one. The **て-form** is the connecting form: it does not mean anything by itself, but it joins a verb to what comes next. You'll use it, in some shape, in nearly every sentence you read.
 

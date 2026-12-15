@@ -7,7 +7,8 @@ import type { Db } from "@/db";
 import * as schema from "@/db/schema";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { applyJitenLink, type ExternalItemInput, removeJitenLink, upsertExternalItem } from "./media-upsert";
+import { applyJitenLink, autoLinkJiten, type ExternalItemInput, jitenFillsTotal, removeJitenLink, upsertExternalItem } from "./media-upsert";
+import { upsertJitenDecks } from "./jiten-catalog";
 import { pickFindResult } from "./sources/imdb";
 import { jitenDeckUrl, jitenStats } from "./sources/jiten";
 import { parseSjpEpisodeHtml, sjpToResult } from "./sources/shonenjumpplus";
@@ -154,5 +155,92 @@ describe("acceptance: dedupe", () => {
     const a = await upsertExternalItem(db, sjpToResult(one, null, "10833497643049550250", "https://shonenjumpplus.com/episode/10833497643049550250").result, "u1");
     const b = await upsertExternalItem(db, sjpToResult(two, null, "10833497643049550405", "https://shonenjumpplus.com/episode/10833497643049550405").result, "u1");
     expect(b.id).toBe(a.id);
+  });
+
+  it("links a YouTube video via channel-level Jiten fallback without overwriting totalAmount or transcriptAnalysis", async () => {
+    await upsertJitenDecks(
+      db,
+      [
+        {
+          deckId: 9143254,
+          parentDeckId: null,
+          originalTitle: "Bite Size Japanese",
+          romajiTitle: null,
+          englishTitle: null,
+          mediaType: 11,
+          coverName: "https://cdn.jiten.moe/143254/cover.jpg",
+          childrenDeckCount: 100,
+          characterCount: 2_142_690,
+          difficultyRaw: 2.12,
+          speechSpeed: 268,
+          links: [{ linkType: 12, url: "https://www.youtube.com/channel/UCc8QJqwkWe9RcKYZTY2Ezuw" }],
+        },
+      ],
+      { origin: "list" },
+    );
+
+    const ytItem = await upsertExternalItem(
+      db,
+      vn({
+        source: "youtube",
+        sourceId: "ytTestVid01",
+        mediaType: "youtube",
+        title: "Daily Chat #1",
+        titleNative: null,
+        metadata: { channel: "Bite Size Japanese", channelId: "UCc8QJqwkWe9RcKYZTY2Ezuw" },
+      }),
+      "u1",
+    );
+
+    const r = await row(ytItem.id);
+    expect(r.totalAmount).toBeNull();
+    expect(r.metadata?.jiten).toMatchObject({ deckId: 9143254, channelBaseline: true, difficulty: 2.12 });
+    expect(jitenFillsTotal(r, { deckId: 9143254, parentDeckId: null, characterCount: 2_142_690, channelBaseline: true, fetchedAt: "" })).toBe(false);
+
+    // transcriptAnalysis survives subsequent external metadata refreshes
+    await db
+      .update(schema.mediaItems)
+      .set({
+        metadata: {
+          ...r.metadata,
+          transcriptAnalysis: {
+            estimatedDifficulty: 2.05,
+            characterCount: 900,
+            wordCount: 300,
+            uniqueWords: 150,
+            uniqueKanji: 70,
+            kanjiDensityPct: 22,
+            speechSpeed: 265,
+            speechSeconds: 200,
+            avgUtteranceChars: 18,
+            jlptBreakdown: { n5: 40, n4: 25, n3: 20, n2: 10, n1: 5, beyond: 0 },
+            kanjiChars: "日本語",
+            hardestWords: [],
+            grammarHits: [],
+            captionSource: "youtube_manual",
+            analyzedAt: "2026-12-14T00:00:00Z",
+          },
+        },
+      })
+      .where(eq(schema.mediaItems.id, ytItem.id));
+
+    await upsertExternalItem(
+      db,
+      vn({
+        source: "youtube",
+        sourceId: "ytTestVid01",
+        mediaType: "youtube",
+        title: "Daily Chat #1 (Updated)",
+        titleNative: null,
+        metadata: { channel: "Bite Size Japanese" },
+      }),
+      "u1",
+    );
+    const after = await row(ytItem.id);
+    expect(after.metadata).toMatchObject({
+      jiten: { deckId: 9143254, channelBaseline: true },
+      transcriptAnalysis: { estimatedDifficulty: 2.05, kanjiChars: "日本語" },
+    });
+    expect(await autoLinkJiten(db, after)).toBeNull();
   });
 });

@@ -1,21 +1,25 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useSyncExternalStore, useTransition } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { CalendarPlus, MoreHorizontal, Pause, Pencil, Play, Plus, Square, Timer, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { inspectTrackerLink, type TrackerLinkPreview } from "@/actions/import";
 import { createSession, discardTimer, pauseTimer, resumeTimer, startTimer } from "@/actions/sessions";
 import type { MediaType, Unit } from "@/db/schema";
 import { dayKey, fromLocalInputValue, toLocalInputValue } from "@/lib/dates";
 import { formatDurationInput, parseDurationInput } from "@/lib/duration-parse";
 import { formatClock, formatDuration } from "@/lib/format";
 import { MEDIA_TYPE_META, UNIT_LABELS } from "@/lib/media";
+import type { TranscriptAnalysis } from "@/lib/sources/types";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { looksLikeUrl } from "@/components/library/link-import";
 import type { ActiveTimerView } from "@/components/timer/timer-card";
 import { useElapsed } from "@/components/timer/use-elapsed";
 import { EditTimerDialog } from "./edit-timer-dialog";
+import { LinkPreviewStrip } from "./link-preview-strip";
 import { openQuickAdd } from "./quick-add-event";
 import { StopTimerDialog } from "./stop-timer-dialog";
 import { TypeDot, TypeMenu } from "./type-menu";
@@ -144,6 +148,67 @@ function IdleBar({
   const [durationText, setDurationText] = useState("30m");
   const [amount, setAmount] = useState("");
   const seconds = parseDurationInput(durationText);
+
+  // Live link inspection (auto-detect title, length, Jiten/transcript difficulty).
+  const [linkPreview, setLinkPreview] = useState<TrackerLinkPreview | null>(null);
+  const [linkLoading, setLinkLoading] = useState(false);
+  const [inlineAnalysis, setInlineAnalysis] = useState<TranscriptAnalysis | null>(null);
+  const [pendingTranscriptRaw, setPendingTranscriptRaw] = useState<string | null>(null);
+  const userEditedDurationRef = useRef(false);
+  const inspectSeqRef = useRef(0);
+  const lastUrlRef = useRef("");
+
+  function clearLinkState() {
+    inspectSeqRef.current += 1;
+    lastUrlRef.current = "";
+    setLinkPreview(null);
+    setLinkLoading(false);
+    setInlineAnalysis(null);
+    setPendingTranscriptRaw(null);
+    userEditedDurationRef.current = false;
+  }
+
+  function handleQueryChange(next: string) {
+    setQuery(next);
+    const trimmed = next.trim();
+    if (!looksLikeUrl(trimmed)) {
+      if (lastUrlRef.current !== "") clearLinkState();
+      return;
+    }
+    if (trimmed !== lastUrlRef.current) {
+      lastUrlRef.current = trimmed;
+      userEditedDurationRef.current = false;
+      setInlineAnalysis(null);
+      setPendingTranscriptRaw(null);
+    }
+  }
+
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (item || !looksLikeUrl(trimmed)) return;
+
+    const seq = ++inspectSeqRef.current;
+    const timerId = setTimeout(() => {
+      if (inspectSeqRef.current !== seq) return;
+      setLinkLoading(true);
+      void inspectTrackerLink(trimmed).then((res) => {
+        if (inspectSeqRef.current !== seq) return;
+        setLinkLoading(false);
+        if (!res.ok) {
+          setLinkPreview(null);
+          return;
+        }
+        const preview = res.data;
+        setLinkPreview(preview);
+        setType(preview.mediaType);
+        if (preview.durationSeconds != null && preview.durationSeconds >= 60 && !userEditedDurationRef.current) {
+          setDurationText(formatDurationInput(preview.durationSeconds));
+        }
+      });
+    }, 250);
+
+    return () => clearTimeout(timerId);
+  }, [query, item]);
   const todayKey = now ? dayKey(now, tz) : "";
   // Left alone, the entry ends right now: both fields follow (now − duration), so just
   // after midnight they show yesterday's date with the late start, not today's.
@@ -165,13 +230,19 @@ function IdleBar({
   }
 
   function whatLabel() {
-    return item?.title ?? (query.trim() || MEDIA_TYPE_META[type].label);
+    return item?.title ?? linkPreview?.title ?? (query.trim() || MEDIA_TYPE_META[type].label);
   }
 
   function reset() {
     setItem(null);
     setQuery("");
     setAmount("");
+    setLinkPreview(null);
+    setLinkLoading(false);
+    setInlineAnalysis(null);
+    setPendingTranscriptRaw(null);
+    userEditedDurationRef.current = false;
+    lastUrlRef.current = "";
   }
 
   function start() {
@@ -213,6 +284,7 @@ function IdleBar({
         amount: amount === "" ? null : Number(amount),
         amountUnit: amount === "" ? null : unit,
         notes: "",
+        transcriptRaw: pendingTranscriptRaw ?? undefined,
       });
       if (!res.ok) {
         toast.error(res.error);
@@ -234,14 +306,18 @@ function IdleBar({
       recent={data.recent}
       type={type}
       query={query}
-      onQueryChange={setQuery}
+      onQueryChange={handleQueryChange}
       item={item}
-      onItemChange={setItem}
+      onItemChange={(next) => {
+        setItem(next);
+        if (next) clearLinkState();
+      }}
       onTypeChange={setType}
       onLabelPick={(label, t) => {
         setItem(null);
         setQuery(label);
         setType(t);
+        clearLinkState();
       }}
       onSubmit={submit}
       inputId={variant === "bar" ? "entry-bar-input" : "entry-dialog-input"}
@@ -306,7 +382,10 @@ function IdleBar({
           aria-label="Duration"
           list="entry-duration-presets"
           value={durationText}
-          onChange={(e) => setDurationText(e.target.value)}
+          onChange={(e) => {
+            userEditedDurationRef.current = true;
+            setDurationText(e.target.value);
+          }}
           onBlur={() => seconds && setDurationText(formatDurationInput(seconds))}
           onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), add())}
           placeholder="45m"
@@ -340,6 +419,34 @@ function IdleBar({
     </div>
   );
 
+  const linkStrip = !item ? (
+    <LinkPreviewStrip
+      loading={linkLoading}
+      preview={linkPreview}
+      inlineAnalysis={inlineAnalysis}
+      currentDurationSeconds={seconds}
+      showTranscriptAction={
+        Boolean(linkPreview) &&
+        (linkPreview!.isYouTubeVideo ||
+          linkPreview!.mediaType === "podcast" ||
+          linkPreview!.mediaType === "anime" ||
+          linkPreview!.mediaType === "movie" ||
+          linkPreview!.mediaType === "series")
+      }
+      onUseDuration={(sec) => {
+        userEditedDurationRef.current = true;
+        setDurationText(formatDurationInput(Math.max(60, sec)));
+      }}
+      onTranscriptAnalyzed={(raw, analysis) => {
+        setPendingTranscriptRaw(raw);
+        setInlineAnalysis(analysis);
+        if (analysis.speechSeconds && analysis.speechSeconds >= 60 && !linkPreview?.durationSeconds && !userEditedDurationRef.current) {
+          setDurationText(formatDurationInput(analysis.speechSeconds));
+        }
+      }}
+    />
+  ) : null;
+
   if (variant === "stacked") {
     return (
       <div className="grid gap-4">
@@ -350,6 +457,7 @@ function IdleBar({
         <div className="rounded-md border border-input px-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
           {picker}
         </div>
+        {linkStrip}
         {mode === "manual" ? (
           manualFields
         ) : (
@@ -372,7 +480,7 @@ function IdleBar({
     <section
       aria-label="Track immersion"
       className={cn(
-        "flex flex-col gap-2 rounded-xl border border-border bg-surface p-2 shadow-xs dark:shadow-none",
+        "flex flex-col gap-2 rounded-lg border border-line-strong/80 bg-surface p-2 shadow-xs dark:shadow-none",
         manual
           ? "@5xl:flex-row @5xl:items-center @5xl:gap-1 @5xl:py-1.5 @5xl:pr-2 @5xl:pl-4"
           : "@2xl:flex-row @2xl:items-center @2xl:gap-1 @2xl:py-1.5 @2xl:pr-2 @2xl:pl-4",
@@ -415,6 +523,7 @@ function IdleBar({
         </div>
       </div>
     </section>
+    {linkStrip}
     </div>
   );
 }
@@ -472,8 +581,8 @@ function RunningBar({ timer, variant, data }: { timer: ActiveTimerView; variant:
     <section
       aria-label="Running timer"
       className={cn(
-        "flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border bg-surface p-3 shadow-xs @2xl:flex-nowrap @2xl:py-2 @2xl:pr-2 @2xl:pl-5 dark:shadow-none",
-        paused ? "border-border" : "border-primary/50",
+        "flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg border bg-surface p-3 shadow-xs @2xl:flex-nowrap @2xl:py-2 @2xl:pr-2 @2xl:pl-5 dark:shadow-none",
+        paused ? "border-line-strong/80" : "border-primary/60",
         variant === "stacked" && "@2xl:flex-wrap",
       )}
     >

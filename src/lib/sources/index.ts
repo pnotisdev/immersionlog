@@ -1,5 +1,5 @@
 import type { MediaType } from "@/db/schema";
-import { markAdultCover } from "@/lib/adult-cover";
+import { markCover } from "@/lib/adult-cover";
 import { cacheGet, cacheSet } from "@/lib/cache-store";
 import { effectiveSearchSource, MEDIA_TYPE_META } from "@/lib/media";
 import { anilistImporter, searchAniList } from "./anilist";
@@ -37,6 +37,7 @@ import {
   type SearchResult,
   type UrlImporter,
 } from "./types";
+import { getVnRecords, vndbIdOf } from "@/lib/vndb-catalog";
 import { getVndb, searchVndb, vndbImporter } from "./vndb";
 import { getYouTube, searchYouTube, youtubeImporter } from "./youtube";
 
@@ -44,23 +45,38 @@ export type { SearchResult, SearchResponse, ImportResult } from "./types";
 export { ImportError } from "./types";
 
 /** Route a search to the right external source for the media type. */
-export async function searchExternal(mediaType: MediaType, q: string): Promise<SearchResponse> {
+export async function searchExternal(mediaType: MediaType, q: string, opts: { allowAdult?: boolean } = {}): Promise<SearchResponse> {
+  const res = await searchSource(mediaType, q, opts);
+  // Sources mark what they know; this is the one place that enforces it for all of them.
+  return opts.allowAdult ? res : { ...res, results: res.results.filter((r) => r.metadata?.adult !== true) };
+}
+
+async function searchSource(mediaType: MediaType, q: string, opts: { allowAdult?: boolean }): Promise<SearchResponse> {
   const query = q.trim();
   if (query.length < 2) return { results: [] };
 
   switch (effectiveSearchSource(mediaType)) {
     case "anilist":
-      return searchAnimeMangaLn(mediaType as "anime" | "manga" | "light_novel", query);
+      return searchAnimeMangaLn(mediaType as "anime" | "manga" | "light_novel", query, opts);
     case "vndb":
-      return searchVndb(query);
+      return searchVndb(query, opts);
     case "tmdb":
       return searchTmdb(mediaType as "movie" | "series", query);
     case "google_books":
       return searchBooks(mediaType as "book" | "graded_reader", query);
     case "jiten":
       return searchJiten(mediaType, query);
-    case "youtube":
-      return searchYouTube(query);
+    case "youtube": {
+      if (process.env.YOUTUBE_API_KEY) {
+        try {
+          const yt = await searchYouTube(query);
+          if (yt.results.length > 0) return yt;
+        } catch (err) {
+          console.warn("[search] youtube API failed, falling back to Jiten YouTube decks:", err);
+        }
+      }
+      return searchJiten("youtube", query);
+    }
     default:
       return { results: [], warning: `${MEDIA_TYPE_META[mediaType].label} has no search source; add it manually.` };
   }
@@ -70,10 +86,10 @@ export async function searchExternal(mediaType: MediaType, q: string): Promise<S
  * Primary search on AniList, falling back to Jikan v4 when AniList fails or returns
  * empty. For Japanese light-novel / web-novel queries, also merges Syosetu Narou hits.
  */
-async function searchAnimeMangaLn(mediaType: "anime" | "manga" | "light_novel", q: string): Promise<SearchResponse> {
+async function searchAnimeMangaLn(mediaType: "anime" | "manga" | "light_novel", q: string, opts: { allowAdult?: boolean }): Promise<SearchResponse> {
   const includeSyosetu = mediaType === "light_novel" && hasJapanese(q);
   const [anilistAttempt, syosetuAttempt] = await Promise.allSettled([
-    searchAniList(mediaType, q),
+    searchAniList(mediaType, q, opts),
     includeSyosetu ? searchSyosetu(q, "light_novel") : Promise.resolve({ results: [] } satisfies SearchResponse),
   ]);
 
@@ -124,7 +140,7 @@ const LOOKUP_TTL_MS = 24 * 3600 * 1000;
  * anime/manga/LN split always wins. Cached for a day; misses (null) are not cached.
  */
 export async function lookupExternal(source: LookupSource, sourceId: string, mediaType: MediaType): Promise<SearchResult | null> {
-  const key = `lookup:v1:${source}:${sourceId}:${mediaType}`;
+  const key = `lookup:v2:${source}:${sourceId}:${mediaType}`;
   const cached = await cacheGet<SearchResult>(key, LOOKUP_TTL_MS).catch(() => undefined);
   if (cached) return cached;
 
@@ -177,7 +193,7 @@ export async function lookupExternal(source: LookupSource, sourceId: string, med
       break;
   }
   if (result) {
-    result = finalize({ result, warnings: [] }).result;
+    result = finalize({ result: await withVnFlags(result), warnings: [] }).result;
     cacheSet(key, result).catch((err) => console.error("[lookup] failed to cache", key, err));
   }
   return result;
@@ -254,18 +270,30 @@ const IMPORT_TTL_MS = 7 * 24 * 3600 * 1000;
 
 function cacheKey(found: FoundImporter, opts: ImportOptions): string {
   // The type hint and volume change what's fetched/produced, so they're part of the key.
-  return `import:v1:${found.importer.source}:${found.parsed.sourceId}:${opts.hintType ?? "-"}:${opts.volume ?? "-"}`;
+  return `import:v2:${found.importer.source}:${found.parsed.sourceId}:${opts.hintType ?? "-"}:${opts.volume ?? "-"}`;
+}
+
+/** A visual novel from another site that links to VNDB takes VNDB's word on 18+ and the cover, when mirrored. */
+async function withVnFlags(r: SearchResult): Promise<SearchResult> {
+  if (r.source === "vndb" || r.mediaType !== "visual_novel") return r;
+  const id = await vndbIdOf({ ...r, metadata: r.metadata ?? null }).catch(() => null);
+  const vn = id ? (await getVnRecords([id]).catch(() => null))?.get(id) : null;
+  if (!vn?.isAdult) return r;
+  // VNDB rated its own image; only Jiten is known to reuse it.
+  return { ...r, metadata: { ...r.metadata, adult: true, explicitCover: r.source === "jiten" ? vn.explicitCover : true } };
 }
 
 /** Last line of defence before a scraped row is shown or stored. */
 function finalize(out: ImportResult): ImportResult {
   const r = out.result;
   const meta: ImportMetadata = { ...r.metadata, importedAt: new Date().toISOString() };
-  if (meta.adult) {
-    // Covers show up in public feeds and profiles: marked so they render blurred unless
-    // the viewer opted in, and are left out of server-rendered share images.
-    r.coverUrl = markAdultCover(r.coverUrl);
-    r.bannerUrl = markAdultCover(r.bannerUrl);
+  if (meta.adult || meta.explicitCover) {
+    // Covers show up in public feeds and profiles: marked so explicit ones render blurred
+    // unless the viewer opted in, and both kinds are left out of server-rendered share images.
+    meta.explicitCover = meta.explicitCover ?? true;
+    const flags = { adult: meta.adult === true, explicit: meta.explicitCover };
+    r.coverUrl = markCover(r.coverUrl, flags);
+    r.bannerUrl = markCover(r.bannerUrl, flags);
   }
   r.title = r.title.slice(0, 500);
   if (r.titleNative) r.titleNative = r.titleNative.slice(0, 500);
@@ -289,7 +317,8 @@ export async function importFromUrl(rawUrl: string, opts: ImportOptions = {}): P
   if (cached) return cached;
 
   try {
-    const out = finalize(await found.importer.fetch(found.parsed, opts));
+    const fetched = await found.importer.fetch(found.parsed, opts);
+    const out = finalize({ ...fetched, result: await withVnFlags(fetched.result) });
     cacheSet(key, out).catch((err) => console.error("[import] failed to cache", key, err));
     return out;
   } catch (err) {

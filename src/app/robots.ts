@@ -39,6 +39,24 @@ const AI_CRAWLERS = [
   "Google-Extended",
 ];
 
+// Aggressive training/scraping bots that hammer dynamic & image routes without
+// driving user search clicks (unlike OAI-SearchBot / PerplexityBot / Googlebot).
+const BLOCKED_SCRAPERS = [
+  "meta-externalagent",
+  "GPTBot",
+  "Bytespider",
+  "Amazonbot",
+  "MJ12bot",
+  "DotBot",
+  "PetalBot",
+  "BLEXBot",
+  "DataForSeoBot",
+];
+
+// SEO audit crawlers stay welcome on content pages, at a polite pace, without
+// crawling proxied cover thumbnails or noindexed profile URLs.
+const SEO_AUDIT_BOTS = ["AhrefsBot", "SemrushBot"];
+
 export default function robots(): MetadataRoute.Robots {
   const base = getSiteUrl();
   return {
@@ -48,6 +66,16 @@ export default function robots(): MetadataRoute.Robots {
         userAgent,
         allow: "/",
         disallow: DISALLOW,
+      })),
+      ...SEO_AUDIT_BOTS.map((userAgent) => ({
+        userAgent,
+        allow: "/",
+        disallow: [...DISALLOW, "/_next/image", "/u/", "/media/"],
+        crawlDelay: 10,
+      })),
+      ...BLOCKED_SCRAPERS.map((userAgent) => ({
+        userAgent,
+        disallow: "/",
       })),
     ],
     sitemap: `${base}/sitemap.xml`,

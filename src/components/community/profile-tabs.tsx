@@ -12,18 +12,21 @@ export function ProfileTabs({
   year,
   libraryCount,
   postCount,
+  listCount,
 }: {
   username: string;
-  active: "overview" | "library" | "posts";
+  active: "overview" | "library" | "posts" | "lists";
   year: string;
   libraryCount?: number;
   postCount?: number;
+  listCount?: number;
 }) {
   const base = `/u/${username}`;
   const tabs = [
     { href: base, label: "Overview" },
     { href: `${base}/library`, label: "Library", count: libraryCount },
     { href: `${base}/posts`, label: "Posts", count: postCount || undefined },
+    { href: `${base}/lists`, label: "Lists", count: listCount || undefined },
     { href: `${base}/report/${year}`, label: `${year} report` },
   ];
   return <TabLinks tabs={tabs} active={active === "overview" ? base : `${base}/${active}`} className="mt-5 mb-0" />;

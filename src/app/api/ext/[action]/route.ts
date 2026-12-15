@@ -1,16 +1,20 @@
+import { eq, sql } from "drizzle-orm";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { createSession, discardTimer, pauseTimer, resumeTimer, startTimer, stopTimer } from "@/actions/sessions";
-import { MEDIA_TYPES, UNITS } from "@/db/schema";
+import { db } from "@/db";
+import { immersionSessions, MEDIA_TYPES, mediaItems, UNITS } from "@/db/schema";
 import { presetRange } from "@/lib/dates";
 import { formatWebhookNotes, inferMediaTypeFromTool, cleanMediaTitle, matchLibraryByTitle, WEBHOOK_TOOLS } from "@/lib/ext-webhook";
 import { bearerToken, findExtensionSession } from "@/lib/extension-keys";
 import { MEDIA_TYPE_META } from "@/lib/media";
+import { autoLinkJiten } from "@/lib/media-upsert";
 import { getLibrary, sumDuration } from "@/lib/queries";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { runAsExtension } from "@/lib/session";
 import { findImporter } from "@/lib/sources";
 import { getTrackerData } from "@/lib/tracker-data";
+import { analyzeJapaneseTranscript } from "@/lib/transcript-analyzer";
 import { getActiveTimerView } from "@/lib/view-models";
 
 /**
@@ -29,6 +33,7 @@ import { getActiveTimerView } from "@/lib/view-models";
 
 const readLimit = createRateLimiter({ limit: 60, windowMs: 60_000 });
 const MAX_BODY = 8_000;
+const MAX_WEBHOOK_BODY = 64_000;
 
 const json = (data: unknown, status = 200) =>
   NextResponse.json(data, { status, headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
@@ -62,6 +67,17 @@ const schemas = {
     lookups: z.number().int().min(0).max(10_000).nullable().optional(),
     notes: z.string().trim().max(2000).nullable().optional(),
     startedAt: z.string().datetime({ offset: true }).optional(),
+    transcript: z
+      .object({
+        text: z.string().min(15).max(40_000),
+        captionSource: z.enum(["youtube_manual", "youtube_auto", "pasted"]).default("youtube_auto"),
+        speechSeconds: z.number().int().min(10).max(86_400).nullable().optional(),
+        videoDurationSeconds: z.number().int().min(10).max(86_400).nullable().optional(),
+        channelName: z.string().trim().max(200).nullable().optional(),
+        channelUrl: z.string().trim().max(300).nullable().optional(),
+      })
+      .nullable()
+      .optional(),
   }),
   pause: z.object({}),
   resume: z.object({}),
@@ -126,7 +142,8 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ action
   if (!found) return json({ ok: false, error: "Not connected" }, 401);
 
   const text = await request.text();
-  if (text.length > MAX_BODY) return json({ ok: false, error: "Too large" }, 413);
+  const maxBody = action === "webhook" ? MAX_WEBHOOK_BODY : MAX_BODY;
+  if (text.length > maxBody) return json({ ok: false, error: "Too large" }, 413);
   let body: unknown = {};
   if (text) {
     try {
@@ -219,6 +236,45 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ action
           amountUnit: (v.amountUnit as never) ?? null,
           notes,
         });
+        if (res.ok && v.transcript && typeof v.transcript === "object") {
+          const t = v.transcript as {
+            text: string;
+            captionSource: "youtube_manual" | "youtube_auto" | "pasted";
+            speechSeconds?: number | null;
+            videoDurationSeconds?: number | null;
+            channelName?: string | null;
+            channelUrl?: string | null;
+          };
+          try {
+            const sessionRow = await db.query.immersionSessions.findFirst({
+              where: eq(immersionSessions.id, res.data.id),
+              columns: { mediaItemId: true },
+            });
+            const resolvedItemId = sessionRow?.mediaItemId ?? mediaItemId;
+            if (resolvedItemId) {
+              const targetItem = await db.query.mediaItems.findFirst({ where: eq(mediaItems.id, resolvedItemId) });
+              if (targetItem) {
+                const analysis = analyzeJapaneseTranscript({
+                  raw: t.text,
+                  captionSource: t.captionSource,
+                  durationSeconds: t.videoDurationSeconds ?? t.speechSeconds ?? null,
+                });
+                const existingMd = targetItem.metadata ?? {};
+                const patch: Record<string, unknown> = { transcriptAnalysis: analysis };
+                if (t.channelName && !existingMd.channel) patch.channel = t.channelName;
+                if (t.channelUrl && !existingMd.channelUrl) patch.channelUrl = t.channelUrl;
+                await db
+                  .update(mediaItems)
+                  .set({ metadata: sql`coalesce(${mediaItems.metadata}, '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb` })
+                  .where(eq(mediaItems.id, targetItem.id));
+                const refreshed = await db.query.mediaItems.findFirst({ where: eq(mediaItems.id, targetItem.id) });
+                if (refreshed) await autoLinkJiten(db, refreshed);
+              }
+            }
+          } catch (err) {
+            console.warn("[ext webhook] transcript analysis skipped:", err instanceof Error ? err.message : err);
+          }
+        }
         return res.ok
           ? {
               ok: true as const,

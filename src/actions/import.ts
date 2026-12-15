@@ -1,19 +1,22 @@
 "use server";
 
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db";
-import { ENTRY_STATUSES, MEDIA_TYPES, mediaItems } from "@/db/schema";
+import { ENTRY_STATUSES, MEDIA_TYPES, type MediaSource, type MediaType, mediaItems } from "@/db/schema";
 import { importRateLimit, jitenRateLimit } from "@/lib/import-rate-limit";
 import { isOthersManualItem } from "@/lib/item-access";
+import { findJitenMatch, findJitenYouTubeChannelFallback } from "@/lib/jiten-catalog";
 import { MEDIA_TYPE_META } from "@/lib/media";
 import { applyJitenLink, ensureEntry, removeJitenLink, upsertExternalItem } from "@/lib/media-upsert";
 import { requireUser } from "@/lib/session";
-import { ImportError, importFromUrl } from "@/lib/sources";
+import { findImporter, ImportError, importFromUrl } from "@/lib/sources";
 import { getJitenDeck, type JitenCandidate, jitenCandidates, jitenDeckUrl, jitenStats, jitenSubDecks } from "@/lib/sources/jiten";
 import { jpdbEnabled, parseJpdbUrl } from "@/lib/sources/jpdb";
-import type { ImportResult, JitenStats, SearchResult } from "@/lib/sources/types";
+import type { ImportResult, JitenStats, SearchResult, TranscriptAnalysis } from "@/lib/sources/types";
+import { mediaPath } from "@/lib/titles";
+import { analyzeJapaneseTranscript } from "@/lib/transcript-analyzer";
 import type { ActionResult } from "./types";
 
 const UUID = z.string().uuid();
@@ -28,6 +31,206 @@ const urlSchema = z.string().trim().min(8).max(2000);
 export type PreviewResult =
   | { ok: true; result: SearchResult; warnings: string[] }
   | { ok: false; error: string; partial?: Partial<SearchResult> };
+
+export interface TrackerLinkPreview {
+  url: string;
+  source: Exclude<MediaSource, "manual">;
+  sourceId: string;
+  mediaType: MediaType;
+  title: string;
+  titleNative: string | null;
+  coverUrl: string | null;
+  channel: string | null;
+  durationSeconds: number | null;
+  durationSource: "api" | "jiten" | "transcript" | "metadata" | null;
+  difficulty: number | null;
+  difficultySource: "jiten" | "jiten_channel" | "transcript" | null;
+  speechSpeed: number | null;
+  characterCount: number | null;
+  uniqueKanji: number | null;
+  existingMediaPath: string | null;
+  hasTranscriptAnalysis: boolean;
+  isYouTubeVideo: boolean;
+}
+
+const MAX_TRACKER_DURATION = 24 * 3600;
+const posDuration = (v: unknown): number | null =>
+  typeof v === "number" && Number.isFinite(v) && v > 0 && v <= MAX_TRACKER_DURATION ? Math.round(v) : null;
+
+/**
+ * Lightweight, read-only link inspection for the tracker bar: detects media type, title,
+ * channel, video/episode duration (from upstream API, Jiten runtimeSeconds, saved
+ * transcript speechSeconds, or episodeMinutes), Jiten difficulty/mora speed (including
+ * YouTube channel fallback), and any saved transcript analysis — without writing to DB.
+ */
+export async function inspectTrackerLink(rawUrl: string, hintType?: MediaType): Promise<ActionResult<TrackerLinkPreview>> {
+  const user = await requireUser();
+  const u = urlSchema.safeParse(rawUrl);
+  if (!u.success) return { ok: false, error: "Invalid link" };
+
+  const found = findImporter(u.data);
+  if (!found) return { ok: false, error: "Unsupported link" };
+
+  const { importer, parsed } = found;
+  const source = importer.source;
+  const sourceId = parsed.sourceId;
+
+  const existing = await db.query.mediaItems.findFirst({
+    where: and(eq(mediaItems.source, source), eq(mediaItems.sourceId, sourceId)),
+  });
+
+  let mediaType: MediaType;
+  let title: string;
+  let titleNative: string | null;
+  let coverUrl: string | null;
+  let md: Record<string, unknown>;
+
+  if (existing) {
+    mediaType = existing.type;
+    title = existing.title;
+    titleNative = existing.titleNative;
+    coverUrl = existing.coverUrl;
+    md = (existing.metadata ?? {}) as Record<string, unknown>;
+  } else {
+    const tooMany = limited(user.id, importRateLimit);
+    if (tooMany) return { ok: false, error: tooMany };
+    const out = await runImport(u.data, { hintType });
+    if ("error" in out) return { ok: false, error: out.error };
+    mediaType = out.result.mediaType;
+    title = out.result.title;
+    titleNative = out.result.titleNative;
+    coverUrl = out.result.coverUrl;
+    md = (out.result.metadata ?? {}) as Record<string, unknown>;
+  }
+
+  let jiten = md.jiten && typeof md.jiten === "object" ? (md.jiten as JitenStats) : null;
+  if (!jiten && !md.jitenUnlinked && source !== "jiten") {
+    try {
+      const exact = await findJitenMatch(db, source, sourceId, mediaType);
+      if (exact) {
+        jiten = exact.stats;
+      } else if (source === "youtube" && !sourceId.startsWith("channel:") && !sourceId.startsWith("playlist:")) {
+        const fb = await findJitenYouTubeChannelFallback(db, {
+          channelId: typeof md.channelId === "string" ? md.channelId : null,
+          channelName: typeof md.channel === "string" ? md.channel : null,
+        });
+        if (fb) jiten = fb.stats;
+      }
+    } catch {
+      /* read-only Jiten enrichment is best-effort */
+    }
+  }
+
+  const transcript =
+    md.transcriptAnalysis && typeof md.transcriptAnalysis === "object"
+      ? (md.transcriptAnalysis as TranscriptAnalysis)
+      : null;
+
+  let durationSeconds: number | null = null;
+  let durationSource: TrackerLinkPreview["durationSource"] = null;
+
+  const apiSec = posDuration(md.lengthSeconds);
+  const jitenSec = !jiten?.channelBaseline ? posDuration(jiten?.runtimeSeconds) : null;
+  const txSec = posDuration(transcript?.speechSeconds);
+  const metaMin = posDuration(typeof md.lengthMinutes === "number" ? md.lengthMinutes * 60 : typeof md.episodeMinutes === "number" ? md.episodeMinutes * 60 : null);
+
+  if (apiSec) {
+    durationSeconds = apiSec;
+    durationSource = "api";
+  } else if (jitenSec) {
+    durationSeconds = jitenSec;
+    durationSource = "jiten";
+  } else if (txSec) {
+    durationSeconds = txSec;
+    durationSource = "transcript";
+  } else if (metaMin) {
+    durationSeconds = metaMin;
+    durationSource = "metadata";
+  }
+
+  let difficulty: number | null = null;
+  let difficultySource: TrackerLinkPreview["difficultySource"] = null;
+  if (jiten && !jiten.channelBaseline && typeof jiten.difficulty === "number") {
+    difficulty = jiten.difficulty;
+    difficultySource = "jiten";
+  } else if (transcript && typeof transcript.estimatedDifficulty === "number") {
+    difficulty = transcript.estimatedDifficulty;
+    difficultySource = "transcript";
+  } else if (jiten && typeof jiten.difficulty === "number") {
+    difficulty = jiten.difficulty;
+    difficultySource = jiten.channelBaseline ? "jiten_channel" : "jiten";
+  }
+
+  const speechSpeed =
+    (jiten && !jiten.channelBaseline ? jiten.speechSpeed : null) ??
+    transcript?.speechSpeed ??
+    jiten?.speechSpeed ??
+    null;
+
+  const characterCount =
+    (jiten && !jiten.channelBaseline ? jiten.characterCount : null) ??
+    transcript?.characterCount ??
+    jiten?.characterCount ??
+    null;
+
+  const uniqueKanji =
+    (jiten && !jiten.channelBaseline ? jiten.uniqueKanji : null) ??
+    transcript?.uniqueKanji ??
+    jiten?.uniqueKanji ??
+    null;
+
+  return {
+    ok: true,
+    data: {
+      url: parsed.canonicalUrl,
+      source,
+      sourceId,
+      mediaType,
+      title,
+      titleNative,
+      coverUrl,
+      channel: typeof md.channel === "string" ? md.channel : null,
+      durationSeconds,
+      durationSource,
+      difficulty,
+      difficultySource,
+      speechSpeed: typeof speechSpeed === "number" ? Math.round(speechSpeed) : null,
+      characterCount: typeof characterCount === "number" ? characterCount : null,
+      uniqueKanji: typeof uniqueKanji === "number" ? uniqueKanji : null,
+      existingMediaPath: existing ? mediaPath(existing) : null,
+      hasTranscriptAnalysis: Boolean(transcript),
+      isYouTubeVideo: source === "youtube" && !sourceId.startsWith("channel:") && !sourceId.startsWith("playlist:"),
+    },
+  };
+}
+
+const previewTranscriptSchema = z.object({
+  rawTranscript: z.string().min(15).max(250_000),
+  durationSeconds: z.coerce.number().int().min(10).max(MAX_TRACKER_DURATION).nullable().optional(),
+});
+
+/** Runs transcript & dictionary analysis on pasted text/subtitles before saving the session. */
+export async function previewTranscriptText(
+  input: z.input<typeof previewTranscriptSchema>,
+): Promise<ActionResult<TranscriptAnalysis>> {
+  const user = await requireUser();
+  const parsed = previewTranscriptSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Paste at least a few lines of Japanese captions." };
+
+  const tooMany = limited(user.id, importRateLimit);
+  if (tooMany) return { ok: false, error: tooMany };
+
+  try {
+    const analysis = analyzeJapaneseTranscript({
+      raw: parsed.data.rawTranscript,
+      captionSource: "pasted",
+      durationSeconds: parsed.data.durationSeconds,
+    });
+    return { ok: true, data: analysis };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Could not analyze transcript." };
+  }
+}
 
 /** Log line for a failure: the user-safe message hides the upstream status/cause. */
 function describeError(err: unknown): string {

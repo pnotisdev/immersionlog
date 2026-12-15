@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "@/db";
-import { findJitenMatch } from "@/lib/jiten-catalog";
+import { findJitenMatch, findJitenYouTubeChannelFallback } from "@/lib/jiten-catalog";
 import { MEDIA_TYPE_META } from "@/lib/media";
 import { generateUniqueSlug } from "@/lib/media-slug";
 import type { JitenStats } from "@/lib/sources/types";
@@ -36,6 +36,7 @@ export function preservingMetadataSql(fresh: Record<string, unknown> | undefined
   return sql`${next}::jsonb || jsonb_strip_nulls(jsonb_build_object(
     'jiten', ${mediaItems.metadata}->'jiten',
     'jitenUnlinked', ${mediaItems.metadata}->'jitenUnlinked',
+    'transcriptAnalysis', ${mediaItems.metadata}->'transcriptAnalysis',
     'links', nullif(coalesce(${next}::jsonb->'links', '{}'::jsonb) || coalesce(${mediaItems.metadata}->'links', '{}'::jsonb), '{}'::jsonb)
   ))`;
 }
@@ -142,7 +143,13 @@ export async function autoLinkJiten(
   if (AUTO_LINK_SKIP.includes(item.source) || !item.sourceId) return null;
   const md = item.metadata ?? {};
   if (md.jiten || md.jitenUnlinked) return null;
-  const match = await findJitenMatch(db, item.source, item.sourceId, item.type);
+  let match = await findJitenMatch(db, item.source, item.sourceId, item.type);
+  if (!match && item.source === "youtube" && !item.sourceId.startsWith("channel:") && !item.sourceId.startsWith("playlist:")) {
+    match = await findJitenYouTubeChannelFallback(db, {
+      channelId: typeof md.channelId === "string" ? md.channelId : null,
+      channelName: typeof md.channel === "string" ? md.channel : null,
+    });
+  }
   if (!match) return null;
   const applied = await applyJitenLink(db, item, match.stats, match.url, { onlyIfUnlinked: true });
   return applied ? match.stats : null;
@@ -166,6 +173,7 @@ export async function ensureEntry(db: Db, userId: string, mediaItemId: string, s
 
 /** Would applyJitenLink set the total to the character count? */
 export function jitenFillsTotal(item: Pick<ItemRow, "type" | "totalAmount" | "totalUnit">, jiten: JitenStats): boolean {
+  if (jiten.channelBaseline || item.type === "youtube" || item.type === "podcast") return false;
   const unit = MEDIA_TYPE_META[item.type].defaultUnit;
   return jiten.characterCount != null && (unit === "characters" || unit === null) && (item.totalAmount == null || item.totalUnit === "characters");
 }

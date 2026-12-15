@@ -109,7 +109,7 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ usernam
                 const bgColor = isWin
                   ? "rgba(245, 158, 11, 0.12)"
                   : cell.completed
-                    ? "rgba(59, 130, 246, 0.12)"
+                    ? "rgba(235, 107, 64, 0.12)"
                     : OG_PALETTE.surface;
 
                 return (
@@ -137,7 +137,7 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ usernam
                           width: 28,
                           height: 28,
                           borderRadius: 999,
-                          background: cell.completed ? (isWin ? "#F59E0B" : "#10B981") : "rgba(255,255,255,0.06)",
+                          background: cell.completed ? (isWin ? "#F59E0B" : accentHex) : "rgba(255,255,255,0.06)",
                           color: cell.completed ? "#09090B" : OG_PALETTE.dim,
                           fontSize: 16,
                           fontWeight: 700,
@@ -164,7 +164,7 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ usernam
                         {cell.title}
                       </div>
                       {cell.detail ? (
-                        <div style={{ display: "flex", fontSize: 15, fontWeight: 600, color: isWin ? "#FBBF24" : "#34D399" }}>
+                        <div style={{ display: "flex", fontSize: 15, fontWeight: 600, color: isWin ? "#FBBF24" : accentHex }}>
                           {truncateText(cell.detail, 28)}
                         </div>
                       ) : (
@@ -188,7 +188,7 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ usernam
                             display: "flex",
                             width: `${cell.percent}%`,
                             height: "100%",
-                            background: isWin ? "#F59E0B" : cell.completed ? "#10B981" : accentHex,
+                            background: isWin ? "#F59E0B" : accentHex,
                           }}
                         />
                       </div>

@@ -8,18 +8,29 @@
  * same Jiten media type. It is never mixed with the community vote.
  */
 import "server-only";
-import { and, asc, between, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, notInArray, sql, type SQL } from "drizzle-orm";
+import { and, asc, between, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { db as defaultDb, type Db } from "@/db";
 import { cacheGet, cacheSet } from "@/lib/cache-store";
-import { jitenDeckLinks, jitenDecks, libraryEntries, type MediaType, mediaItems, user } from "@/db/schema";
+import { jitenDeckLinks, jitenDecks, libraryEntries, type MediaType, mediaItems, user, userDismissedMedia, vndbVns } from "@/db/schema";
+import { markCover } from "@/lib/adult-cover";
+import type { CatalogViewer } from "@/lib/discover-catalog";
+import { JITEN_ADULT_GENRE, jitenGenreId } from "@/lib/jiten-genres";
+import { mutedTagsOf, type NsfwMode, nsfwModeOf } from "@/lib/nsfw";
 import { JITEN_TO_TYPE, jitenDeckUrl, TYPE_TO_JITEN } from "@/lib/sources/jiten-deck";
 import { cleanDescription, type JitenStats, type SearchResult, yearFrom } from "@/lib/sources/types";
-import { allAgesVns } from "@/lib/sources/vndb";
+import { allAgesVns, vnToResult } from "@/lib/sources/vndb";
+import { getVnRecords } from "@/lib/vndb-catalog";
 
-/** Jiten genre 18 is erotica (Rance, Muramasa, the Viper series). */
-const ADULT_GENRE = 18;
-/** Tags that keep a title out of every learner shelf: adult content, and works translated into Japanese. */
-const EXCLUDED_TAGS = ["Nudity", "Incest", "Not Originally JP"];
+/** Keeps a title out of every learner shelf: works translated into Japanese. */
+const TRANSLATED_TAG = "Not Originally JP";
+/** Tags that also keep it out while 18+ titles are hidden. */
+const ADULT_TAGS = ["Nudity", "Incest"];
+
+/** How the viewer's account filters shelves. Left out, everything is as a signed-out visitor sees it. */
+export interface ShelfOptions {
+  mode?: NsfwMode;
+  mutedTags?: string[];
+}
 /**
  * Jiten relationship types, read off the mirror: on the non-inverse side, 1 means "sequel
  * of" (進撃の巨人２ → 進撃の巨人) and 4 "side story of" (the OVA → the series). Shelves
@@ -40,10 +51,11 @@ export const JITEN_TYPE_PLURAL: Record<number, string> = {
   8: "web novels",
   9: "manga",
   10: "audio titles",
+  11: "YouTube channels & videos",
 };
 
 /** Types with spoken dialogue, where speech speed means something. */
-const SPOKEN_TYPES = new Set([1, 2, 3]);
+const SPOKEN_TYPES = new Set([1, 2, 3, 10, 11]);
 
 export interface LearnerPick {
   deckId: number;
@@ -68,9 +80,10 @@ const deckColumns = {
   speechSpeed: jitenDecks.speechSpeed,
   externalRating: jitenDecks.externalRating,
   tags: jitenDecks.tags,
+  genres: jitenDecks.genres,
   relationships: jitenDecks.relationships,
 };
-interface DeckRow {
+export interface DeckRow {
   deckId: number;
   mediaType: number;
   originalTitle: string;
@@ -84,26 +97,37 @@ interface DeckRow {
   speechSpeed: number | null;
   externalRating: number | null;
   tags: { tagId: number; name: string; percentage: number }[] | null;
+  genres?: number[] | null;
   relationships: { targetDeckId: number; relationshipType: number; isInverse: boolean }[] | null;
 }
 
 const jsonb = (value: unknown) => sql`${JSON.stringify(value)}::jsonb`;
 
 /**
- * Top-level decks worth pointing a learner at: scored, with art, not adult, not a
- * translation, not a recap, and a series' first entry rather than a sequel or side story.
+ * Top-level decks worth pointing a learner at: scored, with art, not adult (unless the
+ * viewer allows it), none of their muted tags, not a translation, not a recap, and a
+ * series' first entry rather than a sequel or side story (unless `series`).
  */
-function pickable(): SQL {
+function pickable({ mode = "safe", mutedTags = [], series = false }: ShelfOptions & { series?: boolean } = {}): SQL {
   const tags = sql`coalesce(${jitenDecks.tags}, '[]'::jsonb)`;
+  const genres = sql`coalesce(${jitenDecks.genres}, '[]'::jsonb)`;
   const rel = sql`coalesce(${jitenDecks.relationships}, '[]'::jsonb)`;
   return and(
     isNull(jitenDecks.parentDeckId),
     isNotNull(jitenDecks.difficultyRaw),
     isNotNull(jitenDecks.coverUrl),
-    sql`not (coalesce(${jitenDecks.genres}, '[]'::jsonb) @> ${jsonb([ADULT_GENRE])})`,
-    ...EXCLUDED_TAGS.map((name) => sql`not (${tags} @> ${jsonb([{ name }])})`),
-    sql`not (${rel} @> ${jsonb([{ relationshipType: SEQUEL, isInverse: false }])})`,
-    sql`not (${rel} @> ${jsonb([{ relationshipType: SIDE_STORY, isInverse: false }])})`,
+    ...(mode === "safe" ? [sql`not (${genres} @> ${jsonb([JITEN_ADULT_GENRE])})`] : []),
+    ...[TRANSLATED_TAG, ...(mode === "safe" ? ADULT_TAGS : [])].map((name) => sql`not (${tags} @> ${jsonb([{ name }])})`),
+    ...mutedTags.map((name) => {
+      const genre = jitenGenreId(name);
+      return sql`not (exists (select 1 from jsonb_array_elements(${tags}) t where lower(t->>'name') = ${name.toLowerCase()} and (t->>'percentage')::real >= 40)${genre != null ? sql` or ${genres} @> ${jsonb([genre])}` : sql``})`;
+    }),
+    ...(series
+      ? []
+      : [
+          sql`not (${rel} @> ${jsonb([{ relationshipType: SEQUEL, isInverse: false }])})`,
+          sql`not (${rel} @> ${jsonb([{ relationshipType: SIDE_STORY, isInverse: false }])})`,
+        ]),
     sql`${jitenDecks.originalTitle} not like '%総集編%'`,
     sql`coalesce(${jitenDecks.englishTitle}, '') not ilike '%recap%'`,
   )!;
@@ -124,6 +148,7 @@ async function toPicks(database: Db, rows: DeckRow[]): Promise<LearnerPick[]> {
     const mine = links.filter((l) => l.deckId === row.deckId && l.sourceId);
     const link = LINK_PRIORITY.map((s) => mine.find((l) => l.source === s)).find(Boolean);
     const title = row.englishTitle || row.romajiTitle || row.originalTitle;
+    const adult = row.genres?.includes(JITEN_ADULT_GENRE) ?? false;
     return {
       deckId: row.deckId,
       result: {
@@ -132,13 +157,14 @@ async function toPicks(database: Db, rows: DeckRow[]): Promise<LearnerPick[]> {
         mediaType: JITEN_TO_TYPE[row.mediaType] ?? "other",
         title,
         titleNative: row.originalTitle !== title ? row.originalTitle : null,
-        coverUrl: row.coverUrl,
+        coverUrl: markCover(row.coverUrl, { adult, explicit: adult }),
         bannerUrl: null,
         year: yearFrom(row.releaseDate),
         description: cleanDescription(row.description, 400),
         externalUrl: jitenDeckUrl(row.deckId),
         totalAmount: null,
         totalUnit: null,
+        badges: { deckId: row.deckId, difficulty: row.difficultyRaw, characterCount: row.characterCount, speechSpeed: row.speechSpeed || null, ...(adult ? { adult: true } : {}) },
       },
       difficulty: row.difficultyRaw,
       characterCount: row.characterCount,
@@ -150,31 +176,48 @@ async function toPicks(database: Db, rows: DeckRow[]): Promise<LearnerPick[]> {
 const VN_CHECK_TTL_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Drops visual novels VNDB doesn't confirm as having an all-ages release with a safe cover
- * (allAgesVns), and VNs Jiten doesn't link to VNDB at all: Jiten's own tags miss a lot of
- * adult games. Fails closed: if VNDB can't be reached, the shelf goes without VNs.
+ * Applies the viewer's adult setting to visual novels, going by VNDB: Jiten's own flags miss
+ * a lot of adult games. With 18+ titles hidden, only VNs known to be all-ages with a safe
+ * cover stay: from the local mirror, or for ones it doesn't have yet a cached VNDB lookup,
+ * and it fails closed (no answer, no VN). Otherwise everything stays and covers get the
+ * right mark, unknown ones being treated as explicit. Muted VNDB tags drop a VN either way.
  */
-async function withoutAdultVns(picks: LearnerPick[]): Promise<LearnerPick[]> {
-  if (!picks.some((p) => p.result.mediaType === "visual_novel")) return picks;
-  const ids = picks
-    .filter((p) => p.result.mediaType === "visual_novel" && p.result.source === "vndb")
-    .map((p) => p.result.sourceId)
-    .sort();
-  let ok = new Set<string>();
-  if (ids.length) {
-    const key = `vn-all-ages:v1:${ids.join(",")}`;
+async function gateVns(picks: LearnerPick[], { mode = "safe", mutedTags = [] }: ShelfOptions, database: Db): Promise<LearnerPick[]> {
+  const isVn = (p: LearnerPick) => p.result.mediaType === "visual_novel";
+  if (!picks.some(isVn)) return picks;
+  const ids = picks.filter((p) => isVn(p) && p.result.source === "vndb").map((p) => p.result.sourceId);
+  const mirrored = await getVnRecords(ids, database);
+  const unknown = ids.filter((id) => !mirrored.has(id)).sort();
+
+  let confirmed = new Set<string>();
+  if (mode === "safe" && unknown.length) {
+    const key = `vn-all-ages:v2:${unknown.join(",")}`;
     const cached = await cacheGet<string[]>(key, VN_CHECK_TTL_MS).catch(() => undefined);
-    if (cached) ok = new Set(cached);
+    if (cached) confirmed = new Set(cached);
     else {
       try {
-        ok = await allAgesVns(ids);
-        cacheSet(key, [...ok]).catch((err) => console.error("[learner-picks] failed to cache VN check:", err));
+        confirmed = await allAgesVns(unknown);
+        cacheSet(key, [...confirmed]).catch((err) => console.error("[learner-picks] failed to cache VN check:", err));
       } catch (err) {
         console.warn("[learner-picks] VNDB all-ages check failed:", err instanceof Error ? err.message : err);
       }
     }
   }
-  return picks.filter((p) => p.result.mediaType !== "visual_novel" || (p.result.source === "vndb" && ok.has(p.result.sourceId)));
+
+  const muted = new Set(mutedTags.map((t) => t.toLowerCase()));
+  return picks.flatMap((p) => {
+    if (!isVn(p)) return [p];
+    const vn = p.result.source === "vndb" ? mirrored.get(p.result.sourceId) : undefined;
+    if (vn?.tags.some((t) => muted.has(t.name.toLowerCase()))) return [];
+    if (mode === "safe") {
+      const ok = vn ? !vn.isAdult && !vn.explicitCover : confirmed.has(p.result.sourceId);
+      if (!ok) return [];
+      return [vn ? { ...p, result: { ...p.result, badges: { ...p.result.badges, voicedLevel: vn.voicedLevel } } } : p];
+    }
+    const adult = vn?.isAdult ?? true;
+    const coverUrl = markCover(p.result.coverUrl, { adult, explicit: vn?.explicitCover ?? true });
+    return [{ ...p, result: { ...p.result, coverUrl, badges: { ...p.result.badges, voicedLevel: vn?.voicedLevel, ...(vn?.isAdult ? { adult: true } : {}) } } }];
+  });
 }
 
 /** Weighted overlap of two decks' tags: the sum of the smaller percentage of every tag they share, over 100. */
@@ -221,8 +264,25 @@ export interface LearnerProfile {
   /** Jiten media types they spend their library on, most first. */
   jitenTypes: number[];
   /** Their most recently finished title that the mirror has, for "Similar difficulty to …". */
-  anchor: { title: string; row: DeckRow } | null;
+  anchor: Anchor | null;
+  /** What "Because you liked…" goes by: titles rated 8 or higher, then the latest finished, up to five. */
+  anchors: Anchor[];
+  /** "vndb:v11"-style keys of everything in the library. */
+  ownedKeys: Set<string>;
+  /** Decks (series included) and keys of what they finished. */
+  finished: Set<number>;
+  finishedKeys: Set<string>;
+  /** Titles they said they aren't interested in. */
+  dismissed: Set<number>;
+  dismissedKeys: Set<string>;
 }
+
+interface Anchor {
+  title: string;
+  row: DeckRow;
+}
+
+const MAX_ANCHORS = 5;
 
 const median = (xs: number[]) => {
   const s = [...xs].sort((a, b) => a - b);
@@ -234,6 +294,7 @@ export async function getLearnerProfile(userId: string, database: Db = defaultDb
   const entries = await database
     .select({
       status: libraryEntries.status,
+      rating: libraryEntries.rating,
       finishedAt: libraryEntries.finishedAt,
       updatedAt: libraryEntries.updatedAt,
       title: mediaItems.title,
@@ -247,22 +308,40 @@ export async function getLearnerProfile(userId: string, database: Db = defaultDb
     .where(eq(libraryEntries.userId, userId));
 
   const owned = new Set<number>();
+  const finished = new Set<number>();
+  const ownedKeys = new Set<string>();
+  const finishedKeys = new Set<string>();
   const pairs: SQL[] = [];
   for (const e of entries) {
+    const done = e.status === "finished";
+    const own = (deckId: number) => {
+      owned.add(deckId);
+      if (done) finished.add(deckId);
+    };
     const j = jitenOfMetadata(e.metadata);
     if (j) {
-      owned.add(j.deckId);
-      if (j.parentDeckId) owned.add(j.parentDeckId);
+      own(j.deckId);
+      if (j.parentDeckId) own(j.parentDeckId);
     }
-    if (e.source === "jiten" && e.sourceId && /^\d+$/.test(e.sourceId)) owned.add(Number(e.sourceId));
-    else if (e.source !== "manual" && e.sourceId) pairs.push(sql`(${e.source}, ${e.sourceId})`);
+    if (e.source === "manual" || !e.sourceId) continue;
+    const key = `${e.source}:${e.sourceId}`;
+    ownedKeys.add(key);
+    if (done) finishedKeys.add(key);
+    if (e.source === "jiten" && /^\d+$/.test(e.sourceId)) own(Number(e.sourceId));
+    else pairs.push(sql`(${e.source}, ${e.sourceId})`);
   }
+  const dismissedRows = await database.select().from(userDismissedMedia).where(eq(userDismissedMedia.userId, userId));
+  const dismissed = new Set(dismissedRows.map((r) => r.deckId).filter((id): id is number => id != null));
+  const dismissedKeys = new Set(dismissedRows.map((r) => `${r.source}:${r.sourceId}`));
   if (pairs.length) {
     const linked = await database
-      .select({ deckId: jitenDeckLinks.deckId })
+      .select({ deckId: jitenDeckLinks.deckId, source: jitenDeckLinks.source, sourceId: jitenDeckLinks.sourceId })
       .from(jitenDeckLinks)
       .where(sql`(${jitenDeckLinks.source}, ${jitenDeckLinks.sourceId}) in (${sql.join(pairs, sql`, `)})`);
-    for (const l of linked) owned.add(l.deckId);
+    for (const l of linked) {
+      owned.add(l.deckId);
+      if (finishedKeys.has(`${l.source}:${l.sourceId}`)) finished.add(l.deckId);
+    }
   }
 
   // Level: what they've finished; with fewer than three of those, what they're in the middle of too.
@@ -280,21 +359,45 @@ export async function getLearnerProfile(userId: string, database: Db = defaultDb
   }
   const jitenTypes = [...typeCounts.entries()].sort((a, b) => b[1] - a[1]).map(([t]) => t);
 
-  // Anchor: the latest finished title whose series is in the mirror.
-  const finished = entries
-    .filter((e) => e.status === "finished" && jitenOfMetadata(e.metadata))
-    .sort((a, b) => (b.finishedAt ?? b.updatedAt.toISOString()).localeCompare(a.finishedAt ?? a.updatedAt.toISOString()));
-  let anchor: LearnerProfile["anchor"] = null;
-  for (const e of finished.slice(0, 5)) {
+  // Anchors: what they rated highly (most recent first), then whatever they finished last.
+  const when = (e: (typeof entries)[number]) => e.finishedAt ?? e.updatedAt.toISOString();
+  const done = entries.filter((e) => e.status === "finished" && jitenOfMetadata(e.metadata)).sort((a, b) => when(b).localeCompare(when(a)));
+  const loved = entries.filter((e) => (e.rating ?? 0) >= 8 && e.status !== "dropped" && jitenOfMetadata(e.metadata)).sort((a, b) => when(b).localeCompare(when(a)));
+  const seriesOf = (e: (typeof entries)[number]) => {
     const j = jitenOfMetadata(e.metadata)!;
-    const [row] = await database.select(deckColumns).from(jitenDecks).where(eq(jitenDecks.deckId, j.parentDeckId ?? j.deckId)).limit(1);
-    if (row?.difficultyRaw != null) {
-      anchor = { title: e.title, row: row as DeckRow };
-      break;
-    }
-  }
+    return j.parentDeckId ?? j.deckId;
+  };
+  const candidates = [...done.slice(0, 5), ...loved.slice(0, 10)];
+  const rows = candidates.length
+    ? ((await database.select(deckColumns).from(jitenDecks).where(inArray(jitenDecks.deckId, [...new Set(candidates.map(seriesOf))]))) as DeckRow[])
+    : [];
+  const byId = new Map(rows.filter((r) => r.difficultyRaw != null).map((r) => [r.deckId, r]));
+  const toAnchor = (e: (typeof entries)[number]): Anchor | null => {
+    const row = byId.get(seriesOf(e));
+    return row ? { title: e.title, row } : null;
+  };
+  const anchor = done.slice(0, 5).map(toAnchor).find(Boolean) ?? null;
+  const anchors = [...new Map([...loved, ...done].map(toAnchor).filter((a): a is Anchor => a != null).map((a) => [a.row.deckId, a])).values()].slice(0, MAX_ANCHORS);
 
-  return { owned, level, levelBasis: basis.length, jitenTypes, anchor };
+  return { owned, level, levelBasis: basis.length, jitenTypes, anchor, anchors, ownedKeys, finished, finishedKeys, dismissed, dismissedKeys };
+}
+
+/** Everything the catalogue query needs to know about a signed-in member. */
+export async function getCatalogViewer(
+  member: { id: string; nsfwMode?: string | null; showAdultCovers?: boolean | null; mutedTags?: unknown },
+  database: Db = defaultDb,
+): Promise<CatalogViewer & { profile: LearnerProfile }> {
+  const profile = await getLearnerProfile(member.id, database);
+  return {
+    profile,
+    mode: nsfwModeOf(member),
+    mutedTags: mutedTagsOf(member),
+    level: profile.level,
+    ownedDecks: profile.owned,
+    ownedKeys: profile.ownedKeys,
+    finishedDecks: profile.finished,
+    finishedKeys: profile.finishedKeys,
+  };
 }
 
 function jitenOfMetadata(metadata: Record<string, unknown> | null): JitenStats | null {
@@ -307,13 +410,13 @@ function jitenOfMetadata(metadata: Record<string, unknown> | null): JitenStats |
 const SHELF = 20;
 
 /** Anime with low Jiten difficulty and slower-than-usual speech, best rated first. */
-export async function goodFirstAnime(owned = new Set<number>(), database: Db = defaultDb): Promise<LearnerPick[]> {
+export async function goodFirstAnime(owned = new Set<number>(), database: Db = defaultDb, opts: ShelfOptions = {}): Promise<LearnerPick[]> {
   const rows = await database
     .select(deckColumns)
     .from(jitenDecks)
     .where(
       and(
-        pickable(),
+        pickable(opts),
         eq(jitenDecks.mediaType, 1),
         lte(jitenDecks.difficultyRaw, 2.2),
         between(jitenDecks.speechSpeed, 1, 330),
@@ -328,18 +431,20 @@ export async function goodFirstAnime(owned = new Set<number>(), database: Db = d
 }
 
 /**
- * Novels, web novels and visual novels between 5,000 and 50,000 characters. Only ones with
+ * Finishable in a weekend: novels, web novels, visual novels and manga of up to four
+ * volumes between 5,000 and 50,000 characters. Only ones with
  * an AniList or VNDB entry, and ratings under 99: a perfect score there means a handful of
  * votes, which is how obscure titles otherwise top the list.
  */
-export async function shortReads(owned = new Set<number>(), database: Db = defaultDb): Promise<LearnerPick[]> {
+export async function shortReads(owned = new Set<number>(), database: Db = defaultDb, opts: ShelfOptions = {}): Promise<LearnerPick[]> {
   const rows = await database
     .select(deckColumns)
     .from(jitenDecks)
     .where(
       and(
-        pickable(),
-        inArray(jitenDecks.mediaType, [4, 7, 8]),
+        pickable(opts),
+        inArray(jitenDecks.mediaType, [4, 7, 8, 9]),
+        or(ne(jitenDecks.mediaType, 9), lte(jitenDecks.childrenDeckCount, 4)),
         between(jitenDecks.characterCount, 5_000, 50_000),
         between(jitenDecks.externalRating, 60, 98),
         sql`exists (select 1 from ${jitenDeckLinks} where ${jitenDeckLinks.deckId} = ${jitenDecks.deckId} and ${jitenDeckLinks.source} in ('anilist', 'vndb'))`,
@@ -348,18 +453,18 @@ export async function shortReads(owned = new Set<number>(), database: Db = defau
     )
     .orderBy(desc(jitenDecks.externalRating))
     .limit(SHELF * 2);
-  return (await withoutAdultVns(await toPicks(database, rows as DeckRow[]))).slice(0, SHELF);
+  return (await gateVns(await toPicks(database, rows as DeckRow[]), opts, database)).slice(0, SHELF);
 }
 
 /** Same type as the anchor, within a quarter point of its difficulty, most alike first. */
-export async function similarDifficulty(anchor: DeckRow, owned = new Set<number>(), database: Db = defaultDb): Promise<LearnerPick[]> {
+export async function similarDifficulty(anchor: DeckRow, owned = new Set<number>(), database: Db = defaultDb, opts: ShelfOptions = {}): Promise<LearnerPick[]> {
   const d = anchor.difficultyRaw!;
   const rows = await database
     .select(deckColumns)
     .from(jitenDecks)
     .where(
       and(
-        pickable(),
+        pickable(opts),
         eq(jitenDecks.mediaType, anchor.mediaType),
         between(jitenDecks.difficultyRaw, d - 0.25, d + 0.25),
         gte(jitenDecks.externalRating, 60),
@@ -369,11 +474,11 @@ export async function similarDifficulty(anchor: DeckRow, owned = new Set<number>
     )
     .orderBy(desc(jitenDecks.externalRating))
     .limit(150);
-  return (await withoutAdultVns(await toPicks(database, rankBySimilarity(anchor, rows as DeckRow[], SHELF * 2)))).slice(0, SHELF);
+  return (await gateVns(await toPicks(database, rankBySimilarity(anchor, rows as DeckRow[], SHELF * 2)), opts, database)).slice(0, SHELF);
 }
 
 /** Well-rated titles a little above the learner's level, in the types they read and watch. */
-export async function challengePicks(profile: LearnerProfile, database: Db = defaultDb): Promise<LearnerPick[]> {
+export async function challengePicks(profile: Pick<LearnerProfile, "level" | "jitenTypes" | "owned"> & { dismissed?: Set<number> }, database: Db = defaultDb, opts: ShelfOptions = {}): Promise<LearnerPick[]> {
   if (profile.level == null) return [];
   const types = profile.jitenTypes.slice(0, 3);
   const rows = await database
@@ -381,29 +486,127 @@ export async function challengePicks(profile: LearnerProfile, database: Db = def
     .from(jitenDecks)
     .where(
       and(
-        pickable(),
+        pickable(opts),
         types.length ? inArray(jitenDecks.mediaType, types) : inArray(jitenDecks.mediaType, [1, 4, 7, 9]),
         between(jitenDecks.difficultyRaw, profile.level + 0.2, profile.level + 0.7),
         gte(jitenDecks.externalRating, 72),
-        notIn(profile.owned),
+        notIn(new Set([...profile.owned, ...(profile.dismissed ?? [])])),
       ),
     )
     .orderBy(desc(jitenDecks.externalRating))
     .limit(SHELF * 2);
-  return (await withoutAdultVns(await toPicks(database, rows as DeckRow[]))).slice(0, SHELF);
+  return (await gateVns(await toPicks(database, rows as DeckRow[]), opts, database)).slice(0, SHELF);
 }
 
-/** Jiten difficulty for VNDB ids ("v11"), for the voiced-VN shelf's tiles. */
-export async function difficultyForVndb(ids: string[], database: Db = defaultDb): Promise<Map<string, number>> {
-  const out = new Map<string, number>();
-  if (!ids.length) return out;
-  const rows = await database
-    .select({ sourceId: jitenDeckLinks.sourceId, difficulty: jitenDecks.difficultyRaw })
-    .from(jitenDeckLinks)
-    .innerJoin(jitenDecks, eq(jitenDecks.deckId, jitenDeckLinks.deckId))
-    .where(and(eq(jitenDeckLinks.source, "vndb"), inArray(jitenDeckLinks.sourceId, ids), isNull(jitenDecks.parentDeckId), isNotNull(jitenDecks.difficultyRaw)));
-  for (const r of rows) if (r.sourceId && !out.has(r.sourceId)) out.set(r.sourceId, r.difficulty!);
-  return out;
+// --- Because you liked… ------------------------------------------------------------------
+
+export interface TastePick extends LearnerPick {
+  /** The liked title it has most in common with. */
+  because: string;
+}
+
+/**
+ * Picks from everything the learner liked rather than their latest title: candidates in the
+ * media they spend time on, near their level, ranked by how much they share with each liked
+ * title (its own tags count in full, the taste they add up to a little).
+ */
+export async function tastePicks(profile: LearnerProfile, database: Db = defaultDb, opts: ShelfOptions = {}): Promise<TastePick[]> {
+  const anchors = profile.anchors;
+  if (!anchors.length) return [];
+  const levels = anchors.map((a) => a.row.difficultyRaw!);
+  const low = Math.min(...levels, profile.level ?? Infinity) - 0.4;
+  const high = Math.max(...levels, profile.level ?? -Infinity) + 0.4;
+  const types = [...new Set([...anchors.map((a) => a.row.mediaType), ...profile.jitenTypes.slice(0, 3)])];
+  const taste = mergeTags(anchors.map((a) => a.row.tags));
+
+  const pools = await Promise.all(
+    types.map((type) =>
+      database
+        .select(deckColumns)
+        .from(jitenDecks)
+        .where(
+          and(
+            pickable(opts),
+            eq(jitenDecks.mediaType, type),
+            between(jitenDecks.difficultyRaw, low, high),
+            between(jitenDecks.externalRating, 65, 98),
+            ...anchors.map((a) => unrelatedTo(a.row)),
+            notIn(new Set([...profile.owned, ...profile.dismissed])),
+          ),
+        )
+        .orderBy(desc(jitenDecks.externalRating))
+        .limit(150),
+    ),
+  );
+  const ranked = (pools.flat() as DeckRow[])
+    .map((row) => {
+      const best = anchors.map((a) => ({ a, overlap: tagOverlap(a.row.tags, row.tags) })).sort((x, y) => y.overlap - x.overlap)[0];
+      return { row, because: best.a.title, overlap: best.overlap, score: best.overlap + tagOverlap(taste, row.tags) * 0.5 + (row.externalRating ?? 0) / 100 };
+    })
+    .filter((x) => x.overlap > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, SHELF * 2);
+  const because = new Map(ranked.map((r) => [r.row.deckId, r.because]));
+  const picks = await gateVns(await toPicks(database, ranked.map((r) => r.row)), opts, database);
+  return picks.slice(0, SHELF).map((p) => ({ ...p, because: because.get(p.deckId)! }));
+}
+
+/** Each tag's average share across the liked titles. */
+function mergeTags(all: DeckRow["tags"][]): DeckRow["tags"] {
+  const sums = new Map<string, { tagId: number; name: string; percentage: number }>();
+  for (const tags of all) {
+    for (const t of tags ?? []) {
+      const s = sums.get(t.name) ?? { tagId: t.tagId, name: t.name, percentage: 0 };
+      sums.set(t.name, { ...s, percentage: s.percentage + t.percentage / all.length });
+    }
+  }
+  return [...sums.values()];
+}
+
+// --- Next in series -----------------------------------------------------------------------
+
+/**
+ * Sequels of what the learner finished that aren't in their library: decks Jiten marks as
+ * "sequel of" a finished one, and official sequels VNDB lists for finished visual novels.
+ */
+export async function nextInSeries(profile: LearnerProfile, database: Db = defaultDb, opts: ShelfOptions = {}): Promise<LearnerPick[]> {
+  const skipDecks = new Set([...profile.owned, ...profile.dismissed]);
+  const finished = [...profile.finished];
+  const rows = finished.length
+    ? await database
+        .select(deckColumns)
+        .from(jitenDecks)
+        .where(
+          and(
+            pickable({ ...opts, series: true }),
+            sql`exists (select 1 from jsonb_array_elements(coalesce(${jitenDecks.relationships}, '[]'::jsonb)) r
+              where (r->>'relationshipType')::int = ${SEQUEL} and not (r->>'isInverse')::boolean
+                and (r->>'targetDeckId')::int in (${sql.join(finished.map((id) => sql`${id}`), sql`, `)}))`,
+            notIn(skipDecks),
+          ),
+        )
+        .orderBy(asc(jitenDecks.releaseDate))
+        .limit(SHELF)
+    : [];
+  const picks = await gateVns(await toPicks(database, rows as DeckRow[]), opts, database);
+
+  const finishedVns = [...profile.finishedKeys].filter((k) => k.startsWith("vndb:")).map((k) => k.slice(5));
+  if (finishedVns.length) {
+    const sources = await database.select({ relations: vndbVns.relations }).from(vndbVns).where(inArray(vndbVns.vndbId, finishedVns));
+    const have = new Set(picks.map((p) => `${p.result.source}:${p.result.sourceId}`));
+    const next = [...new Set(sources.flatMap((s) => s.relations.filter((r) => r.relation === "seq" && r.official).map((r) => r.id)))].filter(
+      (id) => !have.has(`vndb:${id}`) && !profile.ownedKeys.has(`vndb:${id}`) && !profile.dismissedKeys.has(`vndb:${id}`),
+    );
+    const muted = new Set((opts.mutedTags ?? []).map((t) => t.toLowerCase()));
+    for (const vn of (await getVnRecords(next, database)).values()) {
+      if ((opts.mode ?? "safe") === "safe" && (vn.isAdult || vn.explicitCover)) continue;
+      if (vn.tags.some((t) => muted.has(t.name.toLowerCase()))) continue;
+      const result = vnToResult(vn);
+      // No deck, so its own negative key: these never collide with Jiten's ids.
+      picks.push({ deckId: -Number(vn.vndbId.slice(1)), result: { ...result, badges: { voicedLevel: vn.voicedLevel, ...(vn.isAdult ? { adult: true } : {}) } }, difficulty: null, characterCount: null, speechSpeed: null });
+    }
+  }
+  return picks.slice(0, SHELF);
 }
 
 export interface CommunityFinish {
@@ -473,12 +676,16 @@ export interface TitleComparison {
   slowerThan: number | null;
   /** Same type, sharing tags, at least 0.3 easier. */
   easier: LearnerPick[];
+  /** Same type, within 0.25, most alike first. */
+  similar: LearnerPick[];
+  /** Same type, sharing tags, 0.3 to 1.0 harder: the next step. */
+  harder: LearnerPick[];
 }
 
 /** Fewer same-type titles than this and a percentage says more about the sample than the title. */
 const MIN_POOL = 50;
 
-export async function getTitleComparison(stats: JitenStats, itemType: MediaType, database: Db = defaultDb): Promise<TitleComparison | null> {
+export async function getTitleComparison(stats: JitenStats, itemType: MediaType, database: Db = defaultDb, opts: ShelfOptions = {}): Promise<TitleComparison | null> {
   const seriesId = stats.parentDeckId ?? stats.deckId;
   const [row] = await database.select(deckColumns).from(jitenDecks).where(eq(jitenDecks.deckId, seriesId)).limit(1);
   const jitenType = row?.mediaType ?? TYPE_TO_JITEN[itemType];
@@ -502,26 +709,31 @@ export async function getTitleComparison(stats: JitenStats, itemType: MediaType,
   const easierThan = difficulty != null && counts.scored >= MIN_POOL ? pct(counts.harder, counts.scored) : null;
   const slowerThan = speech != null && speech > 0 && counts.spoken >= MIN_POOL ? pct(counts.faster, counts.spoken) : null;
 
-  let easier: LearnerPick[] = [];
-  if (row && difficulty != null) {
+  const anchor = row as DeckRow | undefined;
+  const near = async (min: number, max: number): Promise<LearnerPick[]> => {
+    if (!anchor) return [];
     const rows = await database
       .select(deckColumns)
       .from(jitenDecks)
       .where(
         and(
-          pickable(),
+          pickable(opts),
           eq(jitenDecks.mediaType, jitenType),
-          between(jitenDecks.difficultyRaw, difficulty - 1.2, difficulty - 0.3),
+          between(jitenDecks.difficultyRaw, min, max),
           gte(jitenDecks.externalRating, 60),
-          unrelatedTo(row as DeckRow),
+          unrelatedTo(anchor),
         ),
       )
       .orderBy(desc(jitenDecks.externalRating))
       .limit(150);
-    easier = (await withoutAdultVns(await toPicks(database, rankBySimilarity(row as DeckRow, rows as DeckRow[], 16)))).slice(0, 8);
-  }
+    return (await gateVns(await toPicks(database, rankBySimilarity(anchor, rows as DeckRow[], 16)), opts, database)).slice(0, 8);
+  };
+  const [easier, similar, harder] =
+    difficulty != null
+      ? await Promise.all([near(difficulty - 1.2, difficulty - 0.3), near(difficulty - 0.25, difficulty + 0.25), near(difficulty + 0.3, difficulty + 1)])
+      : [[], [], []];
 
-  return { jitenType, typePlural: JITEN_TYPE_PLURAL[jitenType] ?? "titles", easierThan, slowerThan, easier };
+  return { jitenType, typePlural: JITEN_TYPE_PLURAL[jitenType] ?? "titles", easierThan, slowerThan, easier, similar, harder };
 }
 
 /** Picks that already have a shared media item (so a public /titles page), keyed by deck id. */

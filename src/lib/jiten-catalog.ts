@@ -303,7 +303,9 @@ export function rowToDeck(row: JitenDeckRow, links: Pick<LinkRow, "linkType" | "
     sentenceCount: row.sentenceCount,
     dialoguePercentage: row.dialoguePercentage,
     speechSpeed: row.speechSpeed,
+    runtimeSeconds: row.runtimeSeconds,
     aliases: row.aliases,
+    genres: row.genres,
     links: links.map((l) => ({ linkType: l.linkType, url: l.url })),
   };
 }
@@ -484,6 +486,77 @@ export async function findJitenMatches(
     out.set(k, { deckId: row.deckId, url: jitenDeckUrl(row.deckId), stats: jitenStats(rowToDeck(row), parent ? parent.deck : null, statsTime(row)) });
   }
   return out;
+}
+
+function channelNameNeedles(channelName: string | null | undefined): string[] {
+  const raw = channelName?.trim();
+  if (!raw) return [];
+  const stripped = raw
+    .replace(/\s*[（(][^）)]{1,40}[）)]\s*$/g, "")
+    .replace(/\s*[-|｜]\s*.*$/g, "")
+    .trim();
+  const out = new Set<string>();
+  for (const cand of [raw, stripped]) {
+    const c = compactTitle(cand);
+    if (c.length >= 2) out.add(c);
+  }
+  return [...out];
+}
+
+/**
+ * Fallback for YouTube videos not individually indexed on Jiten.moe: match the video's
+ * YouTube channel against top-level Jiten YouTube channel decks (media_type = 11) via
+ * channelId or exact normalized channel name. Marks `channelBaseline: true`.
+ */
+export async function findJitenYouTubeChannelFallback(
+  db: Db,
+  opts: { channelId?: string | null; channelName?: string | null },
+): Promise<JitenMatch | null> {
+  let matchRow: JitenDeckRow | null = null;
+
+  const cid = opts.channelId?.trim();
+  if (cid && /^UC[A-Za-z0-9_-]{20,30}$/.test(cid)) {
+    const rows = await db
+      .select({ deck: jitenDecks })
+      .from(jitenDeckLinks)
+      .innerJoin(jitenDecks, eq(jitenDecks.deckId, jitenDeckLinks.deckId))
+      .where(
+        and(
+          eq(jitenDeckLinks.source, "youtube"),
+          eq(jitenDeckLinks.sourceId, `channel:${cid}`),
+          eq(jitenDecks.mediaType, 11),
+          isNull(jitenDecks.parentDeckId),
+        ),
+      )
+      .limit(1);
+    matchRow = rows[0]?.deck ?? null;
+  }
+
+  if (!matchRow) {
+    const needles = channelNameNeedles(opts.channelName);
+    if (needles.length > 0) {
+      const ytChannels = await db
+        .select()
+        .from(jitenDecks)
+        .where(and(eq(jitenDecks.mediaType, 11), isNull(jitenDecks.parentDeckId)))
+        .orderBy(asc(jitenDecks.deckId));
+      for (const needle of needles) {
+        const hit = ytChannels.find((d) =>
+          (d.searchText ?? "").split("\n").some((line) => line === needle),
+        );
+        if (hit) {
+          matchRow = hit;
+          break;
+        }
+      }
+    }
+  }
+
+  if (!matchRow) return null;
+  const stats = jitenStats(rowToDeck(matchRow), null, statsTime(matchRow));
+  stats.channelBaseline = true;
+  delete stats.runtimeSeconds;
+  return { deckId: matchRow.deckId, url: jitenDeckUrl(matchRow.deckId), stats };
 }
 
 /** Current stats for linked decks (and their series), for refreshing metadata.jiten. */

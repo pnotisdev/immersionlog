@@ -59,12 +59,12 @@ export function SeasonalBingo({
                 isWin
                   ? "border-amber-500/60 bg-amber-500/10"
                   : cell.completed
-                    ? "border-primary/50 bg-accent/35"
+                    ? "border-primary/40 bg-accent/45"
                     : "border-border bg-surface/70",
               )}
             >
               <div className="flex items-start justify-between gap-1.5">
-                <p className="text-xs leading-snug font-semibold text-foreground sm:text-sm">{cell.title}</p>
+                <p className="text-xs leading-snug font-medium text-foreground sm:text-sm">{cell.title}</p>
                 <span
                   aria-hidden
                   className={cn(
@@ -72,7 +72,7 @@ export function SeasonalBingo({
                     isWin
                       ? "bg-amber-500 text-zinc-950"
                       : cell.completed
-                        ? "bg-emerald-500 text-zinc-950"
+                        ? "bg-primary text-primary-foreground"
                         : "bg-muted text-dim",
                   )}
                 >
@@ -84,7 +84,7 @@ export function SeasonalBingo({
                 <p
                   className={cn(
                     "truncate text-[11px] sm:text-xs",
-                    isWin ? "font-medium text-amber-700 dark:text-amber-300" : cell.completed ? "font-medium text-emerald-700 dark:text-emerald-300" : "text-muted-foreground",
+                    isWin ? "font-medium text-amber-700 dark:text-amber-300" : cell.completed ? "font-medium text-accent-foreground" : "text-muted-foreground",
                   )}
                   title={cell.detail ?? cell.progressText}
                 >
@@ -94,7 +94,7 @@ export function SeasonalBingo({
                   <div
                     className={cn(
                       "h-full rounded-full transition-[width]",
-                      isWin ? "bg-amber-500" : cell.completed ? "bg-emerald-500" : "bg-primary",
+                      isWin ? "bg-amber-500" : cell.completed ? "bg-primary" : "bg-primary/65",
                     )}
                     style={{ width: `${cell.percent}%` }}
                   />

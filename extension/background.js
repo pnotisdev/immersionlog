@@ -129,6 +129,7 @@ async function flushCurrentSession(settings) {
     amount: autoSession.amount > 0 ? Math.round(autoSession.amount) : undefined,
     amountUnit: autoSession.amount > 0 ? autoSession.amountUnit : undefined,
     lookups: autoSession.lookups > 0 ? Math.round(autoSession.lookups) : undefined,
+    transcript: autoSession.pendingTranscript || undefined,
     startedAt: autoSession.startedAt,
   };
 
@@ -178,10 +179,14 @@ async function handleHeartbeat(msg) {
     amount: 0,
     amountUnit: msg.amountUnit || null,
     lookups: 0,
+    pendingTranscript: msg.transcript || null,
     lastTickAt: Date.now(),
   };
 
   next.title = msg.title || next.title;
+  if (msg.transcript && !next.pendingTranscript) {
+    next.pendingTranscript = msg.transcript;
+  }
   next.activeSeconds += Math.max(0, Math.min(30, Number(msg.deltaSeconds) || 0));
   if (msg.deltaAmount > 0) {
     next.amount += msg.deltaAmount;

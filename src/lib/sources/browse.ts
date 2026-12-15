@@ -1,8 +1,8 @@
 import "server-only";
 import { cacheGet, cacheSet } from "@/lib/cache-store";
-import { browseAniList } from "./anilist";
+import { type AnimeSeason, browseAniList, browseAniListSeason } from "./anilist";
 import type { SearchResult } from "./types";
-import { browseVndb, browseVndbVoiced } from "./vndb";
+import { browseVndb } from "./vndb";
 
 export interface Shelf {
   key: ShelfKey;
@@ -13,7 +13,7 @@ export interface Shelf {
   items: SearchResult[];
 }
 
-export const SHELF_KEYS = ["anime", "manga", "light_novel", "visual_novel", "voiced_vn"] as const;
+export const SHELF_KEYS = ["anime", "manga", "light_novel", "visual_novel"] as const;
 export type ShelfKey = (typeof SHELF_KEYS)[number];
 
 export function isShelfKey(value: string): value is ShelfKey {
@@ -28,11 +28,6 @@ export const SHELF_META: Record<ShelfKey, { title: string; credit: string; blurb
   manga: { title: "Popular manga", credit: "AniList", blurb: "The most-followed manga on AniList." },
   light_novel: { title: "Light novels", credit: "AniList", blurb: "The most-followed light novels on AniList." },
   visual_novel: { title: "Visual novels", credit: "VNDB", blurb: "The most-voted Japanese visual novels on VNDB." },
-  voiced_vn: {
-    title: "Visual novels with full voice acting",
-    credit: "VNDB",
-    blurb: "The most-voted Japanese visual novels with a fully voiced release, from VNDB.",
-  },
 };
 
 const LOADERS: Record<ShelfKey, () => Promise<SearchResult[]>> = {
@@ -40,13 +35,13 @@ const LOADERS: Record<ShelfKey, () => Promise<SearchResult[]>> = {
   manga: () => browseAniList("manga", "POPULARITY_DESC", PER_SHELF),
   light_novel: () => browseAniList("light_novel", "POPULARITY_DESC", PER_SHELF),
   visual_novel: () => browseVndb(PER_SHELF),
-  voiced_vn: () => browseVndbVoiced(PER_SHELF),
 };
 
 const TTL_MS = 60 * 60 * 1000;
 
 function cacheKey(key: ShelfKey) {
-  return `shelf:${key}`;
+  // v2: titles carry the adult / explicitCover split.
+  return `shelf:v2:${key}`;
 }
 
 /**
@@ -101,4 +96,21 @@ export async function getShelf(key: ShelfKey): Promise<Shelf> {
 
 export async function getShelves(keys: readonly ShelfKey[] = SHELF_KEYS): Promise<Shelf[]> {
   return Promise.all(keys.map(getShelf));
+}
+
+const SEASON_TTL_MS = 6 * 60 * 60 * 1000;
+
+/** One season's anime from AniList, shared through the Postgres cache for six hours. Empty if AniList is down. */
+export async function getSeasonAnime(season: AnimeSeason, year: number): Promise<SearchResult[]> {
+  const key = `season:v1:${year}:${season}`;
+  const cached = await cacheGet<SearchResult[]>(key, SEASON_TTL_MS).catch(() => undefined);
+  if (cached) return cached;
+  try {
+    const items = await browseAniListSeason(season, year, 40);
+    cacheSet(key, items).catch((err) => console.error("[browse] failed to persist season cache:", err));
+    return items;
+  } catch (err) {
+    console.error("[browse] season failed:", err instanceof Error ? err.message : err);
+    return [];
+  }
 }

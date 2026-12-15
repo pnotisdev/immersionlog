@@ -420,6 +420,7 @@ export async function getCommunityTopItems(from: Date, to: Date, limit = 12) {
       titleNative: mediaItems.titleNative,
       coverUrl: mediaItems.coverUrl,
       type: mediaItems.type,
+      adult: sql<boolean>`coalesce(${mediaItems.metadata}->>'adult' = 'true', false)`,
       seconds: sumSeconds,
       learners: sql<number>`count(distinct ${immersionSessions.userId})::int`.mapWith(Number),
     })

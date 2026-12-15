@@ -14,12 +14,16 @@ export const metadata = chapterMetadata("");
 
 const FAQ = [
   {
-    q: "Why is this guide so short now?",
-    a: "There are already great community guides maintained by dedicated learners (linked below). immersionlog is a tracker first, so this page gives you the quickstart, tools, goal sizing, and media finder without duplicating a textbook.",
+    q: "What is Japanese immersion learning?",
+    a: "Japanese immersion means spending the bulk of your study time watching, reading, and listening to real Japanese content — anime with Japanese subtitles, manga, graded readers, visual novels, light novels, and YouTube — supported by a pop-up dictionary like Yomitan and an Anki deck like Kaishi 1.5k.",
   },
   {
-    q: "How many hours does Japanese take?",
+    q: "How many hours does it take to learn Japanese?",
     a: "The US Foreign Service Institute estimates roughly 2,200 classroom hours for English speakers to reach professional proficiency. Survey data for the JLPT puts N3 around 950 to 1,700 hours and N1 around 3,000 to 4,800 hours without a Chinese-character background. In calendar time, daily hours decide everything.",
+  },
+  {
+    q: "What is the best anime for learning Japanese as a beginner?",
+    a: "Slice-of-life series with everyday vocabulary and clear speech work best first, such as Shirokuma Cafe, Yotsuba&! (manga), Teasing Master Takagi-san, Kiki's Delivery Service, and Non Non Biyori. Pair them with Japanese subtitles using asbplayer or check exact Jiten.moe difficulty scores in the media finder below.",
   },
   {
     q: "Should grammar or kanji reviews count toward immersion hours?",
@@ -113,7 +117,7 @@ export default async function GuideOverviewPage() {
   const finderItems = await loadFinderItems();
   return (
     <ChapterShell slug="" faq={FAQ}>
-      <GuideSection id="start" title="Quickstart">
+      <GuideSection id="start" title="How to start Japanese immersion (week one)">
         <p>
           If you are starting from zero, keep the setup simple and start reading and listening to real Japanese within your first week.
         </p>
@@ -143,7 +147,7 @@ export default async function GuideOverviewPage() {
         </List>
       </GuideSection>
 
-      <GuideSection id="guides" title="Full community guides">
+      <GuideSection id="guides" title="Best Japanese learning guides from the community">
         <p>
           Dedicated community guides go much deeper into setup, pitch accent, grammar, and intermediate plateaus than a tracker needs to. Start with one of these:
         </p>
@@ -163,7 +167,7 @@ export default async function GuideOverviewPage() {
         />
       </GuideSection>
 
-      <GuideSection id="tools" title="Core tools">
+      <GuideSection id="tools" title="Essential tools for Japanese immersion">
         <p>Only install what you need for the medium you are using right now.</p>
         <Table
           head={["Goal", "Recommended tools"]}
@@ -214,7 +218,8 @@ export default async function GuideOverviewPage() {
         />
       </GuideSection>
 
-      <GuideSection id="find" title="What to watch and read">
+      <GuideSection id="find" title="Best anime, manga, and Japanese graded readers for learners">
+        <H3>Free Japanese graded readers &amp; beginner listening</H3>
         <p>
           For your first weeks, start with <Ext href="https://tadoku.org/japanese/en/free-books-en/">Tadoku graded readers</Ext>,{" "}
           <Ext href="https://news.web.nhk/news/easy/">NHK NEWS WEB EASY</Ext> (or{" "}
@@ -223,16 +228,20 @@ export default async function GuideOverviewPage() {
           <Ext href="https://www.youtube.com/@nijapanese">Natural Japanese</Ext>, and{" "}
           <Ext href="https://nihongoconteppei.com/">Nihongo con Teppei</Ext>.
         </p>
+        <H3>Anime, manga &amp; visual novels ranked by Jiten.moe difficulty</H3>
         <p>
           Once you are ready for native media, the finder below filters beginner through advanced titles scored by{" "}
-          <Ext href="https://jiten.moe/">Jiten.moe</Ext> difficulty (0 to 5) and character count. Every visual novel listed has an official all-ages or teen-rated Japanese edition verified on VNDB.
+          <Ext href="https://jiten.moe/">Jiten.moe</Ext> difficulty (0 to 5) and character count, or browse the full{" "}
+          <In href="/titles">Japanese titles catalog</In>. Every visual novel listed has an official all-ages or teen-rated Japanese edition verified on VNDB.
         </p>
         <MediaFinder items={finderItems} />
       </GuideSection>
 
-      <GuideSection id="realistic-goals" title="Sizing goals">
+      <GuideSection id="realistic-goals" title="How many hours does Japanese take? Goal sizing">
         <p>
-          Set goals around hours logged or characters read rather than vague fluency targets. Here is what steady daily paces add up to:
+          Set goals around hours logged or characters read rather than vague fluency targets. Read our{" "}
+          <In href="/guide/how-many-hours">full breakdown on how many hours it takes to learn Japanese</In> or benchmark your pace with the{" "}
+          <In href="/tools/reading-speed">Japanese reading speed test</In>. Here is what steady daily paces add up to:
         </p>
         <Table
           head={["Horizon", "30 min/day", "1 hr/day", "2 hrs/day"]}
@@ -264,7 +273,7 @@ export default async function GuideOverviewPage() {
         </p>
       </GuideSection>
 
-      <GuideSection id="how-it-fits" title="Using immersionlog">
+      <GuideSection id="how-it-fits" title="Tracking immersion hours &amp; reading speed">
         <p>
           Log reading, watching, and listening sessions manually or with the timer, browser extension, or texthooker. Grammar and kanji SRS reviews live in their own section and never inflate your immersion hours.
         </p>

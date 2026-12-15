@@ -5,6 +5,7 @@ import { immersionSessions, libraryEntries, type MediaSource, type MediaType, me
 import { cacheGet, cacheSet } from "@/lib/cache-store";
 import type { JitenStats } from "@/lib/sources/types";
 import { voicedVns } from "@/lib/sources/vndb";
+import { getVnRecords } from "@/lib/vndb-catalog";
 import { mediaPath, parseTitleParam, slugify, titlePath, titleSlug } from "./title-path";
 export { classifyLengthBand, extractTitleTags, isVoicedMetadata, type LengthBand, LENGTH_BAND_LABELS } from "./titles-filters";
 
@@ -233,18 +234,18 @@ function loadCachedTitles(cacheKey: string, fetchLimit: number, type?: MediaType
 export async function listPublicTitles(opts: { type?: MediaType; excludeId?: string; limit?: number } = {}): Promise<TitleListing[]> {
   // Unfiltered list (/titles and /sitemap.xml): share one 5-minute cached query up to 5000 rows.
   if (!opts.type && !opts.excludeId && (opts.limit ?? 5000) <= 5000) {
-    const all = await loadCachedTitles("public-titles:v2:all", 5000);
+    const all = await loadCachedTitles("public-titles:v3:all", 5000);
     return opts.limit ? all.slice(0, opts.limit) : all;
   }
   // Per-type related rails (/titles/[slug]): cache top 20 per type and filter excludeId in JS.
   if (opts.type && (opts.limit ?? 20) <= 19) {
-    const byType = await loadCachedTitles(`public-titles:v2:type:${opts.type}`, 20, opts.type);
+    const byType = await loadCachedTitles(`public-titles:v3:type:${opts.type}`, 20, opts.type);
     const filtered = opts.excludeId ? byType.filter((r) => r.id !== opts.excludeId) : byType;
     return opts.limit ? filtered.slice(0, opts.limit) : filtered;
   }
   // Fallback for large sitemap limits (>5000): still avoid uncached repeat hits in-process.
   if (!opts.type && !opts.excludeId) {
-    const key = `public-titles:v2:all:${opts.limit}`;
+    const key = `public-titles:v3:all:${opts.limit}`;
     const all = await loadCachedTitles(key, opts.limit ?? 45_000);
     return opts.limit ? all.slice(0, opts.limit) : all;
   }
@@ -257,12 +258,17 @@ const VOICED_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export async function getVoicedVndbSet(ids: string[]): Promise<Set<string>> {
   const valid = [...new Set(ids)].filter((id) => /^v\d{1,7}$/.test(id)).sort().slice(0, 100);
   if (!valid.length) return new Set();
-  const key = `voiced-vn:v1:${valid.join(",")}`;
+  // The mirror answers for everything sync:vndb has seen; only the rest is asked (and cached).
+  const mirrored = await getVnRecords(valid).catch(() => new Map());
+  const local = [...mirrored.values()].filter((v) => (v.voicedLevel ?? 0) >= 3).map((v) => v.vndbId as string);
+  const rest = valid.filter((id) => !mirrored.has(id));
+  if (!rest.length) return new Set(local);
+  const key = `voiced-vn:v1:${rest.join(",")}`;
   const cached = await cacheGet<string[]>(key, VOICED_TTL_MS).catch(() => undefined);
-  if (cached) return new Set(cached);
-  const found = await voicedVns(valid).catch(() => new Set<string>());
+  if (cached) return new Set([...local, ...cached]);
+  const found = await voicedVns(rest).catch(() => new Set<string>());
   if (found.size > 0) {
     cacheSet(key, [...found]).catch(() => undefined);
   }
-  return found;
+  return new Set([...local, ...found]);
 }

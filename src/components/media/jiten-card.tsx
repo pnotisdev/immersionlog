@@ -5,7 +5,7 @@ import { useState, useTransition, type FormEvent } from "react";
 import { ChevronRight, ExternalLink, Search } from "lucide-react";
 import { toast } from "sonner";
 import { linkJitenDeck, listJitenSubDecks, searchJitenForItem, unlinkJitenDeck } from "@/actions/import";
-import { formatNumber } from "@/lib/format";
+import { formatClock, formatNumber } from "@/lib/format";
 import type { JitenCandidate } from "@/lib/sources/jiten";
 import type { JitenStats } from "@/lib/sources/types";
 import { Button } from "@/components/ui/button";
@@ -67,8 +67,13 @@ export function JitenCard({
             {stats.sentenceCount != null && <Stat label="Sentences" value={formatNumber(stats.sentenceCount)} />}
             {stats.dialoguePercentage != null && <Stat label="Dialogue" value={`${Math.round(stats.dialoguePercentage)}%`} />}
             {stats.speechSpeed != null && <Stat label="Speech speed" value={`${Math.round(stats.speechSpeed)} mora/min`} />}
+            {stats.runtimeSeconds != null && !stats.channelBaseline && <Stat label="Runtime" value={formatClock(stats.runtimeSeconds)} />}
           </dl>
-          {stats.fromSeries?.length ? (
+          {stats.channelBaseline ? (
+            <p className="text-xs text-muted-foreground">
+              Channel average from Jiten.moe (baseline across this creator&apos;s indexed videos, not this specific video).
+            </p>
+          ) : stats.fromSeries?.length ? (
             <p className="text-xs text-muted-foreground">
               {stats.fromSeries.map((k) => STAT_LABELS[k] ?? k).join(", ")} {stats.fromSeries.length === 1 ? "is" : "are"} for the whole series.
             </p>

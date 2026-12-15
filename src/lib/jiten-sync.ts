@@ -23,6 +23,7 @@ import { jitenDeckLinks, jitenDecks, jitenSyncState, mediaItems } from "@/db/sch
 import {
   deleteJitenDeck,
   findJitenMatches,
+  findJitenYouTubeChannelFallback,
   type JitenApiDeck,
   markDetailSynced,
   resetCatalogMemo,
@@ -705,6 +706,46 @@ export async function autoLinkItems(db: Db, { dryRun, log }: { dryRun: boolean; 
     );
     for (const r of rows) {
       const m = matches.get(`${r.source}\u0000${r.sourceId}`);
+      if (!m) continue;
+      if (dryRun) {
+        linked++;
+        continue;
+      }
+      if (await applyJitenLink(db, r, m.stats, m.url, { onlyIfUnlinked: true })) linked++;
+    }
+  }
+  // Second pass: YouTube videos/channels not individually matched can inherit channel-level Jiten baseline stats.
+  let ytCursor: string | null = null;
+  for (;;) {
+    const ytRows = await db
+      .select({
+        id: mediaItems.id,
+        type: mediaItems.type,
+        source: mediaItems.source,
+        sourceId: mediaItems.sourceId,
+        totalAmount: mediaItems.totalAmount,
+        totalUnit: mediaItems.totalUnit,
+        metadata: mediaItems.metadata,
+      })
+      .from(mediaItems)
+      .where(
+        and(
+          eq(mediaItems.source, "youtube"),
+          sql`${mediaItems.metadata}->'jiten' is null`,
+          sql`coalesce((${mediaItems.metadata}->>'jitenUnlinked')::boolean, false) = false`,
+          ytCursor ? gt(mediaItems.id, ytCursor) : undefined,
+        ),
+      )
+      .orderBy(asc(mediaItems.id))
+      .limit(PAGE);
+    if (!ytRows.length) break;
+    ytCursor = ytRows[ytRows.length - 1].id;
+    for (const r of ytRows) {
+      const md = r.metadata ?? {};
+      const m = await findJitenYouTubeChannelFallback(db, {
+        channelId: typeof md.channelId === "string" ? md.channelId : null,
+        channelName: typeof md.channel === "string" ? md.channel : null,
+      });
       if (!m) continue;
       if (dryRun) {
         linked++;

@@ -10,8 +10,29 @@ import { createRateLimiter } from "@/lib/rate-limit";
  * limit so it can't be used to flood the log.
  */
 // A page with one recurring CSP violation can send a burst of reports on load.
-const limiter = createRateLimiter({ limit: 30, windowMs: 60_000 });
+const outerLimiter = createRateLimiter({ limit: 180, windowMs: 60_000 });
+const logLimiter = createRateLimiter({ limit: 30, windowMs: 60_000 });
 const MAX_BODY = 8_000;
+
+const EXTENSION_SCHEMES = [
+  "chrome-extension:",
+  "moz-extension:",
+  "safari-web-extension:",
+  "safari-extension:",
+  "extension:",
+  "webkit-masked-url:",
+];
+
+function isExtensionCspReport(csp: Record<string, unknown>): boolean {
+  const blocked = typeof csp["blocked-uri"] === "string" ? csp["blocked-uri"].trim().toLowerCase() : "";
+  const source = typeof csp["source-file"] === "string" ? csp["source-file"].trim().toLowerCase() : "";
+  for (const val of [blocked, source]) {
+    if (!val) continue;
+    if (val.includes("migaku-public-data.migaku.com")) return true;
+    if (EXTENSION_SCHEMES.some((scheme) => val.startsWith(scheme))) return true;
+  }
+  return false;
+}
 
 function clip(v: unknown, n: number): string {
   return typeof v === "string" ? v.slice(0, n) : "";
@@ -20,7 +41,7 @@ function clip(v: unknown, n: number): string {
 export async function POST(request: NextRequest) {
   // The first hop nginx adds is the client; anything before it is caller-supplied.
   const ip = request.headers.get("x-forwarded-for")?.split(",").pop()?.trim() || "unknown";
-  if (!limiter(ip).allowed) return new NextResponse(null, { status: 429 });
+  if (!outerLimiter(ip).allowed) return new NextResponse(null, { status: 429 });
 
   const text = await request.text();
   if (text.length > MAX_BODY) return new NextResponse(null, { status: 413 });
@@ -34,6 +55,11 @@ export async function POST(request: NextRequest) {
   // CSP violation reports (report-uri in next.config.ts) arrive as { "csp-report": {…} }.
   const csp = body["csp-report"] as Record<string, unknown> | undefined;
   if (csp && typeof csp === "object") {
+    // Drop known browser-extension injections (e.g. Migaku fonts, Chrome extensions)
+    // silently without consuming the per-IP crash logging quota.
+    if (isExtensionCspReport(csp)) return new NextResponse(null, { status: 204 });
+    if (!logLimiter(ip).allowed) return new NextResponse(null, { status: 429 });
+
     console.error(
       "[csp-report]",
       JSON.stringify({
@@ -47,6 +73,8 @@ export async function POST(request: NextRequest) {
     );
     return new NextResponse(null, { status: 204 });
   }
+
+  if (!logLimiter(ip).allowed) return new NextResponse(null, { status: 429 });
 
   const report = {
     message: clip(body.message, 500),

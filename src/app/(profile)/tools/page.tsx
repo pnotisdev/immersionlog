@@ -4,7 +4,8 @@ import { absoluteUrl, breadcrumbs, JsonLd } from "@/lib/seo";
 import { TOOLS } from "@/lib/tools";
 
 const PATH = "/tools";
-const title = "Free Japanese practice tools";
+const title = "Japanese Practice Tools: Kana Quiz, Conjugation & Reading Speed";
+const heading = "Free Japanese practice tools";
 const description =
   "Free tools for learning Japanese: a hiragana and katakana quiz, a verb and adjective conjugation drill, grammar lists from N5 to N1 with spaced reviews, and a reading speed test.";
 
@@ -33,15 +34,22 @@ export default function ToolsPage() {
         ]}
       />
       <header>
-        <h1 className="text-2xl font-semibold sm:text-4xl">{title}</h1>
+        <h1 className="font-editorial text-3xl font-medium tracking-tight sm:text-4xl">{heading}</h1>
         <p className="mt-3 max-w-prose text-sm leading-relaxed text-muted-foreground">
-          Short drills for the parts of Japanese that reward repetition. They work without an account (grammar reviews need one
-          to remember your schedule). For what to do around
-          them, the{" "}
+          Short drills for the parts of Japanese that reward repetition. Everything works without an account (spaced grammar
+          reviews need one to remember your schedule). See the{" "}
           <Link href="/guide" className="text-primary hover:underline">
-            learning guide
-          </Link>{" "}
-          goes from kana to reading novels.
+            immersion guide
+          </Link>
+          , check{" "}
+          <Link href="/guide/how-many-hours" className="text-primary hover:underline">
+            how many hours Japanese takes
+          </Link>
+          , or read the{" "}
+          <Link href="/grammar-guide" className="text-primary hover:underline">
+            grammar course
+          </Link>
+          .
         </p>
       </header>
 
@@ -60,7 +68,7 @@ export default function ToolsPage() {
               {t.sample}
             </div>
             <div>
-              <h2 className="text-lg font-semibold group-hover:text-primary">{t.title}</h2>
+              <h2 className="text-lg font-medium group-hover:text-primary">{t.title}</h2>
               <p className="mt-1 text-sm text-muted-foreground">{t.description}</p>
             </div>
           </Link>

@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { Check, ChevronUp, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { proposePick, removePick, setPickStatus, toggleVote } from "@/actions/clubs";
+import { proposeListToClub, searchListsForClub } from "@/actions/lists";
 import type { MediaType, PickStatus } from "@/db/schema";
 import { MEDIA_TYPE_META } from "@/lib/media";
 import { mediaPath } from "@/lib/title-path";
@@ -44,6 +45,7 @@ export function ClubPicks({
   const [pending, startTransition] = useTransition();
   const [proposing, setProposing] = useState(false);
   const [q, setQ] = useState("");
+  const [fromList, setFromList] = useState(false);
 
   const current = picks.find((p) => p.status === "current");
   const proposed = picks.filter((p) => p.status === "proposed");
@@ -60,6 +62,14 @@ export function ClubPicks({
         router.refresh();
       }
     });
+
+  async function proposeFromList(listId: string) {
+    const res = await proposeListToClub(clubId, listId);
+    if (!res.ok) return res;
+    setProposing(false);
+    toast.success(res.data.added ? `Proposed ${res.data.added} title${res.data.added === 1 ? "" : "s"}` : "Those were all proposed already");
+    return res;
+  }
 
   return (
     <div className="grid gap-5">
@@ -167,8 +177,16 @@ export function ClubPicks({
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Propose something</DialogTitle>
-            <DialogDescription>Pick from your library. Add it there first if it&apos;s missing.</DialogDescription>
+            <DialogDescription>{fromList ? "The first ten titles of a list become proposals." : "Pick from your library. Add it there first if it's missing."}</DialogDescription>
           </DialogHeader>
+          <div className="flex gap-4 text-sm" role="group" aria-label="Where to pick from">
+            {[false, true].map((v) => (
+              <button key={String(v)} type="button" aria-pressed={fromList === v} onClick={() => setFromList(v)} className={fromList === v ? "font-medium text-foreground" : "text-muted-foreground hover:text-foreground"}>
+                {v ? "From a list" : "My library"}
+              </button>
+            ))}
+          </div>
+          {fromList ? <ListPicker pending={pending} onPick={(listId) => run(() => proposeFromList(listId))} /> : <>
           <Input autoFocus placeholder="Filter your library…" value={q} onChange={(e) => setQ(e.target.value)} />
           <ul className="grid max-h-80 gap-0.5 overflow-y-auto">
             {candidates.length === 0 && <li className="p-2 text-sm text-muted-foreground">Nothing matches.</li>}
@@ -200,9 +218,45 @@ export function ClubPicks({
               </li>
             ))}
           </ul>
+          </>}
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+function ListPicker({ pending, onPick }: { pending: boolean; onPick: (listId: string) => void }) {
+  const [q, setQ] = useState("");
+  const [lists, setLists] = useState<{ id: string; title: string; owner: string; itemCount: number }[] | null>(null);
+  useEffect(() => {
+    let stale = false;
+    const t = setTimeout(async () => {
+      const res = await searchListsForClub(q).catch(() => null);
+      if (!stale) setLists(res?.ok ? res.data : []);
+    }, 250);
+    return () => {
+      stale = true;
+      clearTimeout(t);
+    };
+  }, [q]);
+  return (
+    <>
+      <Input autoFocus placeholder="Search lists…" aria-label="Search lists" value={q} onChange={(e) => setQ(e.target.value)} />
+      <ul className="grid max-h-80 gap-0.5 overflow-y-auto">
+        {lists === null && <li className="p-2 text-sm text-muted-foreground">Loading lists…</li>}
+        {lists?.length === 0 && <li className="p-2 text-sm text-muted-foreground">No lists match.</li>}
+        {lists?.map((l) => (
+          <li key={l.id}>
+            <button type="button" disabled={pending} onClick={() => onPick(l.id)} className="w-full rounded-md p-2 text-left hover:bg-muted/50 disabled:opacity-50">
+              <span className="block truncate text-sm font-medium">{l.title}</span>
+              <span className="block text-xs text-muted-foreground">
+                {l.itemCount} titles · by {l.owner}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 
