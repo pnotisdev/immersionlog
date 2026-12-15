@@ -1,12 +1,12 @@
 "use client";
 
-import Image from "next/image";
 import type { CSSProperties } from "react";
 import { Check, Loader2, Plus } from "lucide-react";
 import { formatCompact } from "@/lib/format";
 import { MEDIA_TYPE_META } from "@/lib/media";
 import type { SearchResult } from "@/lib/sources";
-import { isVndbImage, Poster, shouldBypassImageOptimizer } from "@/components/media/poster";
+import { CoverImage } from "@/components/media/cover-image";
+import { Poster } from "@/components/media/poster";
 import { Button } from "@/components/ui/button";
 import { useAddToLibrary, useOpenMedia } from "./discover-tile";
 
@@ -43,13 +43,11 @@ export function Spotlight({
   return (
     <div className="relative isolate overflow-hidden rounded-2xl border border-border/60" style={tint ? ({ "--tint": tint } as CSSProperties) : undefined}>
       {item.coverUrl && (
-        <Image
+        <CoverImage
           src={item.coverUrl}
           alt=""
           fill
           sizes="240px"
-          unoptimized={shouldBypassImageOptimizer(item.coverUrl)}
-          referrerPolicy={isVndbImage(item.coverUrl) ? "no-referrer" : undefined}
           className="-z-10 scale-125 object-cover opacity-70 blur-2xl saturate-150 dark:opacity-50 dark:saturate-200"
         />
       )}

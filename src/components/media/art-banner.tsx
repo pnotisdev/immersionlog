@@ -1,8 +1,8 @@
-import Image from "next/image";
 import type { ReactNode } from "react";
 import type { ProfileBanner } from "@/lib/banner";
+import { needsNoReferrer, shouldBypassImageOptimizer } from "@/lib/image-hosts";
 import { cn } from "@/lib/utils";
-import { isVndbImage, shouldBypassImageOptimizer } from "./poster";
+import { CoverImage } from "./cover-image";
 
 /**
  * A profile header image, in one of three looks depending on what the art is
@@ -36,15 +36,14 @@ export function ArtBanner({
 }) {
   const { url, wide } = banner;
   const posClass = position === "top" ? "object-top" : position === "bottom" ? "object-bottom" : "object-center";
-  // Uploads are already a fixed-size WebP from our own route, and Google Books / VNDB covers
-  // bypass the optimizer (see poster.tsx); neither goes through /_next/image.
+  // Uploads are already a fixed-size WebP from our own route, and bypassed CDNs render directly.
   const unoptimized = url != null && (url.startsWith("/api/") || shouldBypassImageOptimizer(url));
-  const referrerPolicy = url != null && isVndbImage(url) ? ("no-referrer" as const) : undefined;
+  const referrerPolicy = url != null && needsNoReferrer(url) ? ("no-referrer" as const) : undefined;
 
   return (
     <div className={cn("relative h-36 overflow-hidden rounded-lg bg-surface-2 sm:h-56", className)}>
       {url && wide && (
-        <Image
+        <CoverImage
           src={url}
           alt=""
           fill
@@ -57,7 +56,7 @@ export function ArtBanner({
       )}
       {url && !wide && (
         <>
-          <Image
+          <CoverImage
             src={url}
             alt=""
             fill
@@ -70,7 +69,7 @@ export function ArtBanner({
           <div className="absolute inset-0 bg-black/20" />
           {/* The cover itself, crisp, letterboxed in its own colours. */}
           <div className="absolute inset-y-3 left-1/2 aspect-[2/3] -translate-x-1/2 overflow-hidden rounded-md shadow-2xl ring-1 ring-white/15 sm:inset-y-4">
-            <Image src={url} alt="" fill sizes="160px" unoptimized={unoptimized} referrerPolicy={referrerPolicy} className="object-cover" priority={priority} />
+            <CoverImage src={url} alt="" fill sizes="160px" unoptimized={unoptimized} referrerPolicy={referrerPolicy} className="object-cover" priority={priority} />
           </div>
         </>
       )}

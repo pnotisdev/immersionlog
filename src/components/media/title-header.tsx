@@ -1,9 +1,9 @@
-import Image from "next/image";
 import type { ReactNode } from "react";
 import type { MediaType } from "@/db/schema";
 import { isAdultCover } from "@/lib/adult-cover";
 import { AdultReveal } from "./adult-reveal";
-import { isVndbImage, Poster, shouldBypassImageOptimizer } from "./poster";
+import { CoverImage } from "./cover-image";
+import { Poster } from "./poster";
 
 /**
  * The top of a title's page, public (/titles/[slug]) and in-app (/media/[id]): the key art
@@ -42,25 +42,21 @@ export function TitleHeader({
       {art && (
         <div className="relative h-44 overflow-hidden rounded-2xl [mask-image:linear-gradient(to_bottom,black_45%,transparent)] sm:h-72">
           {art === banner ? (
-            <Image
+            <CoverImage
               src={banner!}
               alt=""
               fill
               priority
               sizes="(min-width: 1280px) 1280px, 100vw"
-              unoptimized={shouldBypassImageOptimizer(banner!)}
-              referrerPolicy={isVndbImage(banner!) ? "no-referrer" : undefined}
               className="object-cover"
             />
           ) : (
-            <Image
+            <CoverImage
               src={coverArt!}
               alt=""
               fill
               priority
               sizes="240px"
-              unoptimized={shouldBypassImageOptimizer(coverArt!)}
-              referrerPolicy={isVndbImage(coverArt!) ? "no-referrer" : undefined}
               className="scale-125 object-cover opacity-70 blur-2xl saturate-150 dark:opacity-35 dark:saturate-200"
             />
           )}

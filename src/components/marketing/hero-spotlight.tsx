@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import { useEffect, useState } from "react";
@@ -9,7 +8,8 @@ import type { MediaType } from "@/db/schema";
 import { formatClock, formatCompact, formatDuration } from "@/lib/format";
 import { MEDIA_TYPE_META } from "@/lib/media";
 import { cn } from "@/lib/utils";
-import { needsNoReferrer, Poster, shouldBypassImageOptimizer, Thumb } from "@/components/media/poster";
+import { CoverImage } from "@/components/media/cover-image";
+import { Poster, Thumb } from "@/components/media/poster";
 import { TypeDot } from "@/components/tracker/type-menu";
 
 export interface HeroSpotlightItem {
@@ -96,14 +96,12 @@ export function HeroSpotlight({ items }: { items: HeroSpotlightItem[] }) {
         style={item.tint ? ({ "--tint": item.tint } as CSSProperties) : undefined}
       >
         {item.coverUrl && (
-          <Image
+          <CoverImage
             src={item.coverUrl}
             alt=""
             fill
             sizes="480px"
             priority
-            unoptimized={shouldBypassImageOptimizer(item.coverUrl)}
-            referrerPolicy={needsNoReferrer(item.coverUrl) ? "no-referrer" : undefined}
             className="-z-10 scale-125 object-cover opacity-55 blur-2xl saturate-150 dark:opacity-35 dark:saturate-200"
           />
         )}

@@ -3,10 +3,9 @@ import { Bookmark, Heart, MessageCircle } from "lucide-react";
 import type { ListCard as ListCardData } from "@/lib/list-queries";
 import { listPath, VISIBILITY_META } from "@/lib/lists";
 import { cn } from "@/lib/utils";
-import { shouldBypassImageOptimizer, needsNoReferrer } from "@/components/media/poster";
+import { CoverImage } from "@/components/media/cover-image";
 import { Avatar } from "@/components/ranking/avatar";
 import { Badge } from "@/components/ui/badge";
-import Image from "next/image";
 
 /** Up to four covers side by side. Explicit ones arrive marked and blur like everywhere else. */
 export function CoverCollage({ covers, className }: { covers: ListCardData["covers"]; className?: string }) {
@@ -17,13 +16,11 @@ export function CoverCollage({ covers, className }: { covers: ListCardData["cove
         return (
           <div key={i} className="relative overflow-hidden bg-muted">
             {c?.url && (
-              <Image
+              <CoverImage
                 src={c.url}
                 alt=""
                 fill
                 sizes="100px"
-                unoptimized={shouldBypassImageOptimizer(c.url)}
-                referrerPolicy={needsNoReferrer(c.url) ? "no-referrer" : undefined}
                 className="object-cover"
               />
             )}

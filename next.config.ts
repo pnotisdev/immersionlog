@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { REMOTE_IMAGE_PATTERNS } from "./src/lib/image-hosts";
 
 const isDev = process.env.NODE_ENV !== "production";
 
@@ -81,58 +82,7 @@ const nextConfig: NextConfig = {
     // Restricted to the CDNs this app actually pulls media from (see src/lib/sources/*)
     // plus DiceBear (generated avatars, see scripts/seed-demo.ts). A wildcard hostname here
     // would let anyone proxy arbitrary third-party images through /_next/image.
-    remotePatterns: [
-      { protocol: "https", hostname: "s4.anilist.co" },
-      { protocol: "https", hostname: "t.vndb.org" },
-      { protocol: "https", hostname: "image.tmdb.org" },
-      { protocol: "https", hostname: "books.google.com" },
-      { protocol: "https", hostname: "cover.openbd.jp" }, // NDL Search books (covers via openBD)
-      { protocol: "https", hostname: "api.dicebear.com" },
-      // Paste-a-link importers (src/lib/sources/*.ts). Each host was checked against real
-      // cover URLs on 2026-09-23; importers drop covers on any other host.
-      { protocol: "https", hostname: "cdn.jiten.moe" },
-      { protocol: "https", hostname: "images.igdb.com" }, // Backloggd
-      { protocol: "https", hostname: "m.media-amazon.com" }, // Bookmeter (most covers)
-      { protocol: "https", hostname: "img.bookmeter.com" }, // Bookmeter (user-registered books)
-      { protocol: "https", hostname: "rimg.bookwalker.jp" },
-      { protocol: "https", hostname: "c.bookwalker.jp" },
-      { protocol: "https", hostname: "cmoa.akamaized.net" },
-      { protocol: "https", hostname: "www.cmoa.jp" },
-      { protocol: "https", hostname: "cdn-ak-img.shonenjumpplus.com" },
-      { protocol: "https", hostname: "i.ytimg.com" }, // YouTube thumbnails
-      { protocol: "https", hostname: "i.scdn.co" }, // Spotify podcast covers
-      { protocol: "https", hostname: "cdn.myanimelist.net" }, // Jikan / MyAnimeList covers
-      { protocol: "https", hostname: "img.dlsite.jp" }, // DLsite covers
-      { protocol: "https", hostname: "uploads.mangadex.org" }, // MangaDex covers
-      { protocol: "https", hostname: "*.pximg.net" }, // BOOTH & pixiv covers
-      { protocol: "https", hostname: "embed.pixiv.net" },
-      { protocol: "https", hostname: "melonbooks.akamaized.net" }, // Melonbooks covers
-      { protocol: "https", hostname: "www.melonbooks.co.jp" },
-      { protocol: "https", hostname: "ecdnimg.toranoana.jp" }, // Toranoana covers
-      { protocol: "https", hostname: "ecs.toranoana.jp" },
-      { protocol: "https", hostname: "pics.dmm.co.jp" }, // Erogamescape / DMM covers
-      { protocol: "https", hostname: "erogamescape.dyndns.org" },
-      { protocol: "https", hostname: "d1b14unh5d6w7g.cloudfront.net" }, // LearnNatively covers
-      { protocol: "https", hostname: "images-na.ssl-images-amazon.com" },
-      { protocol: "https", hostname: "learnnatively.com" },
-      // Podcast artwork CDNs (consolidated under Next.js 50-pattern cap)
-      { protocol: "https", hostname: "d3t3ozftmdmh3i.cloudfront.net" },
-      { protocol: "https", hostname: "d3ctxlq1ktw2nl.cloudfront.net" },
-      { protocol: "https", hostname: "images.transistor.fm" },
-      { protocol: "https", hostname: "cdn.rebuild.fm" },
-      { protocol: "https", hostname: "storage.buzzsprout.com" },
-      { protocol: "https", hostname: "megaphone.imgix.net" },
-      { protocol: "https", hostname: "image.simplecastcdn.com" },
-      { protocol: "https", hostname: "assets.pippa.io" },
-      { protocol: "https", hostname: "pbcdn1.podbean.com" },
-      { protocol: "https", hostname: "ssl-static.libsyn.com" },
-      { protocol: "https", hostname: "artwork.captivate.fm" },
-      { protocol: "https", hostname: "media.redcircle.com" },
-      { protocol: "https", hostname: "is1-ssl.mzstatic.com" },
-      { protocol: "https", hostname: "image.listen.style" },
-      { protocol: "https", hostname: "cdn.stand.fm" },
-      { protocol: "https", hostname: "substackcdn.com" },
-    ],
+    remotePatterns: [...REMOTE_IMAGE_PATTERNS],
   },
 };
 

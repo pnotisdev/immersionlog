@@ -21,7 +21,7 @@ interface Volume {
 function toResult(v: Volume, mediaType: "book" | "graded_reader"): SearchResult {
   const info = v.volumeInfo;
   const thumb = info.imageLinks?.thumbnail ?? info.imageLinks?.smallThumbnail ?? null;
-  const coverUrl = thumb ? thumb.replace(/^http:/, "https:").replace(/&edge=curl/, "") : null;
+  const coverUrl = thumb ? thumb.replace(/^http:/, "https:").replace(/&edge=curl/, "").replace(/&imgtk=[^&]+/, "") : null;
   const title = info.subtitle ? `${info.title}: ${info.subtitle}` : info.title;
   return {
     source: "google_books",

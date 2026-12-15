@@ -19,6 +19,7 @@ const COVER_HOSTS = new Set([
   "books.google.com",
   "cover.openbd.jp",
   "cdn.jiten.moe",
+  "images.ranobedb.org",
   "images.igdb.com",
   "m.media-amazon.com",
   "img.bookmeter.com",
