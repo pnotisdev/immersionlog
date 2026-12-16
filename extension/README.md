@@ -11,7 +11,7 @@ Track Japanese immersion from the browser toolbar or automatically while you wat
 
 - **Japanese-only YouTube tracking (v2.2):** a video is logged only when it's in Japanese, going by the language YouTube's auto-generated captions say is spoken. Without those, Japanese-only uploaded captions or a Japanese title or channel name count (`language.js`). Anything else is listed in the popup for a day as "Not logged: doesn't look Japanese", with a **Log anyway** button.
 
-Works in Firefox (128+) and Chromium browsers (Chrome, Edge, Brave, Vivaldi). Manifest V3, no build step, no dependencies.
+Works in Firefox (128+; the Firefox Add-ons package needs 140+, or 142+ on Android) and Chromium browsers (Chrome, Edge, Brave, Vivaldi). Manifest V3, no build step, no dependencies.
 
 ## Install
 
@@ -38,7 +38,7 @@ On immersionlog.com go to **Settings → Browser extension**, click **Create a c
 
 ## Security
 
-- **One origin.** The extension talks only to `https://immersionlog.com`: it's the only host permission and the only `connect-src` in its content security policy. No content scripts, no `<all_urls>`, no remote code, no `eval`.
+- **One origin.** The extension talks only to `https://immersionlog.com`: it's the only host permission and the only `connect-src` in its content security policy. Content scripts run only on the sites listed in `manifest.json`. No `<all_urls>`, no remote code, no `eval`.
 - **Minimal permissions.** `storage` (settings & key), `idle` / `alarms` (pause when AFK and flush checkpoints), `activeTab` / `scripting` (read or attach the tracker to the active tab only on click), and scoped `content_scripts` strictly limited to 9 immersion sites. No `<all_urls>`, no remote code, no analytics.
 - **A narrow key.** The connection key is not your password or your site session. It only works on the extension API (`/api/ext/*`) — start/stop/log time and read what the popup shows — and is refused everywhere else, including data export and settings. It's sent only in an `Authorization` header with cookies omitted, so websites can't make use of it. The server stores only a SHA-256 hash of it. Keys expire after 180 days without use and can be revoked any time.
 - **No HTML from outside.** Everything from the server or the tab reaches the popup as text (`textContent` / form values), never parsed as HTML.
@@ -59,4 +59,19 @@ cd extension && zip -r ../public/downloads/immersionlog-extension.zip . -x READM
 Pre-built store packages live in `extension/dist/`:
 
 - **Chrome Web Store** (`extension/dist/chrome-web-store.zip`): identical to the extension without `browser_specific_settings` in `manifest.json`. Upload at <https://chrome.google.com/webstore/devconsole> (\$5 one-time developer registration). Permissions justification: `storage` stores the user's connection key locally; `activeTab` reads the current tab URL/title only when the user clicks "Use this tab".
-- **Firefox Add-ons (AMO)** (`extension/dist/firefox-amo.zip`): includes `browser_specific_settings.gecko`. Upload at <https://addons.mozilla.org/developers/> (free). No remote code, no content scripts, no analytics.
+- **Firefox Add-ons (AMO)** (`extension/dist/firefox-amo.zip`): upload at <https://addons.mozilla.org/developers/> (free). No remote code, no analytics. Its `manifest.json` differs from the one here: no `service_worker` (Firefox uses `scripts`), Firefox 140+ / Android 142+ (the first versions with data collection consent), and it declares the data sent to immersionlog.com:
+  - `authenticationInfo`: the connection key.
+  - `browsingActivity`: links of the pages tracked.
+  - `websiteContent`: titles, channel names and Japanese YouTube captions.
+  - `websiteActivity`: active time, characters or pages read, and dictionary lookups.
+
+  Rebuild it with:
+
+  ```bash
+  cd extension && rm -rf /tmp/immersionlog-firefox && mkdir /tmp/immersionlog-firefox && cp -r *.js *.css popup.html icons /tmp/immersionlog-firefox/
+  jq 'del(.background.service_worker)
+    | .browser_specific_settings.gecko.strict_min_version = "140.0"
+    | .browser_specific_settings.gecko.data_collection_permissions.required = ["authenticationInfo", "browsingActivity", "websiteContent", "websiteActivity"]
+    | .browser_specific_settings.gecko_android.strict_min_version = "142.0"' manifest.json > /tmp/immersionlog-firefox/manifest.json
+  rm -f dist/firefox-amo.zip && (cd /tmp/immersionlog-firefox && zip -r - .) > dist/firefox-amo.zip
+  ```
