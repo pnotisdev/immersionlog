@@ -26,13 +26,13 @@ import { cn } from "@/lib/utils";
 import { Panel } from "@/components/layout/panel";
 import { GrammarActivity } from "@/components/grammar/grammar-activity";
 import { MonthCompare } from "@/components/progression/month-compare";
-import { Breakdown } from "@/components/reports/breakdown";
 import { DifficultyProfile } from "@/components/reports/difficulty-profile";
 import { Distribution } from "@/components/reports/distribution";
 import { PeriodTitles } from "@/components/reports/period-titles";
 import { RangeBar } from "@/components/reports/range-bar";
 import { ReadingSpeedChart } from "@/components/reports/reading-speed-chart";
 import { SessionDepth } from "@/components/reports/session-depth";
+import { CategorySplit } from "@/components/reports/split-bar";
 import { CategoryLegend, StackedBars } from "@/components/reports/stacked-bars";
 import { StatTile } from "@/components/reports/stat-tile";
 import { ActivityHeatmap } from "@/components/stats/activity-heatmap";
@@ -300,13 +300,10 @@ export default async function ReportsPage(props: PageProps<"/stats">) {
 
       {report.total > 0 && (
         <>
-          <Panel title="Where the time went">
-            <Breakdown total={report.total} categories={report.categories} types={report.types} titles={report.titles} />
-          </Panel>
-
-          <section className="grid gap-3">
+          <section className="grid gap-4">
             <h2 className="section-title">What you watched and read</h2>
-            <PeriodTitles sections={periodTitles} />
+            <CategorySplit total={report.total} categories={report.categories} />
+            <PeriodTitles sections={periodTitles} total={report.total} />
           </section>
 
           {/* Side by side, the same height, so neither leaves a hole beside the other. */}

@@ -10,6 +10,7 @@ import { mediaPath } from "@/lib/title-path";
 import { cn } from "@/lib/utils";
 import { CoverImage } from "@/components/media/cover-image";
 import { Poster } from "@/components/media/poster";
+import { pct } from "./split-bar";
 
 /** Below the big one, before "Show all": one row of covers, two of channels. */
 const POSTERS = 5;
@@ -24,7 +25,9 @@ const hasMore = (s: PeriodSection) => s.channels.length + s.titles.length > 1 ||
  * so the two cards of a row are always the same kind and line up; an odd one out takes the
  * full width, split down the same middle: art on the left, the rest on the right.
  */
-export function PeriodTitles({ sections }: { sections: PeriodSection[] }) {
+export function PeriodTitles({ sections, total }: { sections: PeriodSection[]; total: number }) {
+  // Of everything logged in the period; one lone type is always all of it.
+  const share = (s: PeriodSection) => (sections.length > 1 ? pct(s.seconds, total) : null);
   const groups = [sections.filter(hasMore), sections.filter((s) => !hasMore(s))];
   return (
     <div className="grid gap-4 lg:grid-cols-2">
@@ -32,11 +35,16 @@ export function PeriodTitles({ sections }: { sections: PeriodSection[] }) {
         group.map((s, i) => {
           const full = i === group.length - 1 && i % 2 === 0;
           const split = full && hasMore(s);
-          return s.type === "youtube" && s.channels.length > 0 ? <YouTubeCard key={s.type} section={s} full={full} split={split} /> : <TitleCard key={s.type} section={s} full={full} split={split} />;
+          return s.type === "youtube" && s.channels.length > 0 ? <YouTubeCard key={s.type} section={s} share={share(s)} full={full} split={split} /> : <TitleCard key={s.type} section={s} share={share(s)} full={full} split={split} />;
         }),
       )}
     </div>
   );
+}
+
+interface CardProps extends Layout {
+  section: PeriodSection;
+  share: string | null;
 }
 
 interface Layout {
@@ -49,7 +57,7 @@ function Card({ full, split, children }: Layout & { children: ReactNode }) {
 }
 
 /** The top of a card, the same height on all of them: the leading title's art behind its name, with the type's total. */
-function Lead({ section: s, count, art, blur, thumb, title, detail }: { section: PeriodSection; count: string | null; art: string | null; blur: boolean; thumb: ReactNode; title: ReactNode; detail: string | null }) {
+function Lead({ section: s, share, count, art, blur, thumb, title, detail }: { section: PeriodSection; share: string | null; count: string | null; art: string | null; blur: boolean; thumb: ReactNode; title: ReactNode; detail: string | null }) {
   return (
     <div className="relative isolate flex h-48 flex-col justify-between overflow-hidden p-4 text-white lg:h-auto lg:min-h-48" style={{ background: typeColor(s.type) }}>
       {art && <CoverImage src={art} alt="" fill sizes="(min-width: 1024px) 480px, 100vw" className={cn("-z-20 object-cover", blur && "scale-125 blur-xl")} />}
@@ -60,7 +68,10 @@ function Lead({ section: s, count, art, blur, thumb, title, detail }: { section:
           {s.label}
           {count && <span className="text-xs font-normal text-white/75">{count}</span>}
         </h3>
-        <span className="font-semibold tabular-nums">{formatDuration(s.seconds)}</span>
+        <span className="shrink-0 font-semibold tabular-nums">
+          {formatDuration(s.seconds)}
+          {share && <span className="font-normal text-white/80"> · {share}</span>}
+        </span>
       </div>
       <div className="flex min-w-0 items-end gap-3">
         {thumb && <div className="w-[68px] shrink-0">{thumb}</div>}
@@ -73,7 +84,7 @@ function Lead({ section: s, count, art, blur, thumb, title, detail }: { section:
   );
 }
 
-function TitleCard({ section: s, full, split }: { section: PeriodSection } & Layout) {
+function TitleCard({ section: s, share, full, split }: CardProps) {
   const [all, setAll] = useState(false);
   const [top, ...rest] = s.titles;
   const shown = all ? rest : rest.slice(0, POSTERS);
@@ -81,6 +92,7 @@ function TitleCard({ section: s, full, split }: { section: PeriodSection } & Lay
     <Card full={full} split={split}>
       <Lead
         section={s}
+        share={share}
         count={s.titles.length > 1 ? pluralize(s.titles.length, "title") : null}
         art={top?.bannerUrl ?? top?.coverUrl ?? null}
         blur={!top?.bannerUrl}
@@ -108,7 +120,7 @@ function TitleCard({ section: s, full, split }: { section: PeriodSection } & Lay
   );
 }
 
-function YouTubeCard({ section: s, full, split }: { section: PeriodSection } & Layout) {
+function YouTubeCard({ section: s, share, full, split }: CardProps) {
   const [all, setAll] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [top, ...rest] = s.channels;
@@ -121,6 +133,7 @@ function YouTubeCard({ section: s, full, split }: { section: PeriodSection } & L
     <Card full={full} split={split}>
       <Lead
         section={s}
+        share={share}
         count={pluralize(s.channels.length, "channel")}
         art={top.coverUrl}
         blur

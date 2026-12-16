@@ -3,20 +3,15 @@
 import Link from "next/link";
 import { useState } from "react";
 import type { MediaType } from "@/db/schema";
-import { CATEGORY_META, CATEGORY_ORDER, typeColor, type Category } from "@/lib/categories";
+import { CATEGORY_META, typeColor, type Category } from "@/lib/categories";
 import { formatDuration, pluralize } from "@/lib/format";
 import { MEDIA_TYPE_META } from "@/lib/media";
 import type { TitleTotal } from "@/lib/report";
 import { mediaPath } from "@/lib/title-path";
 import { cn } from "@/lib/utils";
+import { pct, SplitBar } from "./split-bar";
 
 type Tab = "categories" | "types" | "titles";
-
-function pct(part: number, total: number) {
-  if (total <= 0) return "0%";
-  const p = (part / total) * 100;
-  return p > 0 && p < 1 ? "<1%" : `${Math.round(p)}%`;
-}
 
 /**
  * Where the time went, Toggl's project table for immersion: a thin segmented bar of
@@ -37,7 +32,6 @@ export function Breakdown({
 }) {
   const [tab, setTab] = useState<Tab>("categories");
   const [showAll, setShowAll] = useState(false);
-  const segments = CATEGORY_ORDER.map((c) => categories.find((x) => x.category === c)).filter(Boolean) as typeof categories;
 
   const rows =
     tab === "categories"
@@ -106,17 +100,7 @@ export function Breakdown({
         </div>
       </div>
 
-      {/* The whole, split: thin, no text — the rows below carry the figures. */}
-      <div className="flex h-2 w-full gap-0.5 overflow-hidden rounded-full" role="img" aria-label="Share of time by category">
-        {segments.map((s) => (
-          <div
-            key={s.category}
-            className="h-full first:rounded-l-full last:rounded-r-full"
-            style={{ width: `${(s.seconds / total) * 100}%`, background: CATEGORY_META[s.category].color }}
-            title={`${CATEGORY_META[s.category].label}: ${pct(s.seconds, total)}`}
-          />
-        ))}
-      </div>
+      <SplitBar total={total} categories={categories} />
 
       <table className="w-full text-sm">
         <thead>
