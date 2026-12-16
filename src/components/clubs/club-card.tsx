@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Globe, Lock, Users } from "lucide-react";
 import type { ClubVisibility } from "@/db/schema";
+import { getT } from "@/lib/i18n/server";
 import { Badge } from "@/components/ui/badge";
 
 export interface ClubCardData {
@@ -14,7 +15,8 @@ export interface ClubCardData {
   role?: "owner" | "member";
 }
 
-export function ClubCard({ club }: { club: ClubCardData }) {
+export async function ClubCard({ club }: { club: ClubCardData }) {
+  const tr = await getT();
   return (
     <Link
       href={`/clubs/${club.id}`}
@@ -27,7 +29,7 @@ export function ClubCard({ club }: { club: ClubCardData }) {
         )}
         <span className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-sm bg-background/90 px-2 py-0.5 text-[10px] font-medium">
           {club.visibility === "private" ? <Lock className="size-3" /> : <Globe className="size-3" />}
-          {club.visibility === "private" ? "Private" : "Public"}
+          {club.visibility === "private" ? tr("Private") : tr("Public")}
         </span>
       </div>
       <div className="flex flex-1 flex-col gap-2 p-3">
@@ -35,7 +37,7 @@ export function ClubCard({ club }: { club: ClubCardData }) {
           <h3 className="font-medium leading-tight group-hover:underline">{club.name}</h3>
           {club.role && (
             <Badge variant="outline" className="shrink-0 text-[10px]">
-              {club.role === "owner" ? "Owner" : "Member"}
+              {club.role === "owner" ? tr("Owner") : tr("Member")}
             </Badge>
           )}
         </div>

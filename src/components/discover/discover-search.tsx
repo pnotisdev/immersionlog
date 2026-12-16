@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { Link2, Loader2, Search } from "lucide-react";
 import { toast } from "sonner";
 import { openMediaFromUrl } from "@/actions/discover";
+import { useT } from "@/lib/i18n/client";
 import { MEDIA_TYPE_META } from "@/lib/media";
 import type { MediaType } from "@/db/schema";
 import { useMediaSearch } from "@/lib/use-media-search";
@@ -20,6 +21,7 @@ const TYPES: MediaType[] = ["anime", "manga", "visual_novel", "light_novel", "bo
  * the search box: as a row of tabs it read as a second copy of DiscoverNav below it.
  */
 export function DiscoverSearch() {
+  const tr = useT();
   const [type, setType] = useState<MediaType>("anime");
   const [q, setQ] = useState("");
   const query = q.trim();
@@ -33,23 +35,23 @@ export function DiscoverSearch() {
     startOpening(async () => {
       const res = await openMediaFromUrl(query).catch(() => null);
       if (res?.ok) router.push(res.data.path);
-      else toast.error(res?.error ?? "Could not open that link");
+      else toast.error(tr(res?.error ?? "Could not open that link"));
     });
   }
 
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-h1 font-semibold text-foreground">Discover</h1>
+        <h1 className="text-h1 font-semibold text-foreground">{tr("Discover")}</h1>
         <div className="flex w-full rounded-sm border bg-card transition-colors focus-within:border-ring sm:w-[480px]">
           <Select value={type} onValueChange={(v) => v && setType(v as MediaType)}>
-            <SelectTrigger aria-label="What to search" className="shrink-0 rounded-r-none border-0 border-r bg-transparent dark:bg-transparent">
-              <SelectValue>{(v: MediaType) => MEDIA_TYPE_META[v].label}</SelectValue>
+            <SelectTrigger aria-label={tr("What to search")} className="shrink-0 rounded-r-none border-0 border-r bg-transparent dark:bg-transparent">
+              <SelectValue>{(v: MediaType) => tr(MEDIA_TYPE_META[v].label)}</SelectValue>
             </SelectTrigger>
             <SelectContent>
               {TYPES.map((t) => (
                 <SelectItem key={t} value={t}>
-                  {MEDIA_TYPE_META[t].label}
+                  {tr(MEDIA_TYPE_META[t].label)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -64,8 +66,8 @@ export function DiscoverSearch() {
               value={q}
               onChange={(e) => setQ(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && isUrl && openUrl()}
-              placeholder={`Search ${MEDIA_TYPE_META[type].label.toLowerCase()}, or paste a link…`}
-              aria-label="Search titles"
+              placeholder={tr("Search {type}, or paste a link…", { type: tr.inline(tr(MEDIA_TYPE_META[type].label)) })}
+              aria-label={tr("Search titles")}
               className="h-9 w-full bg-transparent pr-4 pl-9 text-sm outline-none"
             />
           </div>
@@ -80,7 +82,7 @@ export function DiscoverSearch() {
           className="flex w-full items-center gap-2 rounded-sm border border-border bg-card px-3 py-2 text-left text-sm outline-none hover:border-primary focus-visible:border-ring disabled:opacity-60"
         >
           <Link2 className="size-4 shrink-0 text-muted-foreground" />
-          {opening ? "Opening…" : "Open this title"}
+          {opening ? tr("Opening…") : tr("Open this title")}
           <span className="truncate text-xs text-muted-foreground">AniList, VNDB, MangaDex, BOOK☆WALKER, Syosetu and more</span>
         </button>
       )}
@@ -95,7 +97,7 @@ export function DiscoverSearch() {
         </div>
       )}
       {!isUrl && query.length >= 2 && !loading && visible.length === 0 && !visibleWarning && (
-        <p className="text-sm text-muted-foreground">No results for “{query}”.</p>
+        <p className="text-sm text-muted-foreground">{tr("No results for “{query}”.", { query })}</p>
       )}
     </div>
   );

@@ -5,7 +5,9 @@ import { Link2 } from "lucide-react";
 import { toast } from "sonner";
 import { addFromUrl, previewImport, type PreviewResult } from "@/actions/import";
 import { ENTRY_STATUSES, type MediaType } from "@/db/schema";
-import { MEDIA_TYPE_META, PICKABLE_MEDIA_TYPES, SOURCE_LABELS, UNIT_LABELS } from "@/lib/media";
+import { useT } from "@/lib/i18n/client";
+import type { Translate } from "@/lib/i18n";
+import { MEDIA_TYPE_META, PICKABLE_MEDIA_TYPES, SOURCE_LABELS } from "@/lib/media";
 import { matchImporterHost } from "@/lib/sources/hosts";
 import type { SearchResult } from "@/lib/sources/types";
 import { Button } from "@/components/ui/button";
@@ -14,7 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DetailsList } from "@/components/media/details-list";
 
-const TYPE_ITEMS: Record<string, string> = Object.fromEntries(PICKABLE_MEDIA_TYPES.map((t) => [t, MEDIA_TYPE_META[t].label]));
+const typeItems = (tr: Translate): Record<string, string> => Object.fromEntries(PICKABLE_MEDIA_TYPES.map((type) => [type, tr(MEDIA_TYPE_META[type].label)]));
 
 /** Looks like a pasted link rather than a search query. */
 export function looksLikeUrl(s: string): boolean {
@@ -30,6 +32,7 @@ export function supportedSourcesLine(type: MediaType): string | null {
 
 /** The "BookWalker link detected" / "not supported yet" line under a URL input. */
 export function LinkHint({ url }: { url: string }) {
+  const tr = useT();
   if (!looksLikeUrl(url)) return null;
   const source = matchImporterHost(url);
   return (
@@ -37,11 +40,9 @@ export function LinkHint({ url }: { url: string }) {
       {source ? (
         <>
           <Link2 className="mr-1 inline size-3" />
-          {SOURCE_LABELS[source]} link detected
+          {tr("{x} link detected", { x: SOURCE_LABELS[source] })}
         </>
-      ) : (
-        "This site isn't supported yet. You can still add it manually."
-      )}
+      ) : (tr("This site isn't supported yet. You can still add it manually."))}
     </p>
   );
 }
@@ -64,6 +65,7 @@ export function LinkImport({
   /** Called with whatever was scraped when the user should finish by hand. */
   onFallback?: (partial: Partial<SearchResult>) => void;
 }) {
+  const tr = useT();
   const [pending, startTransition] = useTransition();
   const [volume, setVolume] = useState("");
   const [preview, setPreview] = useState<{ key: string; res: PreviewResult } | null>(null);
@@ -90,10 +92,10 @@ export function LinkImport({
       const mediaType = typeOverride ?? result.mediaType;
       const res = await addFromUrl(trimmed, { hintType: type, volume: volumeNumber, status, typeOverride: mediaType });
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(tr(res.error));
         return;
       }
-      toast.success(`Added “${result.title}”`);
+      toast.success(tr("Added “{title}”", { title: result.title }));
       onAdded({ mediaItemId: res.data.mediaItemId, slug: res.data.slug, title: result.title, mediaType });
     });
   }
@@ -105,12 +107,12 @@ export function LinkImport({
       <div className="flex flex-wrap items-end gap-2">
         {source === "bookwalker" && (
           <div className="grid w-28 gap-1.5">
-            <Label htmlFor="import-volume">Volume (optional)</Label>
+            <Label htmlFor="import-volume">{tr("Volume (optional)")}</Label>
             <Input id="import-volume" type="number" min={1} max={9999} value={volume} onChange={(e) => setVolume(e.target.value)} />
           </div>
         )}
         <Button type="button" variant="outline" onClick={read} disabled={pending}>
-          {pending && !current ? "Reading…" : current ? "Read again" : `Read ${SOURCE_LABELS[source]} link`}
+          {pending && !current ? tr("Reading…") : current ? tr("Read again") : tr("Read {x} link", { x: SOURCE_LABELS[source] })}
         </Button>
       </div>
 
@@ -120,7 +122,7 @@ export function LinkImport({
           {onFallback && (
             <div>
               <Button type="button" size="sm" variant="ghost" onClick={() => onFallback(current.partial ?? {})}>
-                Add it manually instead
+                {tr("Add it manually instead")}
               </Button>
             </div>
           )}
@@ -156,6 +158,7 @@ function ImportPreview({
   onAdd: () => void;
   pending: boolean;
 }) {
+  const tr = useT();
   const details = (r.metadata?.details ?? {}) as Record<string, string>;
   return (
     <div className="grid gap-3 rounded-md border p-2">
@@ -171,7 +174,7 @@ function ImportPreview({
             {r.title}
           </div>
           <div className="truncate text-xs text-muted-foreground">
-            {[r.titleNative, r.year, SOURCE_LABELS[r.source], r.totalAmount && r.totalUnit ? `${r.totalAmount.toLocaleString()} ${UNIT_LABELS[r.totalUnit]}` : null]
+            {[r.titleNative, r.year, SOURCE_LABELS[r.source], r.totalAmount && r.totalUnit ? tr.amount(r.totalAmount, r.totalUnit) : null]
               .filter(Boolean)
               .join(" · ")}
           </div>
@@ -186,7 +189,7 @@ function ImportPreview({
       )}
       {Object.keys(details).length > 0 && (
         <details className="text-xs">
-          <summary className="cursor-pointer text-muted-foreground select-none">Details</summary>
+          <summary className="cursor-pointer text-muted-foreground select-none">{tr("Details")}</summary>
           <div className="pt-2">
             <DetailsList details={details} />
           </div>
@@ -194,22 +197,22 @@ function ImportPreview({
       )}
       <div className="flex items-end justify-between gap-3">
         <div className="grid w-40 gap-1.5">
-          <Label htmlFor="import-type">Add as</Label>
-          <Select items={TYPE_ITEMS} value={mediaType} onValueChange={(v) => onTypeChange(v as MediaType)}>
+          <Label htmlFor="import-type">{tr("Add as")}</Label>
+          <Select items={typeItems(tr)} value={mediaType} onValueChange={(v) => onTypeChange(v as MediaType)}>
             <SelectTrigger id="import-type" className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {PICKABLE_MEDIA_TYPES.map((t) => (
                 <SelectItem key={t} value={t}>
-                  {MEDIA_TYPE_META[t].label}
+                  {tr(MEDIA_TYPE_META[t].label)}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </div>
         <Button type="button" onClick={onAdd} disabled={pending}>
-          {pending ? "Adding…" : "Add"}
+          {pending ? tr("Adding…") : tr("Add")}
         </Button>
       </div>
     </div>

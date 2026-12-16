@@ -3,6 +3,8 @@
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { clearDifficultyVote, setDifficultyVote } from "@/actions/difficulty";
+import { useT } from "@/lib/i18n/client";
+import { rich } from "@/lib/i18n/rich";
 import { cn } from "@/lib/utils";
 
 const LABELS = ["Very easy", "Easy", "Just right", "Hard", "Very hard"] as const;
@@ -19,6 +21,7 @@ export function DifficultyVote({
   initialCount: number;
   initialVote: number | null;
 }) {
+  const t = useT();
   const [average, setAverage] = useState(initialAverage);
   const [count, setCount] = useState(initialCount);
   const [vote, setVote] = useState(initialVote);
@@ -51,7 +54,7 @@ export function DifficultyVote({
         setAverage(prevAverage);
         setCount(prevCount);
         setVote(prevVote);
-        toast.error(res.error);
+        toast.error(t(res.error));
       }
     });
   }
@@ -59,7 +62,8 @@ export function DifficultyVote({
   return (
     <div>
       <div className="flex flex-wrap gap-1.5">
-        {LABELS.map((label, i) => {
+        {LABELS.map((english, i) => {
+          const label = t(english);
           const value = i + 1;
           const active = vote === value;
           return (
@@ -74,7 +78,7 @@ export function DifficultyVote({
                 active ? "border-primary bg-accent text-accent-foreground" : "border-border text-muted-foreground hover:border-foreground/30 hover:text-foreground",
               )}
             >
-              {label}
+              {t(label)}
             </button>
           );
         })}
@@ -82,11 +86,11 @@ export function DifficultyVote({
       <p className="mt-2 text-xs text-muted-foreground">
         {count > 0 ? (
           <>
-            <span className="font-medium text-foreground">{average!.toFixed(1)}/5</span> · {count} vote{count === 1 ? "" : "s"}
+            {rich(t("<s>{value}/5</s> · {n} vote|<s>{value}/5</s> · {n} votes", { value: average!.toFixed(1), n: count }), {
+              s: (c) => <span className="font-medium text-foreground">{c}</span>,
+            })}
           </>
-        ) : (
-          "No votes yet — be the first."
-        )}
+        ) : (t("No votes yet — be the first."))}
       </p>
     </div>
   );

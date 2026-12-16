@@ -1,6 +1,8 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Compass } from "lucide-react";
 import { ENTRY_STATUSES, MEDIA_TYPES, type EntryStatus, type MediaType } from "@/db/schema";
+import { getT } from "@/lib/i18n/server";
 import { getLibrary } from "@/lib/queries";
 import { requireUser } from "@/lib/session";
 import { getLibraryPicks } from "@/lib/view-models";
@@ -11,9 +13,12 @@ import { AddMediaDialog } from "@/components/library/add-media-dialog";
 import { BulkImportDialog } from "@/components/library/bulk-import-dialog";
 import { LibraryBrowser } from "@/components/library/library-browser";
 
-export const metadata = { title: "Library" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT())("Library") };
+}
 
 export default async function LibraryPage(props: PageProps<"/library">) {
+  const t = await getT();
   const user = await requireUser();
   const sp = await props.searchParams;
   const statusParam = str(sp.status);
@@ -31,12 +36,12 @@ export default async function LibraryPage(props: PageProps<"/library">) {
   return (
     <div>
       <PageHeader
-        title="Library"
-        description={`${total} title${total === 1 ? "" : "s"} tracked`}
+        title={t("Library")}
+        description={t("{n} title tracked|{n} titles tracked", { n: total })}
         actions={
           <>
             <Button render={<Link href="/discover" />} nativeButton={false} variant="outline">
-              <Compass /> Discover
+              <Compass /> {t("Discover")}
             </Button>
             <BulkImportDialog defaultOpen={openImport} />
             <AddMediaDialog />
@@ -52,10 +57,10 @@ export default async function LibraryPage(props: PageProps<"/library">) {
         quickLog={{ entries, tz }}
         emptyState={
           <EmptyState
-            title="Your library is empty."
+            title={t("Your library is empty.")}
             action={
               <Button render={<Link href="/discover" />} nativeButton={false} variant="ghost" size="sm">
-                <Compass /> Browse popular titles
+                <Compass /> {t("Browse popular titles")}
               </Button>
             }
           />

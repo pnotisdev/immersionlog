@@ -6,6 +6,7 @@ import { History, Pause, Play, Square, Timer, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { discardTimer, pauseTimer, resumeTimer, startTimer } from "@/actions/sessions";
 import type { MediaType, Unit } from "@/db/schema";
+import { useT } from "@/lib/i18n/client";
 import { formatClock } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { MEDIA_TYPE_META, activityVerb } from "@/lib/media";
@@ -66,6 +67,7 @@ function FixedItemCard({
   mediaItemId: string;
   mediaType: MediaType;
 }) {
+  const t = useT();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [logOpen, setLogOpen] = useState(false);
@@ -73,7 +75,7 @@ function FixedItemCard({
   function start() {
     startTransition(async () => {
       const res = await startTimer({ mediaItemId, mediaType, label: null });
-      if (!res.ok) toast.error(res.error);
+      if (!res.ok) toast.error(t(res.error));
       else router.refresh();
     });
   }
@@ -83,19 +85,19 @@ function FixedItemCard({
 
   return (
     <TimerShell>
-      <ShellHeading title="Log a session" hint={`Time it live, or add what you ${verb} earlier.`} />
+      <ShellHeading title={t("Log a session")} hint={t("Time it live, or add what you {verb} earlier.", { verb })} />
       <div className="flex flex-wrap gap-2 sm:ml-auto">
         <Button size="lg" onClick={start} disabled={pending} className="flex-1 sm:flex-none">
-          <Play /> {pending ? "Starting…" : "Start timer"}
+          <Play /> {pending ? t("Starting…") : t("Start timer")}
         </Button>
         <Button size="lg" variant="outline" onClick={() => setLogOpen(true)} className="flex-1 sm:flex-none">
-          <History /> Log what you {verb}
+          <History /> {t("Log what you {verb}", { verb })}
         </Button>
       </div>
       <SessionDialog
         open={logOpen}
         onOpenChange={setLogOpen}
-        description="Forgot to start the timer? Backdate it here."
+        description={t("Forgot to start the timer? Backdate it here.")}
         entries={entries}
         tz={tz}
         initial={{ mediaItemId, mediaType }}
@@ -125,6 +127,7 @@ function TimerShell({ children, live = false }: { children: React.ReactNode; liv
 }
 
 function ShellHeading({ title, hint }: { title: string; hint: string }) {
+  const t = useT();
   return (
     <div className="flex shrink-0 items-center gap-3">
       <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-accent text-accent-foreground">
@@ -132,7 +135,7 @@ function ShellHeading({ title, hint }: { title: string; hint: string }) {
       </span>
       <div className="min-w-0">
         <p className="text-h3 font-semibold">{title}</p>
-        <p className="text-meta text-dim">{hint}</p>
+        <p className="text-meta text-dim">{t(hint)}</p>
       </div>
     </div>
   );
@@ -144,6 +147,7 @@ function ShellHeading({ title, hint }: { title: string; hint: string }) {
  * escape hatch for backdating a session instead of timing it live.
  */
 function IdleTimer({ entries, tz }: { entries: LibraryPick[]; tz: string }) {
+  const t = useT();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [logOpen, setLogOpen] = useState(false);
@@ -157,30 +161,30 @@ function IdleTimer({ entries, tz }: { entries: LibraryPick[]; tz: string }) {
   function start() {
     startTransition(async () => {
       const res = await startTimer({ mediaItemId: pick.mediaItemId, mediaType: pick.mediaType, label: pick.label });
-      if (!res.ok) toast.error(res.error);
+      if (!res.ok) toast.error(t(res.error));
       else router.refresh();
     });
   }
 
   return (
     <TimerShell>
-      <ShellHeading title="Start a session" hint="Pick what you're about to read, watch or listen to." />
+      <ShellHeading title={t("Start a session")} hint={t("Pick what you're about to read, watch or listen to.")} />
       <div className="min-w-0 flex-1">
         <ItemPicker entries={entries} value={pick} onChange={setPick} idPrefix="timer" hideLabel />
       </div>
       <div className="flex shrink-0 gap-2 sm:self-start">
         <Button size="lg" onClick={start} disabled={pending} className="flex-1 sm:flex-none">
-          <Play /> Start timer
+          <Play /> {t("Start timer")}
         </Button>
         <Button size="lg" variant="outline" onClick={() => setLogOpen(true)} className="flex-1 sm:flex-none">
-          <History /> Log past session
+          <History /> {t("Log past session")}
         </Button>
       </div>
 
       <SessionDialog
         open={logOpen}
         onOpenChange={setLogOpen}
-        description="Backdate a session instead of timing it live."
+        description={t("Backdate a session instead of timing it live.")}
         entries={entries}
         tz={tz}
         initial={
@@ -193,17 +197,18 @@ function IdleTimer({ entries, tz }: { entries: LibraryPick[]; tz: string }) {
 }
 
 function RunningTimer({ timer }: { timer: ActiveTimerView }) {
+  const t = useT();
   const router = useRouter();
   const elapsed = useElapsed(timer);
   const paused = timer.pausedAt !== null;
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
-  const what = timer.title ?? timer.label ?? MEDIA_TYPE_META[timer.mediaType].label;
+  const what = timer.title ?? timer.label ?? t(MEDIA_TYPE_META[timer.mediaType].label);
 
   function togglePause() {
     startTransition(async () => {
       const res = paused ? await resumeTimer() : await pauseTimer();
-      if (!res.ok) toast.error(res.error);
+      if (!res.ok) toast.error(t(res.error));
       router.refresh();
     });
   }
@@ -211,9 +216,9 @@ function RunningTimer({ timer }: { timer: ActiveTimerView }) {
   function discard() {
     startTransition(async () => {
       const res = await discardTimer();
-      if (!res.ok) toast.error(res.error);
+      if (!res.ok) toast.error(t(res.error));
       else {
-        toast("Timer discarded");
+        toast(t("Timer discarded"));
         router.refresh();
       }
     });
@@ -230,7 +235,7 @@ function RunningTimer({ timer }: { timer: ActiveTimerView }) {
           <div className="min-w-0">
             <div className="truncate text-base font-semibold">{what}</div>
             <div className="text-xs text-muted-foreground">
-              {paused ? "Paused" : MEDIA_TYPE_META[timer.mediaType].label}
+              {paused ? t("Paused") : t(MEDIA_TYPE_META[timer.mediaType].label)}
             </div>
           </div>
         </div>
@@ -239,12 +244,12 @@ function RunningTimer({ timer }: { timer: ActiveTimerView }) {
         </div>
         <div className="flex w-full gap-2 sm:w-auto">
           <Button variant="outline" onClick={togglePause} disabled={pending} className="flex-1 sm:flex-none">
-            {paused ? <Play /> : <Pause />} {paused ? "Resume" : "Pause"}
+            {paused ? <Play /> : <Pause />} {paused ? t("Resume") : t("Pause")}
           </Button>
           <Button onClick={() => setOpen(true)} className="flex-1 sm:flex-none">
-            <Square /> Stop
+            <Square /> {t("Stop")}
           </Button>
-          <Button variant="ghost" size="icon" aria-label="Discard timer" onClick={discard} disabled={pending}>
+          <Button variant="ghost" size="icon" aria-label={t("Discard timer")} onClick={discard} disabled={pending}>
             <Trash2 />
           </Button>
         </div>

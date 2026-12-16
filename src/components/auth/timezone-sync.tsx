@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
+import { useT } from "@/lib/i18n/client";
 
 const COOKIE_NAME = "il-pending-tz";
 const PROMPTED_KEY = "il-tz-prompted";
@@ -28,6 +29,7 @@ function clearPendingTzCookie() {
  */
 export function TimezoneSync({ currentTimezone }: { currentTimezone: string }) {
   const router = useRouter();
+  const t = useT();
 
   useEffect(() => {
     const browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -42,8 +44,8 @@ export function TimezoneSync({ currentTimezone }: { currentTimezone: string }) {
       const targetTz = pendingTz !== "UTC" && pendingTz !== "Etc/UTC" ? pendingTz : browserTz;
       void authClient.updateUser({ timezone: targetTz }).then((res) => {
         if (!res?.error) {
-          toast.success(`Timezone set to ${targetTz}`, {
-            description: "You can change this any time in Settings.",
+          toast.success(t("Timezone set to {tz}", { tz: targetTz }), {
+            description: t("You can change this any time in Settings."),
           });
           router.refresh();
         }
@@ -58,24 +60,24 @@ export function TimezoneSync({ currentTimezone }: { currentTimezone: string }) {
       return;
     }
 
-    toast("Your timezone is set to UTC", {
-      description: `Switch to ${browserTz} so daily streaks line up with your local day?`,
+    toast(t("Your timezone is set to UTC"), {
+      description: t("Switch to {tz} so daily streaks line up with your local day?", { tz: browserTz }),
       duration: 12_000,
       action: {
-        label: "Switch",
+        label: t("Switch"),
         onClick: () => {
           void authClient.updateUser({ timezone: browserTz }).then((res) => {
             if (res?.error) {
-              toast.error(res.error.message ?? "Could not update timezone");
+              toast.error(t(res.error.message ?? "Could not update timezone"));
               return;
             }
-            toast.success(`Timezone updated to ${browserTz}`);
+            toast.success(t("Timezone updated to {tz}", { tz: browserTz }));
             router.refresh();
           });
         },
       },
     });
-  }, [currentTimezone, router]);
+  }, [currentTimezone, router, t]);
 
   return null;
 }

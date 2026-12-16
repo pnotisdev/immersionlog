@@ -1,5 +1,7 @@
 "use client";
 
+import { formatDurationInput } from "@/lib/duration-parse";
+import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -7,9 +9,8 @@ import { Label } from "@/components/ui/label";
 /** Common session lengths — covers a single episode/chapter/short read through a longer sit-down. */
 const PRESETS_MINUTES = [5, 15, 20, 25, 30, 45, 60, 90];
 
-function presetLabel(m: number): string {
-  if (m < 60) return `${m}m`;
-  return m % 60 === 0 ? `${m / 60}h` : `${Math.floor(m / 60)}h${m % 60}m`;
+function presetLabel(m: number, locale: "en" | "ja"): string {
+  return formatDurationInput(m * 60, locale).replace(" ", "");
 }
 
 function fromMinutes(total: number): { hours: string; minutes: string } {
@@ -25,7 +26,7 @@ export function DurationInput({
   hours,
   minutes,
   onChange,
-  label = "Duration",
+  label,
   typicalMinutes,
   showPresets = true,
 }: {
@@ -38,6 +39,7 @@ export function DurationInput({
   /** Off where the value can only shrink (trimming a timer), so a preset could only mislead. */
   showPresets?: boolean;
 }) {
+  const t = useT();
   const totalMinutes = (Number(hours) || 0) * 60 + (Number(minutes) || 0);
   const presets =
     typicalMinutes && !PRESETS_MINUTES.includes(typicalMinutes)
@@ -46,7 +48,7 @@ export function DurationInput({
 
   return (
     <div className="grid gap-1.5">
-      <Label>{label}</Label>
+      <Label>{label ?? t("Duration")}</Label>
       {showPresets && (
         <div className="flex flex-wrap gap-1.5">
           {presets.map((m) => {
@@ -66,8 +68,8 @@ export function DurationInput({
                       : "hover:bg-muted",
                 )}
               >
-                {presetLabel(m)}
-                {isTypical && !isSelected && " · usual"}
+                {presetLabel(m, t.locale)}
+                {isTypical && !isSelected && ` · ${t("usual")}`}
               </button>
             );
           })}
@@ -81,10 +83,10 @@ export function DurationInput({
             max={24}
             value={hours}
             onChange={(e) => onChange({ hours: e.target.value, minutes })}
-            aria-label="Hours"
-            className="pr-8"
+            aria-label={t("Hours")}
+            className={t.locale === "ja" ? "pr-10" : "pr-8"}
           />
-          <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-muted-foreground">h</span>
+          <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-muted-foreground">{t("unit::h")}</span>
         </div>
         <div className="relative">
           <Input
@@ -93,10 +95,10 @@ export function DurationInput({
             max={59}
             value={minutes}
             onChange={(e) => onChange({ hours, minutes: e.target.value })}
-            aria-label="Minutes"
+            aria-label={t("Minutes")}
             className="pr-8"
           />
-          <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-muted-foreground">m</span>
+          <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-muted-foreground">{t("unit::m")}</span>
         </div>
       </div>
     </div>

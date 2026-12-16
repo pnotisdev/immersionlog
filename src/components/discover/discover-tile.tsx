@@ -7,6 +7,8 @@ import { toast } from "sonner";
 import { dismissTitle, undoDismiss } from "@/actions/discover";
 import { addFromSearch, openMediaFromSource } from "@/actions/library";
 import { isAdultCover } from "@/lib/adult-cover";
+import type { Translate } from "@/lib/i18n";
+import { useT } from "@/lib/i18n/client";
 import { MEDIA_TYPE_META } from "@/lib/media";
 import type { SearchResult } from "@/lib/sources";
 import type { TileBadges } from "@/lib/sources/types";
@@ -19,6 +21,7 @@ import { Poster } from "@/components/media/poster";
 /** Resolves an external title to its `/media/[slug]` page without adding it to the user's library. */
 export function useOpenMedia(item: Pick<SearchResult, "source" | "sourceId" | "mediaType">) {
   const router = useRouter();
+  const t = useT();
   const [pending, startTransition] = useTransition();
 
   function open() {
@@ -27,12 +30,12 @@ export function useOpenMedia(item: Pick<SearchResult, "source" | "sourceId" | "m
       try {
         const res = await openMediaFromSource(item);
         if (!res.ok) {
-          toast.error(res.error);
+          toast.error(t(res.error));
           return;
         }
         router.push(mediaPath({ id: res.data.mediaItemId, slug: res.data.slug }));
       } catch {
-        toast.error("Could not open title page");
+        toast.error(t("Could not open title page"));
       }
     });
   }
@@ -43,6 +46,7 @@ export function useOpenMedia(item: Pick<SearchResult, "source" | "sourceId" | "m
 /** Puts an external title in your library (as "planning"), optionally opening its page after. */
 export function useAddToLibrary(item: SearchResult) {
   const router = useRouter();
+  const t = useT();
   const [added, setAdded] = useState(false);
   const [pending, startTransition] = useTransition();
 
@@ -52,14 +56,14 @@ export function useAddToLibrary(item: SearchResult) {
       try {
         const res = await addFromSearch(item);
         if (!res.ok) {
-          toast.error(res.error);
+          toast.error(t(res.error));
           return;
         }
         setAdded(true);
         if (navigate) router.push(mediaPath({ id: res.data.mediaItemId, slug: res.data.slug }));
-        else toast.success(`${item.title} added to your library`);
+        else toast.success(t("{title} added to your library", { title: item.title }));
       } catch {
-        toast.error("Could not add to library");
+        toast.error(t("Could not add to library"));
       }
     });
   }
@@ -69,15 +73,16 @@ export function useAddToLibrary(item: SearchResult) {
 
 /** The numbers on a poster's bottom edge: Jiten difficulty, voice acting, 18+. */
 export function PosterBadges({ badges }: { badges: TileBadges | undefined }) {
+  const t = useT();
   if (!badges) return null;
   const { difficulty, voicedLevel, adult } = badges;
-  const voiced = voicedLevel === 4 ? "Fully voiced" : voicedLevel === 3 ? "Partially voiced" : null;
+  const voiced = voicedLevel === 4 ? t("Fully voiced") : voicedLevel === 3 ? t("Partially voiced") : null;
   if (difficulty == null && !voiced && !adult) return null;
   const pill = "inline-flex h-5 items-center rounded bg-background/85 px-1.5 text-[10px] font-medium text-foreground shadow-sm backdrop-blur-xs tabular-nums";
   return (
     <span className="pointer-events-none absolute bottom-1.5 left-1.5 flex flex-wrap items-center gap-1">
       {difficulty != null && (
-        <span className={pill} title="Jiten.moe difficulty">
+        <span className={pill} title={t("Jiten.moe difficulty")}>
           {difficulty.toFixed(1)}/5
         </span>
       )}
@@ -120,6 +125,7 @@ export function DiscoverTile({
   compareKey?: string;
   className?: string;
 }) {
+  const t = useT();
   const { open, pending } = useOpenMedia(item);
   const { add, added, pending: adding } = useAddToLibrary(item);
   const compare = useCompare();
@@ -137,12 +143,12 @@ export function DiscoverTile({
     const res = await dismissTitle(item).catch(() => null);
     if (!res?.ok) {
       setDismissed(false);
-      toast.error(res?.error ?? "Could not hide that title");
+      toast.error(t(res?.error ?? "Could not hide that title"));
       return;
     }
-    toast(`${item.title} won't be suggested again`, {
+    toast(t("{title} won't be suggested again", { title: item.title }), {
       action: {
-        label: "Undo",
+        label: t("Undo"),
         onClick: () => {
           setDismissed(false);
           void undoDismiss(item);
@@ -165,7 +171,7 @@ export function DiscoverTile({
         onClick={open}
         disabled={pending}
         className="block w-full rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        aria-label={`View ${item.title}${owned ? " (already in your library)" : ""}`}
+        aria-label={owned ? t("View {title} (already in your library)", { title: item.title }) : t("View {title}", { title: item.title })}
         aria-busy={pending || undefined}
       >
         <div className="relative">
@@ -173,7 +179,7 @@ export function DiscoverTile({
           <PosterBadges badges={item.badges} />
           {owned && (
             <span className="absolute top-1.5 left-1.5 inline-flex items-center gap-0.5 rounded bg-background/85 px-1.5 py-0.5 text-[10px] font-medium text-foreground shadow-sm backdrop-blur-xs">
-              <Check className="size-2.5 text-primary" /> In library
+              <Check className="size-2.5 text-primary" /> {t("In library")}
             </span>
           )}
           {pending && (
@@ -188,7 +194,7 @@ export function DiscoverTile({
         <p className="mt-1.5 line-clamp-2 h-10 text-h3 leading-snug font-semibold group-hover:text-primary">
           {item.title}
         </p>
-        <p className="truncate text-meta text-dim">{meta ?? defaultMeta(item)}</p>
+        <p className="truncate text-meta text-dim">{meta ?? defaultMeta(item, t)}</p>
       </button>
 
       {/* Beside the button, not inside it: buttons can't nest. Covers the poster area only. */}
@@ -200,7 +206,7 @@ export function DiscoverTile({
               setArmed(true);
               setTouchOpen(true);
             }}
-            aria-label={`Actions for ${item.title}`}
+            aria-label={t("Actions for {title}", { title: item.title })}
             aria-expanded={false}
             className={cn(ACTION, "absolute top-1.5 right-1.5 hidden [@media(hover:none)]:flex")}
           >
@@ -218,7 +224,7 @@ export function DiscoverTile({
               <button
                 type="button"
                 onClick={() => setTouchOpen(false)}
-                aria-label={`Close actions for ${item.title}`}
+                aria-label={t("Close actions for {title}", { title: item.title })}
                 aria-expanded={true}
                 className={cn(ACTION, "bg-primary text-primary-foreground hidden [@media(hover:none)]:flex")}
               >
@@ -226,14 +232,14 @@ export function DiscoverTile({
               </button>
             )}
             {!owned && (
-              <button type="button" className={ACTION} onClick={() => add(false)} disabled={adding} aria-label={`Add ${item.title} to your library as planning`} title="Plan">
+              <button type="button" className={ACTION} onClick={() => add(false)} disabled={adding} aria-label={t("Add {title} to your library as planning", { title: item.title })} title={t("Plan")}>
                 {adding ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
               </button>
             )}
             <AddToList
               target={{ source: item.source, sourceId: item.sourceId, mediaType: item.mediaType }}
               trigger={
-                <button type="button" className={ACTION} aria-label={`Add ${item.title} to a list`} title="Add to list">
+                <button type="button" className={ACTION} aria-label={t("Add {title} to a list", { title: item.title })} title={t("Add to list")}>
                   <ListPlus className="size-4" />
                 </button>
               }
@@ -244,14 +250,14 @@ export function DiscoverTile({
                 className={cn(ACTION, comparing && "bg-primary text-primary-foreground")}
                 onClick={() => compare.toggle({ key: compareKey, title: item.title, coverUrl: item.coverUrl })}
                 aria-pressed={comparing}
-                aria-label={`Compare ${item.title}`}
-                title="Compare"
+                aria-label={t("Compare {title}", { title: item.title })}
+                title={t("Compare")}
               >
                 <Scale className="size-4" />
               </button>
             )}
             {dismissible && (
-              <button type="button" className={ACTION} onClick={dismiss} aria-label={`Not interested in ${item.title}`} title="Not interested">
+              <button type="button" className={ACTION} onClick={dismiss} aria-label={t("Not interested in {title}", { title: item.title })} title={t("Not interested")}>
                 <X className="size-4" />
               </button>
             )}
@@ -262,7 +268,7 @@ export function DiscoverTile({
             type="button"
             onClick={() => setRevealed((r) => !r)}
             aria-pressed={revealed}
-            aria-label={revealed ? "Blur this cover" : "Show this cover"}
+            aria-label={revealed ? t("Blur this cover") : t("Show this cover")}
             className={cn(ACTION, "absolute right-1.5 bottom-1.5 hidden [[data-nsfw-mode=blur]_&]:flex")}
           >
             {revealed ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
@@ -274,7 +280,7 @@ export function DiscoverTile({
 }
 
 /** "Anime · 2023", plus the speech speed when Jiten measured it. */
-function defaultMeta(item: SearchResult): string {
-  const speed = item.mediaType === "anime" && item.badges?.speechSpeed ? `${Math.round(item.badges.speechSpeed)} mora/min` : null;
-  return [speed ?? MEDIA_TYPE_META[item.mediaType].label, item.year].filter(Boolean).join(" · ");
+function defaultMeta(item: SearchResult, t: Translate): string {
+  const speed = item.mediaType === "anime" && item.badges?.speechSpeed ? t("{n} mora/min", { n: Math.round(item.badges.speechSpeed) }) : null;
+  return [speed ?? t(MEDIA_TYPE_META[item.mediaType].label), item.year].filter(Boolean).join(" · ");
 }

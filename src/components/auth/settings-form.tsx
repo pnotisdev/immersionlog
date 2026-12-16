@@ -6,6 +6,8 @@ import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { removeAvatar, updateContentPreferences, updateProfileLinks, uploadAvatar } from "@/actions/account";
 import { clearDismissedTitles } from "@/actions/discover";
+import { useT } from "@/lib/i18n/client";
+import { rich } from "@/lib/i18n/rich";
 import { authClient } from "@/lib/auth-client";
 import { MAX_AVATAR_UPLOAD_BYTES } from "@/lib/avatar";
 import { isValidTimeZone } from "@/lib/dates";
@@ -53,6 +55,7 @@ export interface SettingsUser {
 /** Avatar upload/remove: separate from the rest of the form — it saves itself on
  * selection rather than waiting for the main Save button, same as most apps handle it. */
 function AvatarField({ name, image }: { name: string; image: string | null }) {
+  const t = useT();
   const router = useRouter();
   const fileInput = useRef<HTMLInputElement>(null);
   const objectUrl = useRef<string | null>(null);
@@ -69,11 +72,11 @@ function AvatarField({ name, image }: { name: string; image: string | null }) {
     if (!file) return;
 
     if (!file.type.startsWith("image/")) {
-      toast.error("That file isn't an image");
+      toast.error(t("That file isn't an image"));
       return;
     }
     if (file.size > MAX_AVATAR_UPLOAD_BYTES) {
-      toast.error(`Images must be under ${Math.round(MAX_AVATAR_UPLOAD_BYTES / (1024 * 1024))}MB`);
+      toast.error(t("Images must be under {x}MB", { x: Math.round(MAX_AVATAR_UPLOAD_BYTES / (1024 * 1024)) }));
       return;
     }
 
@@ -86,11 +89,11 @@ function AvatarField({ name, image }: { name: string; image: string | null }) {
     startTransition(async () => {
       const res = await uploadAvatar(formData);
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(t(res.error));
         setPreview(null);
         return;
       }
-      toast.success("Avatar updated");
+      toast.success(t("Avatar updated"));
       router.refresh();
     });
   }
@@ -99,11 +102,11 @@ function AvatarField({ name, image }: { name: string; image: string | null }) {
     startTransition(async () => {
       const res = await removeAvatar();
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(t(res.error));
         return;
       }
       setPreview(null);
-      toast.success("Avatar removed");
+      toast.success(t("Avatar removed"));
       router.refresh();
     });
   }
@@ -116,16 +119,16 @@ function AvatarField({ name, image }: { name: string; image: string | null }) {
         <input ref={fileInput} type="file" accept="image/*" className="hidden" onChange={onFileChange} />
         <div className="flex gap-2">
           <Button type="button" variant="outline" size="sm" onClick={pickFile} disabled={pending}>
-            {pending ? "Uploading…" : shown ? "Change photo" : "Upload photo"}
+            {pending ? t("Uploading…") : shown ? t("Change photo") : t("Upload photo")}
           </Button>
           {shown && (
             <Button type="button" variant="ghost" size="sm" onClick={remove} disabled={pending}>
-              Remove
+              {t("Remove")}
             </Button>
           )}
         </div>
         <p className="text-xs text-muted-foreground">
-          JPEG, PNG, WebP or GIF, up to {Math.round(MAX_AVATAR_UPLOAD_BYTES / (1024 * 1024))}MB. Cropped to a square.
+          {t("JPEG, PNG, WebP or GIF, up to {x}MB. Cropped to a square.", { x: Math.round(MAX_AVATAR_UPLOAD_BYTES / (1024 * 1024)) })}
         </p>
       </div>
     </div>
@@ -134,6 +137,7 @@ function AvatarField({ name, image }: { name: string; image: string | null }) {
 
 /** One row of the profile-links editor: a platform picker plus its URL. */
 function LinksField({ links, onChange }: { links: ProfileLink[]; onChange: (next: ProfileLink[]) => void }) {
+  const t = useT();
   function update(i: number, patch: Partial<ProfileLink>) {
     onChange(links.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
   }
@@ -147,7 +151,7 @@ function LinksField({ links, onChange }: { links: ProfileLink[]; onChange: (next
 
   return (
     <div className="grid gap-1.5">
-      <Label>Profile links</Label>
+      <Label>{t("Profile links")}</Label>
       <div className="grid gap-2">
         {links.map((link, i) => (
           <div key={i} className="flex items-center gap-1.5">
@@ -158,7 +162,7 @@ function LinksField({ links, onChange }: { links: ProfileLink[]; onChange: (next
             >
               {PROFILE_LINK_PLATFORMS.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.label}
+                  {t(p.label)}
                 </option>
               ))}
             </select>
@@ -168,7 +172,7 @@ function LinksField({ links, onChange }: { links: ProfileLink[]; onChange: (next
               placeholder="https://…"
               className="flex-1"
             />
-            <Button type="button" variant="ghost" size="icon-xs" aria-label="Remove link" onClick={() => remove(i)}>
+            <Button type="button" variant="ghost" size="icon-xs" aria-label={t("Remove link")} onClick={() => remove(i)}>
               <Trash2 className="size-3.5" />
             </Button>
           </div>
@@ -176,15 +180,16 @@ function LinksField({ links, onChange }: { links: ProfileLink[]; onChange: (next
       </div>
       {links.length < MAX_PROFILE_LINKS && (
         <Button type="button" variant="outline" size="sm" className="w-fit" onClick={add}>
-          Add link
+          {t("Add link")}
         </Button>
       )}
-      <p className="text-xs text-muted-foreground">AniList, VNDB, MAL, Jiten.moe, Bookmeter, Discord, X, GitHub, or your own site. Up to {MAX_PROFILE_LINKS}.</p>
+      <p className="text-xs text-muted-foreground">{t("AniList, VNDB, MAL, Jiten.moe, Bookmeter, Discord, X, GitHub, or your own site. Up to {MAXPROFILELINKS}.", { MAXPROFILELINKS: MAX_PROFILE_LINKS })}</p>
     </div>
   );
 }
 
 export function SettingsForm({ user }: { user: SettingsUser }) {
+  const t = useT();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const zones = useMemo(() => timezoneList(), []);
@@ -199,7 +204,6 @@ export function SettingsForm({ user }: { user: SettingsUser }) {
   const [username, setUsername] = useState(user.username);
   const [bio, setBio] = useState(user.bio);
   const [links, setLinks] = useState<ProfileLink[]>(user.profileLinks);
-  const browserTz = typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "";
   // useSyncExternalStore (not useState+useEffect) is React's sanctioned way to read a
   // browser-only value that must still render consistently during SSR: the server
   // snapshot ("") matches the client's first paint, then React itself reconciles to the
@@ -207,6 +211,13 @@ export function SettingsForm({ user }: { user: SettingsUser }) {
   const origin = useSyncExternalStore(
     () => () => {},
     () => window.location.origin,
+    () => "",
+  );
+
+  // Same for the browser's timezone: the server only knows its own.
+  const browserTz = useSyncExternalStore(
+    () => () => {},
+    () => Intl.DateTimeFormat().resolvedOptions().timeZone,
     () => "",
   );
 
@@ -222,12 +233,12 @@ export function SettingsForm({ user }: { user: SettingsUser }) {
     const name = String(new FormData(e.currentTarget).get("name") ?? "").trim();
 
     if (trimmedUsername.length > 0 && (usernameTooShort || !usernameLooksValid)) {
-      toast.error(`Username must be ${USERNAME_MIN}-${USERNAME_MAX} characters: lowercase letters, numbers and underscores.`);
+      toast.error(t("Username must be {USERNAMEMIN}-{USERNAMEMAX} characters: lowercase letters, numbers and underscores.", { USERNAMEMIN: USERNAME_MIN, USERNAMEMAX: USERNAME_MAX }));
       return;
     }
 
     if (!tzValid) {
-      toast.error("Please choose a valid IANA timezone from the list (e.g. Asia/Tokyo or America/New_York).");
+      toast.error(t("Please choose a valid IANA timezone from the list (e.g. Asia/Tokyo or America/New_York)."));
       return;
     }
 
@@ -254,20 +265,20 @@ export function SettingsForm({ user }: { user: SettingsUser }) {
       if (userRes.error) {
         // The username plugin's own errors ("Username is already taken. Please try
         // another.", too short/long, invalid format) already read as friendly toasts.
-        toast.error(userRes.error.message ?? "Could not save");
+        toast.error(t(userRes.error.message ?? "Could not save"));
         return;
       }
       if (!linksRes.ok) {
-        toast.error(linksRes.error);
+        toast.error(t(linksRes.error));
         return;
       }
       if (!contentRes.ok) {
-        toast.error(contentRes.error);
+        toast.error(t(contentRes.error));
         return;
       }
       setLinks(linksRes.data.links);
       setMutedTags(contentRes.data.mutedTags);
-      toast.success("Settings saved");
+      toast.success(t("Settings saved"));
       router.refresh();
     });
   }
@@ -276,22 +287,22 @@ export function SettingsForm({ user }: { user: SettingsUser }) {
     <form onSubmit={submit} className="grid max-w-md gap-4">
       <AvatarField name={user.name} image={user.image} />
       <div className="grid gap-1.5">
-        <Label htmlFor="s-email">Email</Label>
+        <Label htmlFor="s-email">{t("Email")}</Label>
         <Input id="s-email" value={user.email} disabled />
       </div>
       <div className="grid gap-1.5">
-        <Label htmlFor="s-name">Name</Label>
+        <Label htmlFor="s-name">{t("Name")}</Label>
         <Input id="s-name" name="name" defaultValue={user.name} required maxLength={80} />
       </div>
       <div className="grid gap-1.5">
-        <Label htmlFor="s-username">Username</Label>
+        <Label htmlFor="s-username">{t("Username")}</Label>
         <div className="flex items-center gap-1.5">
           <span className="text-sm text-muted-foreground">{origin}/u/</span>
           <Input
             id="s-username"
             value={username}
             onChange={(e) => setUsername(cleanUsernameInput(e.target.value))}
-            placeholder="your_handle"
+            placeholder={t("your_handle")}
             minLength={USERNAME_MIN}
             maxLength={USERNAME_MAX}
             aria-invalid={usernameTooShort || !usernameLooksValid}
@@ -299,12 +310,11 @@ export function SettingsForm({ user }: { user: SettingsUser }) {
           />
         </div>
         <p className="text-xs text-muted-foreground">
-          {USERNAME_MIN}-{USERNAME_MAX} characters: lowercase letters, numbers and underscores. This is your public
-          profile URL, share it anywhere.
+          {t("{USERNAMEMIN}-{USERNAMEMAX} characters: lowercase letters, numbers and underscores. This is your public profile URL, share it anywhere.", { USERNAMEMIN: USERNAME_MIN, USERNAMEMAX: USERNAME_MAX })}
         </p>
       </div>
       <div className="grid gap-1.5">
-        <Label htmlFor="s-tz">Timezone</Label>
+        <Label htmlFor="s-tz">{t("Timezone")}</Label>
         <Input id="s-tz" list="tz-list" value={tz} onChange={(e) => setTz(e.target.value)} aria-invalid={!tzValid} required />
         <datalist id="tz-list">
           {zones.map((z) => (
@@ -313,44 +323,41 @@ export function SettingsForm({ user }: { user: SettingsUser }) {
         </datalist>
         {!tzValid && (
           <p className="text-xs text-destructive">
-            Enter a valid IANA timezone (e.g. Asia/Tokyo or America/New_York).
+            {t("Enter a valid IANA timezone (e.g. Asia/Tokyo or America/New_York).")}
           </p>
         )}
         <p className="text-xs text-muted-foreground">
-          Sessions are grouped into days using this zone.
+          {t("Sessions are grouped into days using this zone.")}
           {browserTz && browserTz !== tz && (
             <>
-              {" "}
-              Your browser says{" "}
-              <button type="button" className="underline underline-offset-4" onClick={() => setTz(browserTz)}>
-                {browserTz}
-              </button>
-              .
+              {rich(t("Your browser says <btn>{browserTz}</btn>.", { browserTz }), {
+                btn: (c) => <button type="button" className="underline underline-offset-4" onClick={() => setTz(browserTz)}>{c}</button>,
+              })}
             </>
           )}
         </p>
       </div>
       <div className="grid gap-1.5">
-        <Label htmlFor="s-bio">Bio</Label>
+        <Label htmlFor="s-bio">{t("Bio")}</Label>
         <textarea
           id="s-bio"
           value={bio}
           onChange={(e) => setBio(e.target.value.slice(0, BIO_MAX_LENGTH))}
           maxLength={BIO_MAX_LENGTH}
           rows={3}
-          placeholder="A line or two about what you're learning and why."
+          placeholder={t("A line or two about what you're learning and why.")}
           className="min-h-16 resize-y rounded-sm border bg-transparent px-3 py-2 text-sm outline-none focus-visible:border-ring"
         />
         <p className="text-xs text-muted-foreground">
-          {bio.length}/{BIO_MAX_LENGTH} — shown on your profile page.
+          {t("{n}/{BIOMAXLENGTH} — shown on your profile page.", { n: bio.length, BIOMAXLENGTH: BIO_MAX_LENGTH })}
         </p>
       </div>
       <LinksField links={links} onChange={setLinks} />
       <label className="flex items-start gap-3 rounded-lg border p-3">
         <input type="checkbox" className="mt-1 size-4 accent-[var(--viz-series)]" checked={publicProfile} onChange={(e) => setPublicProfile(e.target.checked)} />
         <span className="grid gap-0.5 text-sm">
-          <span className="font-medium">Public profile</span>
-          <span className="text-xs text-muted-foreground">Appear on rankings and let others open your profile page. Your email is never shown. Turn off to be fully private.</span>
+          <span className="font-medium">{t("Public profile")}</span>
+          <span className="text-xs text-muted-foreground">{t("Appear on rankings and let others open your profile page. Your email is never shown. Turn off to be fully private.")}</span>
         </span>
       </label>
       <label className="flex items-start gap-3 rounded-lg border p-3">
@@ -361,8 +368,8 @@ export function SettingsForm({ user }: { user: SettingsUser }) {
           onChange={(e) => setEmailNotifications(e.target.checked)}
         />
         <span className="grid gap-0.5 text-sm">
-          <span className="font-medium">Email notifications</span>
-          <span className="text-xs text-muted-foreground">Get an email when someone new follows you. You can also turn this off from the link in that email.</span>
+          <span className="font-medium">{t("Email notifications")}</span>
+          <span className="text-xs text-muted-foreground">{t("Get an email when someone new follows you. You can also turn this off from the link in that email.")}</span>
         </span>
       </label>
       <label className="flex items-start gap-3 rounded-lg border p-3">
@@ -373,14 +380,14 @@ export function SettingsForm({ user }: { user: SettingsUser }) {
           onChange={(e) => setStreakGraceEnabled(e.target.checked)}
         />
         <span className="grid gap-0.5 text-sm">
-          <span className="font-medium">Streak grace</span>
+          <span className="font-medium">{t("Streak grace")}</span>
           <span className="text-xs text-muted-foreground">
-            Allow 1 rest day per week without breaking your immersion streak (2 missed days in a row still resets it).
+            {t("Allow 1 rest day per week without breaking your immersion streak (2 missed days in a row still resets it).")}
           </span>
         </span>
       </label>
       <fieldset id="adult-content" className="grid scroll-mt-24 gap-2 rounded-lg border p-3">
-        <legend className="px-1 text-sm font-medium">Adult content</legend>
+        <legend className="px-1 text-sm font-medium">{t("Adult content")}</legend>
         {NSFW_MODES.map((m) => (
           <label key={m} className="flex items-start gap-3">
             <input
@@ -392,22 +399,22 @@ export function SettingsForm({ user }: { user: SettingsUser }) {
               className="mt-1 size-4 shrink-0 accent-[var(--viz-series)]"
             />
             <span className="grid gap-0.5 text-sm">
-              <span className="font-medium">{NSFW_MODE_META[m].label}</span>
-              <span className="text-xs text-muted-foreground">{NSFW_MODE_META[m].hint}</span>
+              <span className="font-medium">{t(NSFW_MODE_META[m].label)}</span>
+              <span className="text-xs text-muted-foreground">{t(NSFW_MODE_META[m].hint)}</span>
             </span>
           </label>
         ))}
-        <p className="text-xs text-muted-foreground">The public title index and share images never include 18+ titles, whatever you pick here.</p>
+        <p className="text-xs text-muted-foreground">{t("The public title index and share images never include 18+ titles, whatever you pick here.")}</p>
       </fieldset>
       <div className="grid gap-1.5">
-        <Label htmlFor="s-muted">Muted tags</Label>
-        <TagChipsInput id="s-muted" tags={mutedTags} onChange={setMutedTags} max={MAX_MUTED_TAGS} placeholder="Horror, Gore…" />
-        <p className="text-xs text-muted-foreground">Titles with any of these Jiten or VNDB tags stay out of Discover and search.</p>
+        <Label htmlFor="s-muted">{t("Muted tags")}</Label>
+        <TagChipsInput id="s-muted" tags={mutedTags} onChange={setMutedTags} max={MAX_MUTED_TAGS} placeholder={t("Horror, Gore…")} />
+        <p className="text-xs text-muted-foreground">{t("Titles with any of these Jiten or VNDB tags stay out of Discover and search.")}</p>
       </div>
       {dismissedCount > 0 && (
         <div className="flex items-center justify-between gap-3 rounded-lg border p-3 text-xs">
           <span className="text-muted-foreground">
-            You&apos;ve hidden {dismissedCount} recommendation{dismissedCount === 1 ? "" : "s"} on Discover.
+            {t("You've hidden {n} recommendation on Discover.|You've hidden {n} recommendations on Discover.", { n: dismissedCount })}
           </span>
           <Button
             type="button"
@@ -418,22 +425,22 @@ export function SettingsForm({ user }: { user: SettingsUser }) {
               startResetDismissed(async () => {
                 const res = await clearDismissedTitles();
                 if (!res.ok) {
-                  toast.error(res.error);
+                  toast.error(t(res.error));
                   return;
                 }
                 setDismissedCount(0);
-                toast.success("Hidden recommendations reset");
+                toast.success(t("Hidden recommendations reset"));
                 router.refresh();
               });
             }}
           >
-            {resettingDismissed ? "Resetting…" : "Reset"}
+            {resettingDismissed ? t("Resetting…") : t("Reset")}
           </Button>
         </div>
       )}
       <div>
         <Button type="submit" disabled={pending}>
-          {pending ? "Saving…" : "Save"}
+          {pending ? t("Saving…") : t("Save")}
         </Button>
       </div>
     </form>

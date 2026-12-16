@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/tools/drill-parts";
@@ -41,6 +42,7 @@ export function ContrastSession({
   items: ContrastItem[];
   showFurigana: boolean;
 }) {
+  const t = useT();
   const [queue, setQueue] = useState(items);
   const [index, setIndex] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
@@ -91,23 +93,23 @@ export function ContrastSession({
           <h1 className="text-h1 font-semibold" lang="ja">
             {title}
           </h1>
-          <p className="mt-1 text-meta text-dim">Contrast practice doesn&apos;t touch your schedule or your stats.</p>
+          <p className="mt-1 text-meta text-dim">{t("Contrast practice doesn't touch your schedule or your stats.")}</p>
         </div>
         <dl className="grid grid-cols-2 border-y border-border">
           <div className="py-3 pr-3">
-            <dt className="section-label">First try</dt>
+            <dt className="section-label">{t("First try")}</dt>
             <dd className="mt-1 text-h1 font-semibold">
               {firstTry} / {items.length}
             </dd>
           </div>
           <div className="border-l border-border py-3 pl-4">
-            <dt className="section-label">Accuracy</dt>
+            <dt className="section-label">{t("Accuracy")}</dt>
             <dd className="mt-1 text-h1 font-semibold">{Math.round((firstTry / items.length) * 100)}%</dd>
           </div>
         </dl>
         {missed.length > 0 && (
           <section>
-            <h2 className="text-h3 font-semibold">Missed</h2>
+            <h2 className="text-h3 font-semibold">{t("Missed")}</h2>
             <ul className="mt-3 grid gap-3 text-sm">
               {missed.map((m) => (
                 <li key={m.id} className="border-b border-border pb-3">
@@ -122,9 +124,9 @@ export function ContrastSession({
           </section>
         )}
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => window.location.reload()}>Practise again</Button>
+          <Button onClick={() => window.location.reload()}>{t("Practise again")}</Button>
           <Button variant="outline" nativeButton={false} render={<Link href="/grammar/contrast" />}>
-            All contrasts
+            {t("All contrasts")}
           </Button>
         </div>
       </div>
@@ -141,10 +143,10 @@ export function ContrastSession({
         </span>
         <div className="ml-auto flex items-center gap-1.5">
           <Chip on={furigana} onClick={() => setFurigana(!furigana)} className="px-2.5 py-1 text-xs">
-            Furigana
+            {t("Furigana")}
           </Chip>
           <Link href="/grammar/contrast" className="ml-1 px-2 text-meta text-dim hover:text-foreground">
-            End
+            {t("End")}
           </Link>
         </div>
       </div>
@@ -153,7 +155,7 @@ export function ContrastSession({
       </div>
 
       <details className="rounded-lg border border-border bg-surface px-4 py-2 text-sm">
-        <summary className="cursor-pointer text-muted-foreground">{blurb}</summary>
+        <summary className="cursor-pointer text-muted-foreground">{t(blurb)}</summary>
         <ul className="mt-2 grid gap-1.5 pb-1">
           {points.map((p) => (
             <li key={p.href}>
@@ -194,11 +196,11 @@ export function ContrastSession({
 
         {answered && (
           <div className="grid max-w-md justify-items-center gap-3">
-            <div className={cn("text-sm font-medium", correct ? "text-success" : "text-destructive")}>{correct ? "Right" : "Not this time"}</div>
+            <div className={cn("text-sm font-medium", correct ? "text-success" : "text-destructive")}>{correct ? t("Right") : t("Not this time")}</div>
             <p className="text-sm text-muted-foreground">{item.why}</p>
-            {!correct && <p className="text-meta text-dim">This one comes back at the end.</p>}
+            {!correct && <p className="text-meta text-dim">{t("This one comes back at the end.")}</p>}
             <Button autoFocus onClick={next}>
-              {index + 1 >= queue.length ? "Finish" : "Next"}
+              {index + 1 >= queue.length ? t("Finish") : t("Next")}
             </Button>
           </div>
         )}

@@ -2,7 +2,7 @@
 
 import type { CSSProperties } from "react";
 import { Check, Loader2, Plus } from "lucide-react";
-import { formatCompact } from "@/lib/format";
+import { useT } from "@/lib/i18n/client";
 import { MEDIA_TYPE_META } from "@/lib/media";
 import type { SearchResult } from "@/lib/sources";
 import { CoverImage } from "@/components/media/cover-image";
@@ -32,13 +32,14 @@ export function Spotlight({
   tint: string | null;
   inLibrary?: boolean;
 }) {
+  const t = useT();
   const { open, pending: opening } = useOpenMedia(item);
   const { add, added: justAdded, pending: adding } = useAddToLibrary(item);
   const added = inLibrary || justAdded;
   const stats: [string, string][] = [];
-  if (difficulty != null) stats.push(["Difficulty", `${difficulty.toFixed(1)} / 5`]);
-  if (characterCount != null) stats.push(["Characters", formatCompact(characterCount)]);
-  if (speechSpeed != null && speechSpeed > 0) stats.push(["Speech speed", `${Math.round(speechSpeed)} mora/min`]);
+  if (difficulty != null) stats.push([t("Difficulty"), `${difficulty.toFixed(1)} / 5`]);
+  if (characterCount != null) stats.push([t("Characters"), t.compact(characterCount)]);
+  if (speechSpeed != null && speechSpeed > 0) stats.push([t("Speech speed"), `${Math.round(speechSpeed)} mora/min`]);
 
   return (
     <div className="relative isolate overflow-hidden rounded-2xl border border-border/60" style={tint ? ({ "--tint": tint } as CSSProperties) : undefined}>
@@ -59,7 +60,7 @@ export function Spotlight({
           type="button"
           onClick={open}
           disabled={opening}
-          aria-label={`View ${item.title}`}
+          aria-label={t("View {title}", { title: item.title })}
           aria-busy={opening || undefined}
           className="w-28 shrink-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/50 sm:w-44"
         >
@@ -67,7 +68,7 @@ export function Spotlight({
         </button>
         <div className="min-w-0">
           <p className="text-meta text-dim">
-            {MEDIA_TYPE_META[item.mediaType].label}
+            {t(MEDIA_TYPE_META[item.mediaType].label)}
             {item.year ? ` · ${item.year}` : ""}
           </p>
           <h3 className="mt-1 text-h1 font-semibold sm:text-display">
@@ -84,7 +85,7 @@ export function Spotlight({
             <dl className="mt-4 flex flex-wrap gap-x-8 gap-y-2">
               {stats.map(([label, value]) => (
                 <div key={label}>
-                  <dt className="text-meta text-dim">{label}</dt>
+                  <dt className="text-meta text-dim">{t(label)}</dt>
                   <dd className="text-h2 font-semibold tabular-nums">{value}</dd>
                 </div>
               ))}
@@ -93,10 +94,10 @@ export function Spotlight({
           {item.description && <p className="mt-4 hidden max-w-prose text-sm leading-relaxed text-muted-foreground sm:line-clamp-3">{item.description}</p>}
           <div className="mt-5 flex flex-wrap items-center gap-2.5">
             <Button onClick={open} disabled={opening}>
-              {opening && <Loader2 className="animate-spin" />} View title
+              {opening && <Loader2 className="animate-spin" />}{" "}{t("View title")}
             </Button>
             <Button variant="outline" onClick={() => add(false)} disabled={adding || added}>
-              {added ? <Check /> : <Plus />} {inLibrary ? "In library" : added ? "Added to library" : "Add to library"}
+              {added ? <Check /> : <Plus />} {inLibrary ? t("In library") : added ? t("Added to library") : t("Add to library")}
             </Button>
           </div>
         </div>

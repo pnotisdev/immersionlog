@@ -1,4 +1,4 @@
-import { pluralize } from "@/lib/format";
+import { getT } from "@/lib/i18n/server";
 import type { ForecastHour } from "@/lib/grammar/srs";
 
 /**
@@ -6,17 +6,18 @@ import type { ForecastHour } from "@/lib/grammar/srs";
  * "a few this evening, a pile tomorrow morning" at a glance. Hours are the user's own
  * (the buckets come from forecastHours in their timezone).
  */
-export function ForecastBars({ hours }: { hours: ForecastHour[] }) {
+export async function ForecastBars({ hours }: { hours: ForecastHour[] }) {
+  const t = await getT();
   const max = Math.max(1, ...hours.map((h) => h.count));
   const total = hours.reduce((a, h) => a + h.count, 0);
 
   return (
     <div>
-      <div className="flex h-24 items-end gap-[3px]" role="img" aria-label={`${pluralize(total, "review")} due in the next 24 hours`}>
+      <div className="flex h-24 items-end gap-[3px]" role="img" aria-label={t("{n} review due in the next 24 hours|{n} reviews due in the next 24 hours", { n: total })}>
         {hours.map((h, i) => (
           <div
             key={i}
-            title={`${String(h.hour).padStart(2, "0")}:00 · ${pluralize(h.count, "review")}`}
+            title={`${String(h.hour).padStart(2, "0")}:00 · ${t("{n} review|{n} reviews", { n: h.count })}`}
             className="flex h-full min-w-0 flex-1 flex-col justify-end"
           >
             <div

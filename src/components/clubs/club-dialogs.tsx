@@ -5,6 +5,7 @@ import { useState, useTransition, type FormEvent } from "react";
 import { KeyRound, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { joinClub, leaveClub, type ClubInput } from "@/actions/clubs";
+import { useT } from "@/lib/i18n/client";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -12,17 +13,18 @@ import { Label } from "@/components/ui/label";
 import { ClubForm } from "./club-form";
 
 export function CreateClubButton() {
+  const t = useT();
   const [open, setOpen] = useState(false);
   return (
     <>
       <Button onClick={() => setOpen(true)}>
-        <Plus /> Create club
+        <Plus /> {t("Create club")}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Create a club</DialogTitle>
-            <DialogDescription>Up to 100 members. You can change everything later.</DialogDescription>
+            <DialogTitle>{t("Create a club")}</DialogTitle>
+            <DialogDescription>{t("Up to 100 members. You can change everything later.")}</DialogDescription>
           </DialogHeader>
           {open && <ClubForm onDone={() => setOpen(false)} />}
         </DialogContent>
@@ -32,16 +34,17 @@ export function CreateClubButton() {
 }
 
 export function EditClubButton({ clubId, initial }: { clubId: string; initial: ClubInput }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   return (
     <>
       <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
-        Edit club
+        {t("Edit club")}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Edit club</DialogTitle>
+            <DialogTitle>{t("Edit club")}</DialogTitle>
           </DialogHeader>
           {open && <ClubForm clubId={clubId} initial={initial} onDone={() => setOpen(false)} />}
         </DialogContent>
@@ -51,6 +54,7 @@ export function EditClubButton({ clubId, initial }: { clubId: string; initial: C
 }
 
 export function JoinWithCodeButton() {
+  const t = useT();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -61,10 +65,10 @@ export function JoinWithCodeButton() {
     startTransition(async () => {
       const res = await joinClub({ joinCode: code });
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(t(res.error));
         return;
       }
-      toast.success("Joined!");
+      toast.success(t("Joined!"));
       setOpen(false);
       router.push(`/clubs/${res.data.id}`);
       router.refresh();
@@ -74,21 +78,21 @@ export function JoinWithCodeButton() {
   return (
     <>
       <Button variant="outline" onClick={() => setOpen(true)}>
-        <KeyRound /> Join with code
+        <KeyRound /> {t("Join with code")}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle>Join a private club</DialogTitle>
-            <DialogDescription>Ask the club owner for the 8-character code.</DialogDescription>
+            <DialogTitle>{t("Join a private club")}</DialogTitle>
+            <DialogDescription>{t("Ask the club owner for the 8-character code.")}</DialogDescription>
           </DialogHeader>
           <form onSubmit={submit} className="grid gap-3">
             <div className="grid gap-1.5">
-              <Label htmlFor="join-code">Join code</Label>
-              <Input id="join-code" name="code" required minLength={8} maxLength={8} autoCapitalize="characters" className="font-mono tracking-widest uppercase" placeholder="ABCD2345" />
+              <Label htmlFor="join-code">{t("Join code")}</Label>
+              <Input id="join-code" name="code" required minLength={8} maxLength={8} autoCapitalize="characters" className="font-mono tracking-widest uppercase" placeholder={t("ABCD2345")} />
             </div>
             <Button type="submit" disabled={pending}>
-              {pending ? "Joining…" : "Join"}
+              {pending ? t("Joining…") : t("Join")}
             </Button>
           </form>
         </DialogContent>
@@ -98,6 +102,7 @@ export function JoinWithCodeButton() {
 }
 
 export function JoinLeaveButton({ clubId, isMember, isOwner, visibility }: { clubId: string; isMember: boolean; isOwner: boolean; visibility: "public" | "private" }) {
+  const t = useT();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
 
@@ -109,18 +114,18 @@ export function JoinLeaveButton({ clubId, isMember, isOwner, visibility }: { clu
         size="sm"
         disabled={pending}
         onClick={() => {
-          if (!confirm("Leave this club?")) return;
+          if (!confirm(t("Leave this club?"))) return;
           startTransition(async () => {
             const res = await leaveClub(clubId);
-            if (!res.ok) toast.error(res.error);
+            if (!res.ok) toast.error(t(res.error));
             else {
-              toast("Left the club");
+              toast(t("Left the club"));
               router.refresh();
             }
           });
         }}
       >
-        Leave club
+        {t("Leave club")}
       </Button>
     );
   }
@@ -131,15 +136,15 @@ export function JoinLeaveButton({ clubId, isMember, isOwner, visibility }: { clu
       onClick={() =>
         startTransition(async () => {
           const res = await joinClub({ clubId });
-          if (!res.ok) toast.error(res.error);
+          if (!res.ok) toast.error(t(res.error));
           else {
-            toast.success("Welcome to the club!");
+            toast.success(t("Welcome to the club!"));
             router.refresh();
           }
         })
       }
     >
-      {pending ? "Joining…" : "Join club"}
+      {pending ? t("Joining…") : t("Join club")}
     </Button>
   );
 }

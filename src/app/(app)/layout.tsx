@@ -15,8 +15,9 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <>
       <AdultCoversPref mode={nsfwMode} />
-      <TimezoneSync currentTimezone={user.timezone ?? "UTC"} />
       <AppShell user={navUser} nsfwMode={nsfwMode}>
+        {/* Inside the shell, which carries the interface language. */}
+        <TimezoneSync currentTimezone={user.timezone ?? "UTC"} />
         {children}
       </AppShell>
     </>

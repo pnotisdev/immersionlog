@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { Eye, EyeOff } from "lucide-react";
+import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
 
 /**
@@ -11,6 +12,7 @@ import { cn } from "@/lib/utils";
  * another button or link; put the cover's own link next to it instead.
  */
 export function AdultReveal({ active, children, className }: { active: boolean; children: ReactNode; className?: string }) {
+  const t = useT();
   const [shown, setShown] = useState(false);
   if (!active) return <div className={className}>{children}</div>;
   const Icon = shown ? EyeOff : Eye;
@@ -21,7 +23,7 @@ export function AdultReveal({ active, children, className }: { active: boolean; 
         type="button"
         onClick={() => setShown((s) => !s)}
         aria-pressed={shown}
-        aria-label={shown ? "Blur this picture" : "Show this picture"}
+        aria-label={shown ? t("Blur this picture") : t("Show this picture")}
         className="absolute right-1.5 bottom-1.5 z-10 hidden size-7 items-center justify-center rounded-full bg-background/90 text-foreground shadow-sm outline-none hover:bg-background focus-visible:ring-2 focus-visible:ring-ring [[data-nsfw-mode=blur]_&]:flex"
       >
         <Icon className="size-4" />

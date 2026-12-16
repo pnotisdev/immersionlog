@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { relativeTime } from "@/lib/format";
+import { getT } from "@/lib/i18n/server";
 import type { PostCard } from "@/lib/post-queries";
 import { postPath } from "@/lib/posts";
 import { EmptyState } from "@/components/layout/empty-state";
@@ -9,7 +9,8 @@ import { Badge } from "@/components/ui/badge";
 import { KudosButton } from "@/components/community/kudos-button";
 
 /** A post as a row: author, title, a few lines of it, and its first image beside them. */
-function PostRow({ post, viewerId, showAuthor, now, pinned }: { post: PostCard; viewerId: string; showAuthor: boolean; now: Date; pinned?: boolean }) {
+async function PostRow({ post, viewerId, showAuthor, now, pinned }: { post: PostCard; viewerId: string; showAuthor: boolean; now: Date; pinned?: boolean }) {
+  const t = await getT();
   const href = post.publishedAt ? postPath(post.author.username, post.slug) : `/write/${post.id}`;
   return (
     <li className="flex gap-4 py-5">
@@ -25,14 +26,14 @@ function PostRow({ post, viewerId, showAuthor, now, pinned }: { post: PostCard; 
           {post.excerpt && <p className="mt-1.5 line-clamp-3 text-sm leading-relaxed text-muted-foreground">{post.excerpt}</p>}
         </Link>
         <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-dim">
-          {pinned && <Badge variant="secondary">Pinned</Badge>}
+          {pinned && <Badge variant="secondary">{t("Pinned")}</Badge>}
           {post.publishedAt ? (
-            <time dateTime={post.publishedAt.toISOString()}>{relativeTime(post.publishedAt, now)}</time>
+            <time dateTime={post.publishedAt.toISOString()}>{t.relative(post.publishedAt, now)}</time>
           ) : (
-            <Badge variant="outline">Draft · edited {relativeTime(post.updatedAt, now)}</Badge>
+            <Badge variant="outline">{t("Draft · edited {date}", { date: t.relative(post.updatedAt, now) })}</Badge>
           )}
-          <span>{post.minutes} min read</span>
-          {post.hidden && <Badge variant="destructive">Hidden by a moderator</Badge>}
+          <span>{t("{minutes} min read", { minutes: post.minutes })}</span>
+          {post.hidden && <Badge variant="destructive">{t("Hidden by a moderator")}</Badge>}
           {post.publishedAt && (
             <KudosButton
               kind="post"

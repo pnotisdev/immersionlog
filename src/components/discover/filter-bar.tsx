@@ -6,6 +6,7 @@ import { type ReactNode, useId, useState, useTransition, type FormEvent } from "
 import { Loader2, Search, SlidersHorizontal, X } from "lucide-react";
 import { toast } from "sonner";
 import { saveFilter } from "@/actions/discover";
+import { useT } from "@/lib/i18n/client";
 import {
   activeChips,
   ALL_SUGGESTED_TAGS,
@@ -36,13 +37,14 @@ import { TagChipsInput } from "@/components/ui/tag-chips-input";
 const CONTROL = "h-8 rounded-sm border border-input bg-card px-2 text-sm outline-none focus-visible:border-ring";
 
 function Select({ label, value, onChange, options, hideLabel }: { label: string; value: string; onChange: (v: string) => void; options: [string, string][]; hideLabel?: boolean }) {
+  const tr = useT();
   return (
     <label className="grid gap-1 text-xs text-muted-foreground">
-      <span className={hideLabel ? "sr-only" : undefined}>{label}</span>
+      <span className={hideLabel ? "sr-only" : undefined}>{tr(label)}</span>
       <select value={value} onChange={(e) => onChange(e.target.value)} className={cn(CONTROL, "text-foreground")}>
         {options.map(([v, text]) => (
           <option key={v} value={v}>
-            {text}
+            {tr(text)}
           </option>
         ))}
       </select>
@@ -51,16 +53,18 @@ function Select({ label, value, onChange, options, hideLabel }: { label: string;
 }
 
 function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+  const tr = useT();
   return (
     <label className="inline-flex items-center gap-2 text-sm">
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="size-4 accent-[var(--viz-series)]" />
-      {label}
+      {tr(label)}
     </label>
   );
 }
 
 /** A from–to pair that applies when you leave it or press Enter, not on every digit. */
 function Range({ label, min, max, step, limits, onChange }: { label: string; min: number | null; max: number | null; step?: number; limits: [number, number]; onChange: (min: number | null, max: number | null) => void }) {
+  const tr = useT();
   const commit = (form: HTMLFieldSetElement) => {
     const [a, b] = [...form.querySelectorAll("input")].map((i) => (i.value.trim() === "" || Number.isNaN(i.valueAsNumber) ? null : i.valueAsNumber));
     if (a !== min || b !== max) onChange(a, b);
@@ -73,7 +77,7 @@ function Range({ label, min, max, step, limits, onChange }: { label: string; min
       min={limits[0]}
       max={limits[1]}
       step={step ?? 1}
-      placeholder={which === "from" ? "From" : "To"}
+      placeholder={which === "from" ? tr("From") : tr("To")}
       aria-label={`${label}, ${which}`}
       onBlur={(e) => commit(e.currentTarget.closest("fieldset")!)}
       onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), commit(e.currentTarget.closest("fieldset")!))}
@@ -82,7 +86,7 @@ function Range({ label, min, max, step, limits, onChange }: { label: string; min
   );
   return (
     <fieldset className="grid gap-1 text-xs text-muted-foreground">
-      <legend className="mb-1">{label}</legend>
+      <legend className="mb-1">{tr(label)}</legend>
       <span className="flex items-center gap-1.5">
         {input("from", min)} – {input("to", max)}
       </span>
@@ -117,6 +121,7 @@ export function FilterBar({
   /** Recent broadcast seasons, "2026-FALL" first. Anime only. */
   seasons: [string, string][];
 }) {
+  const tr = useT();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const id = useId();
@@ -144,7 +149,7 @@ export function FilterBar({
   const tagOn = (t: string) => f.tags.some((x) => x.toLowerCase() === t.toLowerCase());
 
   return (
-    <section aria-label="Filters" className="grid gap-3" aria-busy={pending || undefined}>
+    <section aria-label={tr("Filters")} className="grid gap-3" aria-busy={pending || undefined}>
       <div className="flex flex-wrap items-end gap-2">
         <form onSubmit={search} role="search" className="relative w-full sm:w-64">
           {pending ? (
@@ -152,86 +157,85 @@ export function FilterBar({
           ) : (
             <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           )}
-          <input key={f.q} name="q" defaultValue={f.q} placeholder="English, romaji or Japanese…" aria-label="Search this catalogue" className={cn(CONTROL, "w-full pl-8")} />
+          <input key={f.q} name="q" defaultValue={f.q} placeholder={tr("English, romaji or Japanese…")} aria-label={tr("Search this catalogue")} className={cn(CONTROL, "w-full pl-8")} />
         </form>
         <Select
-          label="Difficulty"
+          label={tr("Difficulty")}
           hideLabel
           value={current}
           onChange={difficulty}
           options={[
-            ["", "Any difficulty"],
-            ...(level != null ? [["mine", `Around my level (${level.toFixed(1)})`] as [string, string]] : []),
-            ...Object.entries(DIFFICULTY_PRESETS).map(([k, p]): [string, string] => [k, p.label]),
+            ["", tr("Any difficulty")],
+            ...(level != null ? [["mine", tr("Around my level ({value})", { value: level.toFixed(1) })] as [string, string]] : []),
+            ...Object.entries(DIFFICULTY_PRESETS).map(([k, p]): [string, string] => [k, tr(p.label)]),
             ...(current === "custom" ? [["custom", `${f.minDiff ?? 0}–${f.maxDiff ?? 5}`] as [string, string]] : []),
           ]}
         />
-        <Select label="Length" hideLabel value={f.length ?? ""} onChange={pick("length")} options={[["", "Any length"], ...LENGTHS.map((l): [string, string] => [l, LENGTH_HINTS[medium][l]])]} />
-        <Select label="Sort by" hideLabel value={f.sort} onChange={pick("sort")} options={SORTS.filter((s) => s !== "slowest_speech" || medium === "anime").map((s) => [s, SORT_LABELS[s]])} />
+        <Select label={tr("Length")} hideLabel value={f.length ?? ""} onChange={pick("length")} options={[["", tr("Any length")], ...LENGTHS.map((l): [string, string] => [l, tr(LENGTH_HINTS[medium][l])])]} />
+        <Select label={tr("Sort by")} hideLabel value={f.sort} onChange={pick("sort")} options={SORTS.filter((s) => s !== "slowest_speech" || medium === "anime").map((s) => [s, tr(SORT_LABELS[s])])} />
         <Button variant="outline" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-controls={id}>
-          <SlidersHorizontal /> More filters
+          <SlidersHorizontal /> {tr("More filters")}
         </Button>
         <SaveFilterButton medium={medium} filters={f} defaultNsfw={defaultNsfw} />
       </div>
 
       <div id={id} hidden={!open} className="grid gap-5 rounded-lg border border-border bg-surface p-4">
         <div className="grid gap-4 md:grid-cols-2">
-          <TagField label="Must have all of" id={`${id}-in`} tags={f.tags} onChange={(tags) => apply({ tags })} />
-          <TagField label="Must not have" id={`${id}-out`} tags={f.excludeTags} onChange={(excludeTags) => apply({ excludeTags })} />
+          <TagField label={tr("Must have all of")} id={`${id}-in`} tags={f.tags} onChange={(tags) => apply({ tags })} />
+          <TagField label={tr("Must not have")} id={`${id}-out`} tags={f.excludeTags} onChange={(excludeTags) => apply({ excludeTags })} />
         </div>
         <div className="flex flex-wrap gap-1.5">
           {COMMON_TAGS[medium].map((t) => (
             <Chip key={t} on={tagOn(t)} onClick={() => apply({ tags: tagOn(t) ? f.tags.filter((x) => x.toLowerCase() !== t.toLowerCase()) : [...f.tags, t] })}>
-              {t}
-            </Chip>
+              {tr(t)}</Chip>
           ))}
         </div>
 
         <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
-          <Range label="Jiten difficulty" min={f.minDiff} max={f.maxDiff} step={0.1} limits={[0, 5]} onChange={(minDiff, maxDiff) => apply({ minDiff, maxDiff, aroundLevel: false })} />
-          <Range label="Year" min={f.yearMin} max={f.yearMax} limits={[1900, 2100]} onChange={(yearMin, yearMax) => apply({ yearMin, yearMax })} />
+          <Range label={tr("Jiten difficulty")} min={f.minDiff} max={f.maxDiff} step={0.1} limits={[0, 5]} onChange={(minDiff, maxDiff) => apply({ minDiff, maxDiff, aroundLevel: false })} />
+          <Range label={tr("Year")} min={f.yearMin} max={f.yearMax} limits={[1900, 2100]} onChange={(yearMin, yearMax) => apply({ yearMin, yearMax })} />
           {medium === "anime" && (
             <>
-              <Select label="Speech speed" value={f.maxSpeechSpeed ? String(f.maxSpeechSpeed) : ""} onChange={(v) => apply({ maxSpeechSpeed: v ? Number(v) : null })} options={[["", "Any"], ["280", "Slow (under 280 mora/min)"], ["330", "Clear (under 330 mora/min)"]]} />
-              <Select label="Format" value={f.format ?? ""} onChange={pick("format")} options={[["", "Any"], ...Object.entries(ANIME_FORMATS)]} />
-              <Select label="Season" value={f.season ?? ""} onChange={pick("season")} options={[["", "Any"], ...seasons]} />
+              <Select label={tr("Speech speed")} value={f.maxSpeechSpeed ? String(f.maxSpeechSpeed) : ""} onChange={(v) => apply({ maxSpeechSpeed: v ? Number(v) : null })} options={[["", tr("Any")], ["280", tr("Slow (under 280 mora/min)")], ["330", tr("Clear (under 330 mora/min)")]]} />
+              <Select label={tr("Format")} value={f.format ?? ""} onChange={pick("format")} options={[["", tr("Any")], ...Object.entries(ANIME_FORMATS)]} />
+              <Select label={tr("Season")} value={f.season ?? ""} onChange={pick("season")} options={[["", tr("Any")], ...seasons]} />
             </>
           )}
           {(medium === "anime" || medium === "light_novel") && (
-            <Select label="Dialogue" value={f.minDialoguePct ? String(f.minDialoguePct) : ""} onChange={(v) => apply({ minDialoguePct: v ? Number(v) : null })} options={[["", "Any"], ["30", "30% or more"], ["50", "50% or more"], ["70", "70% or more"]]} />
+            <Select label={tr("Dialogue")} value={f.minDialoguePct ? String(f.minDialoguePct) : ""} onChange={(v) => apply({ minDialoguePct: v ? Number(v) : null })} options={[["", tr("Any")], ["30", tr("30% or more")], ["50", tr("50% or more")], ["70", tr("70% or more")]]} />
           )}
           {medium === "manga" && (
             <>
               <Select
-                label="Volumes"
+                label={tr("Volumes")}
                 value={f.minVolumes == null && f.maxVolumes == null ? "" : `${f.minVolumes ?? ""}-${f.maxVolumes ?? ""}`}
                 onChange={(v) => {
                   const [a, b] = v.split("-");
                   apply({ minVolumes: a ? Number(a) : null, maxVolumes: b ? Number(b) : null });
                 }}
-                options={[["", "Any"], ["-5", "Short (1–5)"], ["6-15", "Medium (6–15)"], ["16-", "Long (16+)"]]}
+                options={[["", tr("Any")], ["-5", tr("Short (1–5)")], ["6-15", tr("Medium (6–15)")], ["16-", tr("Long (16+)")]]}
               />
-              <Range label="Characters" min={f.minChars} max={f.maxChars} step={1000} limits={[0, 100_000_000]} onChange={(minChars, maxChars) => apply({ minChars, maxChars })} />
-              <Select label="Status, where known" value={f.status ?? ""} onChange={pick("status")} options={[["", "Any"], ["completed", "Completed"], ["ongoing", "Ongoing"]]} />
-              <Select label="Demographic" value={f.demographic ?? ""} onChange={pick("demographic")} options={[["", "Any"], ...DEMOGRAPHICS.map((d): [string, string] => [d, d])]} />
+              <Range label={tr("Characters")} min={f.minChars} max={f.maxChars} step={1000} limits={[0, 100_000_000]} onChange={(minChars, maxChars) => apply({ minChars, maxChars })} />
+              <Select label={tr("Status, where known")} value={f.status ?? ""} onChange={pick("status")} options={[["", tr("Any")], ["completed", tr("Completed")], ["ongoing", tr("Ongoing")]]} />
+              <Select label={tr("Demographic")} value={f.demographic ?? ""} onChange={pick("demographic")} options={[["", tr("Any")], ...DEMOGRAPHICS.map((d): [string, string] => [d, d])]} />
             </>
           )}
           {medium === "visual_novel" && (
             <>
-              <Select label="Voice acting" value={f.voiced ?? ""} onChange={pick("voiced")} options={[["", "Any"], ["full", "Fully voiced"], ["partial", "At least partially"]]} />
-              <Select label="VNDB length" value={f.vnLength ? String(f.vnLength) : ""} onChange={(v) => apply({ vnLength: v ? Number(v) : null })} options={[["", "Any"], ...Object.entries(VN_LENGTH_LABELS)]} />
-              <Select label="Platform (in Japanese)" value={f.platform ?? ""} onChange={pick("platform")} options={[["", "Any"], ...FILTER_PLATFORMS.map((p): [string, string] => [p, platformLabel(p)])]} />
+              <Select label={tr("Voice acting")} value={f.voiced ?? ""} onChange={pick("voiced")} options={[["", tr("Any")], ["full", tr("Fully voiced")], ["partial", tr("At least partially")]]} />
+              <Select label={tr("VNDB length")} value={f.vnLength ? String(f.vnLength) : ""} onChange={(v) => apply({ vnLength: v ? Number(v) : null })} options={[["", tr("Any")], ...Object.entries(VN_LENGTH_LABELS)]} />
+              <Select label={tr("Platform (in Japanese)")} value={f.platform ?? ""} onChange={pick("platform")} options={[["", tr("Any")], ...FILTER_PLATFORMS.map((p): [string, string] => [p, platformLabel(p)])]} />
             </>
           )}
           {medium === "light_novel" && (
-            <Select label="Web novels" value={f.webNovel} onChange={pick("webNovel")} options={[["include", "Included"], ["only", "Only web novels"], ["exclude", "Leave out"]]} />
+            <Select label={tr("Web novels")} value={f.webNovel} onChange={pick("webNovel")} options={[["include", tr("Included")], ["only", tr("Only web novels")], ["exclude", tr("Leave out")]]} />
           )}
-          {allowAdult && <Select label="18+ titles" value={f.nsfw} onChange={pick("nsfw")} options={[["safe", "Leave out"], ["all", "Include"], ["nsfw_only", "Only 18+"]]} />}
+          {allowAdult && <Select label={tr("18+ titles")} value={f.nsfw} onChange={pick("nsfw")} options={[["safe", tr("Leave out")], ["all", tr("Include")], ["nsfw_only", tr("Only 18+")]]} />}
         </div>
 
         {medium === "visual_novel" && (
           <div className="grid gap-1.5">
-            <p className="text-xs text-muted-foreground">Style</p>
+            <p className="text-xs text-muted-foreground">{tr("Style")}</p>
             <div className="flex flex-wrap gap-1.5">
               {VN_TECH_TAGS.map((t) => (
                 <Chip key={t} on={f.tech.includes(t)} onClick={() => apply({ tech: f.tech.includes(t) ? f.tech.filter((x) => x !== t) : [...f.tech, t] })}>
@@ -243,36 +247,36 @@ export function FilterBar({
         )}
 
         <div className="flex flex-wrap gap-x-5 gap-y-2">
-          <Toggle label="Hide titles in my library" checked={f.hideOwned} onChange={(hideOwned) => apply({ hideOwned })} />
-          <Toggle label="Hide titles I finished" checked={f.hideFinished} onChange={(hideFinished) => apply({ hideFinished })} />
-          <Toggle label="Include sequels and side stories" checked={f.includeSequels} onChange={(includeSequels) => apply({ includeSequels })} />
+          <Toggle label={tr("Hide titles in my library")} checked={f.hideOwned} onChange={(hideOwned) => apply({ hideOwned })} />
+          <Toggle label={tr("Hide titles I finished")} checked={f.hideFinished} onChange={(hideFinished) => apply({ hideFinished })} />
+          <Toggle label={tr("Include sequels and side stories")} checked={f.includeSequels} onChange={(includeSequels) => apply({ includeSequels })} />
           {medium === "visual_novel" && (
             <>
-              <Toggle label="Scored by Jiten" checked={f.hasJiten} onChange={(hasJiten) => apply({ hasJiten })} />
-              <Toggle label="Freeware" checked={f.freeware} onChange={(freeware) => apply({ freeware })} />
+              <Toggle label={tr("Scored by Jiten")} checked={f.hasJiten} onChange={(hasJiten) => apply({ hasJiten })} />
+              <Toggle label={tr("Freeware")} checked={f.freeware} onChange={(freeware) => apply({ freeware })} />
             </>
           )}
-          {mutedCount > 0 && <Toggle label={`Show my ${mutedCount} muted tag${mutedCount === 1 ? "" : "s"}`} checked={f.ignoreMuted} onChange={(ignoreMuted) => apply({ ignoreMuted })} />}
+          {mutedCount > 0 && <Toggle label={tr("Show my {n} muted tag|Show my {n} muted tags", { n: mutedCount })} checked={f.ignoreMuted} onChange={(ignoreMuted) => apply({ ignoreMuted })} />}
         </div>
       </div>
 
       {chips.length > 0 && (
-        <ul className="flex flex-wrap items-center gap-1.5" aria-label="Active filters">
+        <ul className="flex flex-wrap items-center gap-1.5" aria-label={tr("Active filters")}>
           {chips.map((c) => (
             <li key={c.key}>
               <Link
                 href={discoverHref(medium, c.without, urlOpts)}
                 scroll={false}
-                aria-label={`Remove filter: ${c.label}`}
+                aria-label={tr("Remove filter: {label}", { label: c.label })}
                 className="inline-flex items-center gap-1 rounded-sm border border-primary bg-accent px-2 py-0.5 text-xs text-accent-foreground outline-none hover:border-destructive focus-visible:ring-2 focus-visible:ring-ring"
               >
-                {c.label} <X className="size-3" />
+                {tr(c.label)} <X className="size-3" />
               </Link>
             </li>
           ))}
           <li>
             <Link href={discoverHref(medium, { ...DEFAULT_FILTERS, nsfw: defaultNsfw, sort: f.sort }, urlOpts)} scroll={false} className="px-1.5 text-xs text-muted-foreground hover:text-foreground">
-              Clear all
+              {tr("Clear all")}
             </Link>
           </li>
         </ul>
@@ -282,12 +286,13 @@ export function FilterBar({
 }
 
 function TagField({ label, id, tags, onChange }: { label: string; id: string; tags: string[]; onChange: (tags: string[]) => void }) {
+  const tr = useT();
   return (
     <div className="grid gap-1">
       <label htmlFor={id} className="text-xs text-muted-foreground">
-        {label}
+        {tr(label)}
       </label>
-      <TagChipsInput id={id} tags={tags} onChange={onChange} max={12} placeholder="Type a tag, then Enter" suggestions={ALL_SUGGESTED_TAGS} />
+      <TagChipsInput id={id} tags={tags} onChange={onChange} max={12} placeholder={tr("Type a tag, then Enter")} suggestions={ALL_SUGGESTED_TAGS} />
     </div>
   );
 }
@@ -309,6 +314,7 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 }
 
 function SaveFilterButton({ medium, filters, defaultNsfw }: { medium: CatalogMedium; filters: CatalogFilters; defaultNsfw: "safe" | "all" }) {
+  const tr = useT();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const query = filtersToQuery({ ...filters, page: 1 }, { defaultNsfw });
@@ -320,22 +326,22 @@ function SaveFilterButton({ medium, filters, defaultNsfw }: { medium: CatalogMed
     startTransition(async () => {
       const res = await saveFilter({ name, medium, query });
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(tr(res.error));
         return;
       }
-      toast.success("Saved. It's on your Discover page.");
+      toast.success(tr("Saved. It's on your Discover page."));
       setOpen(false);
     });
   }
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={<Button variant="ghost" />}>Save filters</PopoverTrigger>
+      <PopoverTrigger render={<Button variant="ghost" />}>{tr("Save filters")}</PopoverTrigger>
       <PopoverContent>
         <form onSubmit={submit} className="grid gap-2">
-          <Input name="name" autoFocus required maxLength={60} placeholder="Easy voiced slice of life" aria-label="Name for these filters" />
+          <Input name="name" autoFocus required maxLength={60} placeholder={tr("Easy voiced slice of life")} aria-label={tr("Name for these filters")} />
           <Button type="submit" size="sm" disabled={pending}>
-            {pending ? "Saving…" : "Save"}
+            {pending ? tr("Saving…") : tr("Save")}
           </Button>
         </form>
       </PopoverContent>

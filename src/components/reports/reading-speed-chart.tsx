@@ -1,13 +1,15 @@
 "use client";
 
 import { useState } from "react";
+import { useT } from "@/lib/i18n/client";
+import { rich } from "@/lib/i18n/rich";
 import { typeColor } from "@/lib/categories";
-import { formatCompact, formatDuration, formatNumber } from "@/lib/format";
 import { MEDIA_TYPE_META } from "@/lib/media";
 import type { ReadingInsights } from "@/lib/report-insights";
 import { useWidth } from "./use-width";
 
 export function ReadingSpeedChart({ insights }: { insights: ReadingInsights }) {
+  const t = useT();
   const [ref, width] = useWidth<HTMLDivElement>(480);
   const [hover, setHover] = useState<number | null>(null);
 
@@ -43,7 +45,7 @@ export function ReadingSpeedChart({ insights }: { insights: ReadingInsights }) {
             height={height}
             className="absolute top-0 left-0 block text-[10px]"
             role="img"
-            aria-label="Reading speed trend in characters per hour"
+            aria-label={t("Reading speed trend in characters per hour")}
           >
             <line x1={PAD_X} x2={width - PAD_X} y1={TOP + plotH} y2={TOP + plotH} stroke="var(--viz-axis)" />
             <line
@@ -81,7 +83,7 @@ export function ReadingSpeedChart({ insights }: { insights: ReadingInsights }) {
                     height={TOP + plotH}
                     fill="transparent"
                     tabIndex={0}
-                    aria-label={`${c.point.title}: ${formatNumber(c.point.charsPerHour)} chars/h`}
+                    aria-label={t("{title}: {charsPerHour} chars/h", { title: c.point.title, charsPerHour: c.point.charsPerHour })}
                     onMouseEnter={() => setHover(i)}
                     onFocus={() => setHover(i)}
                     onBlur={() => setHover(null)}
@@ -101,9 +103,9 @@ export function ReadingSpeedChart({ insights }: { insights: ReadingInsights }) {
                 transform: "translate(-50%, -100%)",
               }}
             >
-              <span className="font-semibold tabular-nums">{formatNumber(coords[hover].point.charsPerHour)} chars/h</span>
+              <span className="font-semibold tabular-nums">{t("{charsPerHour} chars/h", { charsPerHour: coords[hover].point.charsPerHour })}</span>
               <span className="ml-1.5 text-muted-foreground">
-                {coords[hover].point.title} · {formatCompact(coords[hover].point.characters)} chars
+                {t("{title} · {count} chars", { title: coords[hover].point.title, count: t.compact(coords[hover].point.characters) })}
               </span>
             </div>
           )}
@@ -116,21 +118,17 @@ export function ReadingSpeedChart({ insights }: { insights: ReadingInsights }) {
             <div key={m.mediaType} className="rounded-lg border border-border bg-background/50 px-3.5 py-2.5">
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
                 <span className="size-2 rounded-full" style={{ background: typeColor(m.mediaType) }} aria-hidden />
-                <span>{MEDIA_TYPE_META[m.mediaType].label}</span>
+                <span>{t(MEDIA_TYPE_META[m.mediaType].label)}</span>
               </div>
               <p className="mt-1 text-base font-semibold tabular-nums">
-                {m.charsPerHour != null
-                  ? `${formatCompact(m.charsPerHour)} chars/h`
-                  : m.pagesPerHour != null
-                    ? `${m.pagesPerHour} pages/h`
-                    : formatDuration(m.seconds)}
+                {m.charsPerHour != null ? t("{count} chars/h", { count: t.compact(m.charsPerHour) }) : m.pagesPerHour != null ? t("{pagesPerHour} pages/h", { pagesPerHour: m.pagesPerHour }) : t.duration(m.seconds)}
               </p>
               <p className="mt-0.5 text-[11px] text-dim tabular-nums">
-                {m.characters > 0 && `${formatCompact(m.characters)} chars`}
+                {m.characters > 0 && t("{count} chars", { count: t.compact(m.characters) })}
                 {m.characters > 0 && m.pages > 0 && " · "}
-                {m.pages > 0 && `${formatNumber(m.pages)} pages`}
+                {m.pages > 0 && t("{pages} pages", { pages: m.pages })}
                 {" · "}
-                {formatDuration(m.seconds)}
+                {t.duration(m.seconds)}
               </p>
             </div>
           ))}
@@ -141,15 +139,17 @@ export function ReadingSpeedChart({ insights }: { insights: ReadingInsights }) {
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3 text-xs text-muted-foreground">
           {insights.totalCharacters > 0 && (
             <p>
-              <span className="font-medium text-foreground tabular-nums">{formatNumber(insights.totalCharacters)}</span>{" "}
-              characters read (approx.{" "}
-              <span className="font-medium text-foreground tabular-nums">{insights.novelEquivalents.toFixed(1)}</span> light novels)
+              {rich(t("<s>{totalCharacters}</s> characters read (approx. <s2>{value}</s2> light novels)", { totalCharacters: insights.totalCharacters, value: insights.novelEquivalents.toFixed(1) }), {
+                s: (c) => <span className="font-medium text-foreground tabular-nums">{c}</span>,
+                s2: (c) => <span className="font-medium text-foreground tabular-nums">{c}</span>,
+              })}
             </p>
           )}
           {insights.lookups.count > 0 && (
             <p className="tabular-nums">
-              <span className="font-medium text-foreground">{formatNumber(insights.lookups.count)}</span> dictionary lookups
-              {insights.lookups.perMinute != null && ` · ${insights.lookups.perMinute}/min`}
+              {rich(t("<s>{count}</s> dictionary lookups{rate}", { count: insights.lookups.count, rate: insights.lookups.perMinute != null ? ` · ${t("{value}/min", { value: String(insights.lookups.perMinute) })}` : "" }), {
+                s: (c) => <span className="font-medium text-foreground">{c}</span>,
+              })}
             </p>
           )}
         </div>

@@ -1,14 +1,18 @@
+"use client";
+
+import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
 
-const DAY_LABELS = ["M", "T", "W", "T", "F", "S", "S"] as const;
+const DAY_LABELS = { en: ["M", "T", "W", "T", "F", "S", "S"], ja: ["月", "火", "水", "木", "金", "土", "日"] } as const;
 
 export function StreakDots({
   days,
 }: {
   days: { key: string; seconds: number; current: boolean; future: boolean }[];
 }) {
+  const t = useT();
   return (
-    <div className="flex items-center gap-1" aria-label="This week's active days">
+    <div className="flex items-center gap-1" aria-label={t("This week's active days")}>
       {days.slice(0, 7).map((d, i) => {
         const active = d.seconds > 0;
         return (
@@ -24,9 +28,9 @@ export function StreakDots({
                       ? "bg-surface-2 opacity-40"
                       : "bg-surface-2",
               )}
-              title={`${d.key}${active ? " · active" : ""}`}
+              title={`${d.key}${active ? ` · ${t("active")}` : ""}`}
             />
-            <span className="text-[9px] leading-none text-dim">{DAY_LABELS[i]}</span>
+            <span className="text-[9px] leading-none text-dim">{DAY_LABELS[t.locale][i]}</span>
           </div>
         );
       })}

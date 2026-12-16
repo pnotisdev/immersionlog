@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { formatCompact, formatDuration, relativeTime } from "@/lib/format";
+import { getT } from "@/lib/i18n/server";
 import { MEDIA_TYPE_META, activityVerb, unitLabel } from "@/lib/media";
 import type { FeedItem } from "@/lib/social-queries";
 import { mediaPath } from "@/lib/title-path";
@@ -9,9 +9,10 @@ import { Thumb } from "@/components/media/poster";
 import { FeedMetaActions } from "./session-comments";
 
 /** One session, told as a sentence: who, what they did, how much, how long ago. */
-function FeedRow({ item, viewerId, now, inset, showAuthor }: { item: FeedItem; viewerId: string; now: Date; inset: boolean; showAuthor: boolean }) {
-  const what = item.title ?? item.label ?? MEDIA_TYPE_META[item.mediaType].label;
-  const amount = item.amount && item.amountUnit ? `${formatCompact(item.amount)} ${unitLabel(item.amountUnit, item.amount)}` : null;
+async function FeedRow({ item, viewerId, now, inset, showAuthor }: { item: FeedItem; viewerId: string; now: Date; inset: boolean; showAuthor: boolean }) {
+  const t = await getT();
+  const what = item.title ?? item.label ?? t(MEDIA_TYPE_META[item.mediaType].label);
+  const amount = item.amount && item.amountUnit ? t.locale === "ja" ? `${t.compact(item.amount)}${t.unit(item.amountUnit)}` : `${t.compact(item.amount)} ${unitLabel(item.amountUnit, item.amount)}` : null;
 
   return (
     <li className={inset ? "flex items-center gap-3 px-4 py-3 sm:px-5" : "flex items-center gap-3 py-3"}>
@@ -27,11 +28,15 @@ function FeedRow({ item, viewerId, now, inset, showAuthor }: { item: FeedItem; v
             <>
               <Link href={`/u/${item.username}`} className="font-medium hover:underline">
                 {item.name}
-              </Link>{" "}
-              <span className="text-muted-foreground">{activityVerb(item.mediaType)}</span>{" "}
+              </Link>
+              {t.locale === "ja" ? (
+                <span className="text-muted-foreground">さんが「</span>
+              ) : (
+                <span className="text-muted-foreground"> {activityVerb(item.mediaType)} </span>
+              )}
             </>
           ) : (
-            <span className="text-muted-foreground">{capitalize(activityVerb(item.mediaType))} </span>
+            <span className="text-muted-foreground">{t.locale === "ja" ? "「" : `${capitalize(activityVerb(item.mediaType))} `}</span>
           )}
           {item.mediaItemId ? (
             <Link href={mediaPath({ id: item.mediaItemId, slug: item.mediaSlug })} className="font-medium hover:underline">
@@ -40,6 +45,8 @@ function FeedRow({ item, viewerId, now, inset, showAuthor }: { item: FeedItem; v
           ) : (
             <span className="font-medium">{what}</span>
           )}
+          {/* Japanese puts the verb last: "Aさんが「B」を見ました". */}
+          {t.locale === "ja" && <span className="text-muted-foreground">」{t(`feed::${activityVerb(item.mediaType)}`)}</span>}
         </p>
 
         <FeedMetaActions
@@ -48,8 +55,8 @@ function FeedRow({ item, viewerId, now, inset, showAuthor }: { item: FeedItem; v
           viewerId={viewerId}
           metaLabel={
             <>
-              <span className="font-medium text-foreground/80 tabular-nums">{formatDuration(item.durationSeconds)}</span>
-              {amount && <> · {amount}</>} · {MEDIA_TYPE_META[item.mediaType].label} · {relativeTime(item.startedAt, now)}
+              <span className="font-medium text-foreground/80 tabular-nums">{t.duration(item.durationSeconds)}</span>
+              {amount && <> · {amount}</>} · {t(MEDIA_TYPE_META[item.mediaType].label)} · {t.relative(item.startedAt, now)}
             </>
           }
           notes={item.notes}
@@ -68,10 +75,10 @@ function FeedRow({ item, viewerId, now, inset, showAuthor }: { item: FeedItem; v
   );
 }
 
-export function ActivityFeed({
+export async function ActivityFeed({
   items,
   viewerId,
-  emptyText = "Nothing here yet.",
+  emptyText,
   emptyAction,
   inset = false,
   showAuthor = true,
@@ -85,9 +92,10 @@ export function ActivityFeed({
   /** false on a profile, where every row is the same person: no avatar, no name. */
   showAuthor?: boolean;
 }) {
+  const t = await getT();
   const now = new Date();
   if (items.length === 0) {
-    return <EmptyState title={emptyText} action={emptyAction} />;
+    return <EmptyState title={emptyText ?? t("Nothing here yet.")} action={emptyAction} />;
   }
   return (
     <ul className={inset ? "divide-y divide-border/70" : "divide-y"}>

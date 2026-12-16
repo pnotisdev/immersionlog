@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { formatDuration } from "@/lib/format";
+import { useT } from "@/lib/i18n/client";
 import type { DifficultyInsights } from "@/lib/report-insights";
 import { mediaPath } from "@/lib/title-path";
 import { cn } from "@/lib/utils";
 
 export function DifficultyProfile({ insights }: { insights: DifficultyInsights }) {
+  const t = useT();
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const maxSec = Math.max(1, ...insights.bands.map((b) => b.seconds));
   const totalSec = Math.max(1, insights.totalTrackedSeconds);
@@ -16,16 +17,16 @@ export function DifficultyProfile({ insights }: { insights: DifficultyInsights }
     <div className="grid gap-5">
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
         <div>
-          <p className="text-xs text-muted-foreground">Comfort zone (weighted)</p>
+          <p className="text-xs text-muted-foreground">{t("Comfort zone (weighted)")}</p>
           <p className="mt-1 text-xl font-semibold tracking-tight tabular-nums">
             {insights.weightedAvgDifficulty != null ? `${insights.weightedAvgDifficulty.toFixed(2)} / 5` : "—"}
           </p>
-          <p className="mt-0.5 text-xs text-dim">Across {formatDuration(insights.totalTrackedSeconds)} on Jiten-scored titles</p>
+          <p className="mt-0.5 text-xs text-dim">{t("Across {time} on Jiten-scored titles", { time: t.duration(insights.totalTrackedSeconds) })}</p>
         </div>
 
         {insights.hardestTitle && (
           <div className="min-w-0">
-            <p className="text-xs text-muted-foreground">Hardest tackled</p>
+            <p className="text-xs text-muted-foreground">{t("Hardest tackled")}</p>
             <p className="mt-1 truncate text-base font-semibold">
               {insights.hardestTitle.mediaItemId ? (
                 <Link
@@ -35,22 +36,21 @@ export function DifficultyProfile({ insights }: { insights: DifficultyInsights }
                   {insights.hardestTitle.title}
                 </Link>
               ) : (
-                insights.hardestTitle.title
-              )}
+                insights.hardestTitle.title)}
             </p>
             <p className="mt-0.5 text-xs text-dim tabular-nums">
-              Jiten {insights.hardestTitle.difficulty.toFixed(2)} / 5 · {formatDuration(insights.hardestTitle.seconds)}
+              Jiten {insights.hardestTitle.difficulty.toFixed(2)} / 5 · {t.duration(insights.hardestTitle.seconds)}
             </p>
           </div>
         )}
 
         {insights.weightedSpeechSpeed != null && (
           <div>
-            <p className="text-xs text-muted-foreground">Avg. spoken speed</p>
+            <p className="text-xs text-muted-foreground">{t("Avg. spoken speed")}</p>
             <p className="mt-1 text-xl font-semibold tracking-tight tabular-nums">
-              {insights.weightedSpeechSpeed} <span className="text-sm font-normal text-muted-foreground">mora/min</span>
+              {insights.weightedSpeechSpeed} <span className="text-sm font-normal text-muted-foreground">{t("mora/min")}</span>
             </p>
-            <p className="mt-0.5 text-xs text-dim">Time-weighted dialogue pace</p>
+            <p className="mt-0.5 text-xs text-dim">{t("Time-weighted dialogue pace")}</p>
           </div>
         )}
       </div>
@@ -69,7 +69,7 @@ export function DifficultyProfile({ insights }: { insights: DifficultyInsights }
                 "flex flex-col items-center gap-1.5 rounded-lg px-1.5 py-2 transition-colors",
                 active && "bg-surface-2/60",
               )}
-              title={`${band.label}: ${formatDuration(band.seconds)} (${share}%) across ${band.titlesCount} ${band.titlesCount === 1 ? "title" : "titles"}`}
+              title={t("{label}: {time} ({share}%) across {n} title|{label}: {time} ({share}%) across {n} titles", { label: band.label, time: t.duration(band.seconds), share, n: band.titlesCount })}
             >
               <span className="text-[11px] font-medium text-muted-foreground tabular-nums">
                 {band.seconds > 0 ? `${share}%` : "—"}
@@ -83,9 +83,9 @@ export function DifficultyProfile({ insights }: { insights: DifficultyInsights }
                   style={{ height: `${heightPx}px` }}
                 />
               </div>
-              <span className="text-[11px] font-medium text-foreground tabular-nums">{band.shortLabel}</span>
+              <span className="text-[11px] font-medium text-foreground tabular-nums">{t(band.shortLabel)}</span>
               <span className="text-[10px] text-dim tabular-nums">
-                {band.seconds > 0 ? formatDuration(band.seconds) : "0m"}
+                {band.seconds > 0 ? t.duration(band.seconds) : "0m"}
               </span>
             </div>
           );

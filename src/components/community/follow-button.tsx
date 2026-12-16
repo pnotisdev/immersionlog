@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { Check, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { followUser, unfollowUser } from "@/actions/social";
+import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
@@ -19,6 +20,7 @@ export function FollowButton({
   size?: "default" | "sm";
   className?: string;
 }) {
+  const t = useT();
   const [following, setFollowing] = useState(initialFollowing);
   const [pending, startTransition] = useTransition();
 
@@ -29,7 +31,7 @@ export function FollowButton({
       const res = next ? await followUser(userId) : await unfollowUser(userId);
       if (!res.ok) {
         setFollowing(!next);
-        toast.error(res.error);
+        toast.error(t(res.error));
       }
     });
   }
@@ -47,7 +49,7 @@ export function FollowButton({
       className={cn(following && "text-muted-foreground hover:border-destructive/40 hover:text-destructive", className)}
     >
       {following ? <Check /> : <UserPlus />}
-      {following ? "Following" : "Follow"}
+      {following ? t("Following") : t("Follow")}
     </Button>
   );
 }

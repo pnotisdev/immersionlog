@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { getT } from "@/lib/i18n/server";
 import { cn } from "@/lib/utils";
 
 export interface StripStat {
@@ -17,8 +18,12 @@ export interface StripStat {
  * separated by 1px vertical rules, with a hairline above and below the whole strip.
  * Cards around single numbers are what makes a dashboard look generic.
  */
-export function StatStrip({ stats, className }: { stats: StripStat[]; className?: string }) {
+export async function StatStrip({ stats, className }: { stats: StripStat[]; className?: string }) {
+  const t = await getT();
   return (
+    // Rules are drawn per cell rather than with divide-*: on the 2×2 phone grid a
+    // divide-x also rules the left edge of row two, and first:pl-0 only un-indents one
+    // of the two cells that start a row. Here each row starts flush and gets its own rules.
     // Rules are drawn per cell rather than with divide-*: on the 2×2 phone grid a
     // divide-x also rules the left edge of row two, and first:pl-0 only un-indents one
     // of the two cells that start a row. Here each row starts flush and gets its own rules.
@@ -28,7 +33,7 @@ export function StatStrip({ stats, className }: { stats: StripStat[]; className?
           key={s.label}
           className="min-w-0 border-border py-3 pr-4 even:border-l even:pl-4 nth-[n+3]:border-t sm:nth-[n+3]:border-t-0 sm:not-first:border-l sm:not-first:pl-4"
         >
-          <dt className="section-label truncate">{s.label}</dt>
+          <dt className="section-label truncate">{t(s.label)}</dt>
           <dd className={cn("mt-1 truncate font-semibold text-foreground", s.hero ? "text-display" : "text-h1")}>{s.value}</dd>
           {(s.hint || s.delta) && (
             <dd className="mt-1 truncate text-micro text-dim">
@@ -60,7 +65,8 @@ export interface Segment {
 }
 
 /** One bar, two or three parts — the shape of someone's input at a glance. */
-export function SplitBar({ segments, className }: { segments: Segment[]; className?: string }) {
+export async function SplitBar({ segments, className }: { segments: Segment[]; className?: string }) {
+  const t = await getT();
   const total = segments.reduce((a, s) => a + s.seconds, 0);
   if (total === 0) return null;
 
@@ -80,7 +86,7 @@ export function SplitBar({ segments, className }: { segments: Segment[]; classNa
         {segments.map((s) => (
           <div key={s.label} className="flex items-baseline gap-1.5 text-sm">
             <span className={cn("size-2 shrink-0 translate-y-[-1px] rounded-full", s.color)} aria-hidden />
-            <span className="text-muted-foreground">{s.label}</span>
+            <span className="text-muted-foreground">{t(s.label)}</span>
             <span className="font-medium tabular-nums">{Math.round((s.seconds / total) * 100)}%</span>
           </div>
         ))}

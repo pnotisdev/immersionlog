@@ -5,6 +5,7 @@ import { useRef, useState, useTransition, type ChangeEvent } from "react";
 import { Check, ImageUp, LayoutGrid, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { resetBanner, setBannerFromLibrary, uploadBanner } from "@/actions/account";
+import { useT } from "@/lib/i18n/client";
 import { MAX_BANNER_UPLOAD_BYTES, type ProfileBanner } from "@/lib/banner";
 import { cn } from "@/lib/utils";
 import { ArtBanner } from "@/components/media/art-banner";
@@ -35,6 +36,7 @@ export function BannerField({
   automatic: ProfileBanner;
   options: BannerOption[];
 }) {
+  const t = useT();
   const router = useRouter();
   const fileInput = useRef<HTMLInputElement>(null);
   const objectUrl = useRef<string | null>(null);
@@ -50,11 +52,11 @@ export function BannerField({
     e.target.value = "";
     if (!file) return;
     if (!file.type.startsWith("image/")) {
-      toast.error("That file isn't an image");
+      toast.error(t("That file isn't an image"));
       return;
     }
     if (file.size > MAX_BANNER_UPLOAD_BYTES) {
-      toast.error(`Images must be under ${MAX_MB}MB`);
+      toast.error(t("Images must be under {MAXMB}MB", { MAXMB: MAX_MB }));
       return;
     }
 
@@ -67,11 +69,11 @@ export function BannerField({
     startTransition(async () => {
       const res = await uploadBanner(formData);
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(t(res.error));
         setPreview(null);
         return;
       }
-      toast.success("Banner updated");
+      toast.success(t("Banner updated"));
       router.refresh();
     });
   }
@@ -86,11 +88,11 @@ export function BannerField({
     startTransition(async () => {
       const res = option ? await setBannerFromLibrary(option.mediaItemId) : await resetBanner();
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(t(res.error));
         setPreview(null);
         return;
       }
-      toast.success(option ? "Banner updated" : "Banner set to automatic");
+      toast.success(option ? t("Banner updated") : t("Banner set to automatic"));
       router.refresh();
     });
   }
@@ -99,38 +101,34 @@ export function BannerField({
     <div className="grid gap-3">
       <ArtBanner banner={shown} className={cn("sm:h-44", pending && "opacity-70")} />
       <p className="text-meta text-dim">
-        {shown.source === "upload"
-          ? "Your uploaded image."
-          : shown.source === "library"
-            ? `Art from ${pickedTitle ?? "a title in your library"}.`
-            : "Automatic: art from whatever you've spent the most time on."}
+        {shown.source === "upload" ? t("Your uploaded image.") : shown.source === "library" ? t("Art from {x}.", { x: pickedTitle ?? t("a title in your library") }) : t("Automatic: art from whatever you've spent the most time on.")}
       </p>
       <input ref={fileInput} type="file" accept="image/*" className="hidden" onChange={onFileChange} />
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant="outline" onClick={() => fileInput.current?.click()} disabled={pending}>
-          <ImageUp /> {pending && preview?.source === "upload" ? "Uploading…" : "Upload image"}
+          <ImageUp /> {pending && preview?.source === "upload" ? t("Uploading…") : t("Upload image")}
         </Button>
         <Button type="button" variant="outline" onClick={() => setPickerOpen(true)} disabled={pending || options.length === 0}>
-          <LayoutGrid /> Choose from library
+          <LayoutGrid /> {t("Choose from library")}
         </Button>
         {current.source !== "auto" && (
           <Button type="button" variant="ghost" onClick={() => pick(null)} disabled={pending}>
-            <RotateCcw /> Use automatic
+            <RotateCcw /> {t("Use automatic")}
           </Button>
         )}
       </div>
       <p className="text-xs text-muted-foreground">
-        JPEG, PNG, WebP or GIF up to {MAX_MB}MB. Cropped to 3:1; around 1800×600 looks sharpest.
+        {t("JPEG, PNG, WebP or GIF up to {MAXMB}MB. Cropped to 3:1; around 1800×600 looks sharpest.", { MAXMB: MAX_MB })}
       </p>
 
       <Dialog open={pickerOpen} onOpenChange={setPickerOpen}>
         <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Choose a banner</DialogTitle>
-            <DialogDescription>Titles with wide key art come first. Covers are shown whole, framed in their own colours.</DialogDescription>
+            <DialogTitle>{t("Choose a banner")}</DialogTitle>
+            <DialogDescription>{t("Titles with wide key art come first. Covers are shown whole, framed in their own colours.")}</DialogDescription>
           </DialogHeader>
           <div className="grid gap-3 sm:grid-cols-2">
-            <OptionTile label="Automatic" banner={automatic} selected={current.source === "auto"} onSelect={() => pick(null)} />
+            <OptionTile label={t("Automatic")} banner={automatic} selected={current.source === "auto"} onSelect={() => pick(null)} />
             {options.map((o) => (
               <OptionTile
                 key={o.mediaItemId}

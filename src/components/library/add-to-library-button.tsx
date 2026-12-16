@@ -4,10 +4,12 @@ import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { toast } from "sonner";
 import { addExistingToLibrary } from "@/actions/library";
+import { useT } from "@/lib/i18n/client";
 import { Button } from "@/components/ui/button";
 
 /** For a media item that exists (someone else added it) but isn't in this user's library yet. */
 export function AddToLibraryButton({ mediaItemId }: { mediaItemId: string }) {
+  const t = useT();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   return (
@@ -16,15 +18,15 @@ export function AddToLibraryButton({ mediaItemId }: { mediaItemId: string }) {
       onClick={() =>
         startTransition(async () => {
           const res = await addExistingToLibrary(mediaItemId);
-          if (!res.ok) toast.error(res.error);
+          if (!res.ok) toast.error(t(res.error));
           else {
-            toast.success("Added to your library");
+            toast.success(t("Added to your library"));
             router.refresh();
           }
         })
       }
     >
-      {pending ? "Adding…" : "Add to my library"}
+      {pending ? t("Adding…") : t("Add to my library")}
     </Button>
   );
 }

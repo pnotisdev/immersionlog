@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { useT } from "@/lib/i18n/client";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { LibraryPick } from "@/components/library/types";
 import { SessionForm, type SessionFormValues } from "./session-form";
@@ -14,7 +15,7 @@ import { SessionForm, type SessionFormValues } from "./session-form";
 export function SessionDialog({
   open,
   onOpenChange,
-  title = "Log a session",
+  title,
   description,
   entries,
   tz,
@@ -35,11 +36,12 @@ export function SessionDialog({
   onDone: () => void;
   formKey?: string;
 }) {
+  const t = useT();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
+          <DialogTitle>{title ?? t("Log a session")}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
         {open && <SessionForm key={formKey} entries={entries} tz={tz} sessionId={sessionId} initial={initial} onDone={onDone} />}

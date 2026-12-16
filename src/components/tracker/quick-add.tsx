@@ -3,6 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { Loader2 } from "lucide-react";
 import { loadTrackerData } from "@/actions/tracker";
+import { useT } from "@/lib/i18n/client";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { EntryBar } from "./entry-bar";
 import { QUICK_ADD_EVENT as EVENT } from "./quick-add-event";
@@ -23,6 +24,7 @@ function isTyping(el: EventTarget | null) {
  * second copy of it. Data loads when the dialog first opens.
  */
 export function QuickAddHost({ timerRunning }: { timerRunning: boolean }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [data, setData] = useState<TrackerData | null>(null);
   const [loading, startLoading] = useTransition();
@@ -56,18 +58,18 @@ export function QuickAddHost({ timerRunning }: { timerRunning: boolean }) {
           the dialog downwards, and a centred one would jump on every keystroke. */}
       <DialogContent className="sm:top-[12vh] sm:max-w-lg sm:translate-y-0">
         <DialogHeader>
-          <DialogTitle>Track immersion</DialogTitle>
+          <DialogTitle>{t("Track immersion")}</DialogTitle>
           <DialogDescription>
             {timerRunning
-              ? "A timer is running, so this adds time you already spent."
-              : "Start a timer for what you're about to do, or add time you already spent."}
+              ? t("A timer is running, so this adds time you already spent.")
+              : t("Start a timer for what you're about to do, or add time you already spent.")}
           </DialogDescription>
         </DialogHeader>
         {data ? (
           <EntryBar data={data} timer={null} variant="stacked" manualOnly={timerRunning} autoFocus onDone={() => setOpen(false)} />
         ) : (
           <div className="flex h-40 items-center justify-center text-muted-foreground">
-            {loading && <Loader2 className="size-5 animate-spin" aria-label="Loading" />}
+            {loading && <Loader2 className="size-5 animate-spin" aria-label={t("Loading")} />}
           </div>
         )}
       </DialogContent>

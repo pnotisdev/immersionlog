@@ -6,6 +6,8 @@ import { useState, useTransition } from "react";
 import { ArrowRight, Scale } from "lucide-react";
 import { toast } from "sonner";
 import { submitDifficultyComparison } from "@/actions/difficulty";
+import { useT } from "@/lib/i18n/client";
+import { rich } from "@/lib/i18n/rich";
 import { confidenceLabel } from "@/lib/difficulty-elo";
 import type { ComparisonAnchor, ComparisonCandidate } from "@/lib/difficulty-queries";
 import { mediaPath, titlePath } from "@/lib/title-path";
@@ -31,6 +33,7 @@ export function DifficultyCompare({
   /** Use public /titles/ links on the unauthenticated title page. */
   publicLinks?: boolean;
 }) {
+  const t = useT();
   const router = useRouter();
   const [scale, setScale] = useState(initialScale);
   const [comparisons, setComparisons] = useState(initialComparisons);
@@ -46,13 +49,13 @@ export function DifficultyCompare({
     startTransition(async () => {
       const res = await submitDifficultyComparison(targetId, other.id, verdict);
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(t(res.error));
         return;
       }
       setScale(res.data.scale);
       setComparisons(res.data.comparisons);
       setIndex((i) => i + 1);
-      toast.success("Comparison saved");
+      toast.success(t("Comparison saved"));
       router.refresh();
     });
   }
@@ -62,10 +65,12 @@ export function DifficultyCompare({
       {scale != null && comparisons > 0 && (
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-muted-foreground">
           <span>
-            Community Elo difficulty: <span className="font-medium text-foreground tabular-nums">{scale.toFixed(2)} / 5</span>
+            {rich(t("Community Elo difficulty: <s>{value} / 5</s>", { value: scale.toFixed(2) }), {
+              s: (c) => <span className="font-medium text-foreground tabular-nums">{c}</span>,
+            })}
           </span>
           <span>
-            · {comparisons} comparison{comparisons === 1 ? "" : "s"} ({confidenceLabel(comparisons)})
+            {t("· {n} comparison ({x})|· {n} comparisons ({x})", { n: comparisons, x: t(confidenceLabel(comparisons)) })}
           </span>
         </div>
       )}
@@ -74,7 +79,7 @@ export function DifficultyCompare({
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
           {harderThan.length > 0 && (
             <span>
-              Harder than{" "}
+              {t("Harder than")}{" "}
               {harderThan.map((a, i) => (
                 <span key={a.id}>
                   {i > 0 && ", "}
@@ -87,7 +92,7 @@ export function DifficultyCompare({
           )}
           {easierThan.length > 0 && (
             <span>
-              Easier than{" "}
+              {t("Easier than")}{" "}
               {easierThan.map((a, i) => (
                 <span key={a.id}>
                   {i > 0 && ", "}
@@ -106,23 +111,25 @@ export function DifficultyCompare({
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <Scale className="size-3.5 text-primary" />
             <span>
-              Compared to <span className="font-medium text-foreground">{current.title}</span>, how hard is{" "}
-              <span className="font-medium text-foreground">{targetTitle}</span>?
+              {rich(t("Compared to <s>{title}</s>, how hard is <s2>{targetTitle}</s2>?", { title: current.title, targetTitle }), {
+                s: (c) => <span className="font-medium text-foreground">{c}</span>,
+                s2: (c) => <span className="font-medium text-foreground">{c}</span>,
+              })}
             </span>
           </p>
           <div className="flex flex-wrap items-center gap-1.5">
             <Button type="button" size="xs" variant="outline" disabled={pending} onClick={() => vote("other_harder")}>
-              Easier
+              {t("Easier")}
             </Button>
             <Button type="button" size="xs" variant="outline" disabled={pending} onClick={() => vote("same")}>
-              About the same
+              {t("About the same")}
             </Button>
             <Button type="button" size="xs" variant="outline" disabled={pending} onClick={() => vote("target_harder")}>
-              Harder
+              {t("Harder")}
             </Button>
             {index + 1 < candidates.length && (
               <Button type="button" size="xs" variant="ghost" disabled={pending} onClick={() => setIndex((i) => i + 1)} className="ml-auto">
-                Skip <ArrowRight className="size-3" />
+                {t("Skip")}{" "}<ArrowRight className="size-3" />
               </Button>
             )}
           </div>

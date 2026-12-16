@@ -1,8 +1,12 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { subDays, subMonths } from "date-fns";
+import type { Translate } from "@/lib/i18n";
+import { getT } from "@/lib/i18n/server";
+import { rich } from "@/lib/i18n/rich";
 import { dayKey, presetRange } from "@/lib/dates";
-import { formatCompact, formatDate, formatDuration, formatMonthYear, formatNumber, pluralize } from "@/lib/format";
+import { formatNumber } from "@/lib/format";
 import { getGrammarHeatmap, getGrammarProgress } from "@/lib/grammar-queries";
 import { getKanjiProgress } from "@/lib/kanji-queries";
 import { MEDIA_TYPE_META, unitLabel } from "@/lib/media";
@@ -39,7 +43,9 @@ import { ActivityHeatmap } from "@/components/stats/activity-heatmap";
 import { AnkiConnectCard } from "@/components/anki/anki-connect-card";
 import { Progress } from "@/components/ui/progress";
 
-export const metadata = { title: "Reports" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT())("Reports") };
+}
 
 // Literal class names, so Tailwind generates them.
 const HIGHLIGHT_COLS = ["", "lg:grid-cols-1", "lg:grid-cols-2", "lg:grid-cols-3", "lg:grid-cols-4", "lg:grid-cols-5", "lg:grid-cols-6"];
@@ -57,12 +63,13 @@ function str(v: string | string[] | undefined) {
  * pieces (heatmap, month vs last, grammar) follow at the bottom.
  */
 export default async function ReportsPage(props: PageProps<"/stats">) {
+  const t = await getT();
   const user = await requireUser();
   const tz = user.timezone ?? "UTC";
   const sp = await props.searchParams;
   const now = new Date();
   const rangeParams = { range: str(sp.range), from: str(sp.from), to: str(sp.to) };
-  const range = resolveRange({ ...rangeParams, offset: str(sp.offset) }, tz, "week", now);
+  const range = resolveRange({ ...rangeParams, offset: str(sp.offset) }, tz, "week", now, t.locale);
   const category = parseCategory(str(sp.cat));
   const prev = previousRange(range, rangeParams, tz, now);
 
@@ -70,7 +77,7 @@ export default async function ReportsPage(props: PageProps<"/stats">) {
   // Same slice of last month (1st -> now) so the comparison is like-for-like.
   const lastMonthFrom = subMonths(monthRange.from, 1);
   const lastMonthTo = subMonths(now, 1);
-  const lastMonthLabel = formatKeyRange(dayKey(lastMonthFrom, tz), dayKey(lastMonthTo, tz), dayKey(now, tz));
+  const lastMonthLabel = formatKeyRange(dayKey(lastMonthFrom, tz), dayKey(lastMonthTo, tz), dayKey(now, tz), t.locale);
 
   const [
     allSessions,
@@ -128,6 +135,7 @@ export default async function ReportsPage(props: PageProps<"/stats">) {
     chartTo: range.to,
     tz,
     now,
+    locale: t.locale,
   });
 
   const [fromKey, lastKey] = [dayKey(range.from, tz), dayKey(new Date(range.to.getTime() - 1), tz)];
@@ -214,7 +222,7 @@ export default async function ReportsPage(props: PageProps<"/stats">) {
           preset={range.preset}
           offset={range.offset}
           steppable={range.steppable}
-          label={range.label}
+          label={t(range.label)}
           from={range.fromKey}
           to={range.toKey}
           category={category}
@@ -224,10 +232,9 @@ export default async function ReportsPage(props: PageProps<"/stats">) {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile
           hero
-          label={category ? `${CATEGORY_META[category].label} time` : "Total time"}
-          value={formatDuration(report.total)}
-          hint={
-            prev && prevSeconds ? (
+          label={category ? t("{label} time", { label: t(CATEGORY_META[category].label) }) : t("Total time")}
+          value={t.duration(report.total)}
+          hint={prev && prevSeconds ? (
               <>
                 {delta != null ? (
                   <span className={delta > 0 ? "font-medium text-success" : delta < 0 ? "font-medium text-danger" : "font-medium"}>
@@ -235,80 +242,75 @@ export default async function ReportsPage(props: PageProps<"/stats">) {
                     {Math.abs(delta)}%
                   </span>
                 ) : (
-                  <span className="font-medium">{formatDuration(prevSeconds)}</span>
+                  <span className="font-medium">{t.duration(prevSeconds)}</span>
                 )}{" "}
-                vs {prev.noun} · {pluralize(report.sessions, "session")}
+                {t("vs {noun} · {n} session|vs {noun} · {n} sessions", { noun: t(prev.noun), n: report.sessions })}
               </>
-            ) : (
-              pluralize(report.sessions, "session")
-            )
-          }
+            ) : (t("{n} session|{n} sessions", { n: report.sessions }))}
         />
         <StatTile
-          label="Per day"
-          value={formatDuration(perDay)}
-          hint={report.activeDays > 0 ? `${formatDuration(report.total / report.activeDays)} on active days` : "No active days"}
+          label={t("Per day")}
+          value={t.duration(perDay)}
+          hint={report.activeDays > 0 ? t("{time} on active days", { time: t.duration(report.total / report.activeDays) }) : t("No active days")}
         />
         <StatTile
-          label="Active days"
+          label={t("Active days")}
           value={report.elapsedDays > 0 ? `${report.activeDays} / ${report.elapsedDays}` : String(report.activeDays)}
-          hint={`Streak ${pluralize(progression.currentStreak, "day")} · best ${progression.longestStreak}`}
+          hint={t("Streak {n} day · best {longestStreak}|Streak {n} days · best {longestStreak}", { n: progression.currentStreak, longestStreak: progression.longestStreak })}
         />
         <StatTile
-          label="Reading · listening"
+          label={t("Reading · listening")}
           value={
             report.total > 0 ? (
               <>
                 {Math.max(readingShare, listeningShare)}%
                 <span className="ml-1.5 text-sm font-medium tracking-normal text-muted-foreground">
-                  {readingShare > listeningShare ? "reading" : "listening"}
+                  {readingShare > listeningShare ? t("reading") : t("listening")}
                 </span>
               </>
             ) : (
               "—"
             )
           }
-          hint={
-            report.total > 0 ? (
+          hint={report.total > 0 ? (
               <span className="block">
                 <ReadListenMeter reading={report.groups.reading} listening={report.groups.listening} />
-                {formatDuration(report.groups.reading)} read · {formatDuration(report.groups.listening)} listened
+                {t("{time} read · {time2} listened", { time: t.duration(report.groups.reading), time2: t.duration(report.groups.listening) })}
               </span>
-            ) : undefined
-          }
+            ) : undefined}
         />
       </div>
 
       {/* A single day would be a one-bar chart; its shape is the time-of-day chart below. */}
       {report.buckets.length > 1 && (
         <Panel
-          title={`Time per ${per}`}
+          title={t(`Time per ${per}`)}
           description={report.total > 0 ? <CategoryLegend categories={report.categories.map((c) => c.category)} /> : undefined}
         >
           {report.total > 0 ? (
             <StackedBars buckets={report.buckets} />
           ) : (
-            <p className="py-16 text-center text-sm text-muted-foreground">Nothing logged in this period.</p>
+            <p className="py-16 text-center text-sm text-muted-foreground">{t("Nothing logged in this period.")}</p>
           )}
         </Panel>
       )}
       {report.total === 0 && report.buckets.length <= 1 && (
         <p className="rounded-xl border border-dashed border-line-strong py-12 text-center text-sm text-muted-foreground">
-          Nothing logged on this day.
+          {t("Nothing logged on this day.")}
         </p>
       )}
 
       {report.total > 0 && (
         <>
           <section className="grid gap-4">
-            <h2 className="section-title">What you watched and read</h2>
+            <h2 className="section-title">{t("What you watched and read")}</h2>
             <CategorySplit total={report.total} categories={report.categories} />
             <PeriodTitles sections={periodTitles} total={report.total} />
           </section>
 
           {/* Side by side, the same height, so neither leaves a hole beside the other. */}
           <div className={report.elapsedDays >= 7 ? "grid gap-6 lg:grid-cols-2" : "grid gap-6"}>
-            <Panel title="Time of day" description={`Most active ${hh(peakHour)}–${hh((peakHour + 1) % 24)}`}>
+            <Panel title={t("Time of day")} description={t("Most active {from}–{to}", { from: hh(peakHour), to: hh((peakHour + 1) % 24) })}>
               <Distribution
                 values={report.hours}
                 labels={report.hours.map((_, h) => String(h))}
@@ -317,49 +319,45 @@ export default async function ReportsPage(props: PageProps<"/stats">) {
               />
             </Panel>
             {report.elapsedDays >= 7 && (
-              <Panel title="Day of week" description={`Average per day · most on ${WEEKDAY_NAMES[peakWeekday].toLowerCase()}`}>
-                <Distribution values={report.weekdays} labels={WEEKDAYS} titles={WEEKDAY_NAMES.map((d) => `average on ${d}`)} />
+              <Panel title={t("Day of week")} description={t("Average per day · most on {weekday}", { weekday: t(WEEKDAY_NAMES[peakWeekday].toLowerCase()) })}>
+                <Distribution values={report.weekdays} labels={WEEKDAYS.map((d) => t(d))} titles={WEEKDAY_NAMES.map((d) => t("average on {weekday}", { weekday: t.locale === "en" ? d : t(d.toLowerCase()) }))} />
               </Panel>
             )}
           </div>
           {/* Up to six highlights share one row on desktop; seven or eight make two even
               rows, never one left alone on a second. */}
-          <Panel title="Highlights" bodyClassName={cn("grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3", HIGHLIGHT_COLS[highlightColumns])}>
-            {report.bestDay && <Highlight label="Best day" value={formatDuration(report.bestDay.seconds)} detail={formatDate(report.bestDay.key)} />}
+          <Panel title={t("Highlights")} bodyClassName={cn("grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3", HIGHLIGHT_COLS[highlightColumns])}>
+            {report.bestDay && <Highlight label={t("Best day")} value={t.duration(report.bestDay.seconds)} detail={t.date(report.bestDay.key)} />}
             {report.longest && (
               <Highlight
-                label="Longest session"
-                value={formatDuration(report.longest.seconds)}
-                detail={`${report.longest.title} · ${formatDate(dayKey(new Date(report.longest.startedAt), tz))}`}
+                label={t("Longest session")}
+                value={t.duration(report.longest.seconds)}
+                detail={`${report.longest.title} · ${t.date(dayKey(new Date(report.longest.startedAt), tz))}`}
               />
             )}
             <Highlight
-              label="Average session"
-              value={formatDuration(report.total / Math.max(1, report.sessions))}
-              detail={pluralize(report.sessions, "session")}
+              label={t("Average session")}
+              value={t.duration(report.total / Math.max(1, report.sessions))}
+              detail={t("{n} session|{n} sessions", { n: report.sessions })}
             />
-            {report.titles[0] && <Highlight label="Most time on" value={formatDuration(report.titles[0].seconds)} detail={report.titles[0].title} />}
+            {report.titles[0] && <Highlight label={t("Most time on")} value={t.duration(report.titles[0].seconds)} detail={report.titles[0].title} />}
             {report.charsPerHour && (
-              <Highlight label="Reading speed" value={`${formatCompact(report.charsPerHour)}/h`} detail="characters per hour" />
+              <Highlight label={t("Reading speed")} value={t("{count}/h", { count: t.compact(report.charsPerHour) })} detail={t("characters per hour")} />
             )}
             {report.amounts.slice(0, 3).map((a) => (
               <Highlight
                 key={a.unit}
-                label={`${a.unit[0].toUpperCase()}${a.unit.slice(1)}`}
-                value={formatCompact(a.amount)}
-                detail={amountDetail(a)}
+                label={t(`${a.unit[0].toUpperCase()}${a.unit.slice(1)}`)}
+                value={t.compact(a.amount)}
+                detail={amountDetail(a, t)}
               />
             ))}
           </Panel>
 
           {(readingInsights.totalCharacters > 0 || readingInsights.byMedium.length > 0) && (
             <Panel
-              title="Reading speed & output"
-              description={
-                readingInsights.deltaPct != null
-                  ? `${readingInsights.deltaPct > 0 ? "+" : ""}${readingInsights.deltaPct}% reading pace vs. first half of period`
-                  : "Characters & pages per hour across reading sessions"
-              }
+              title={t("Reading speed & output")}
+              description={readingInsights.deltaPct != null ? t("{sign}{deltaPct}% reading pace vs. first half of period", { sign: readingInsights.deltaPct > 0 ? "+" : "", deltaPct: readingInsights.deltaPct }) : t("Characters & pages per hour across reading sessions")}
             >
               <ReadingSpeedChart insights={readingInsights} />
             </Panel>
@@ -367,8 +365,8 @@ export default async function ReportsPage(props: PageProps<"/stats">) {
 
           {difficultyInsights.totalTrackedSeconds > 0 && (
             <Panel
-              title="Difficulty comfort zone"
-              description="Time spent across Jiten.moe linguistic difficulty levels"
+              title={t("Difficulty comfort zone")}
+              description={t("Time spent across Jiten.moe linguistic difficulty levels")}
             >
               <DifficultyProfile insights={difficultyInsights} />
             </Panel>
@@ -377,29 +375,29 @@ export default async function ReportsPage(props: PageProps<"/stats">) {
       )}
 
       {(report.total > 0 || lifetime.seconds > 0) && (
-        <Panel title="Session depth & milestone pace" description="How long you sit per session and when you hit the next milestone">
+        <Panel title={t("Session depth & milestone pace")} description={t("How long you sit per session and when you hit the next milestone")}>
           <SessionDepth insights={paceInsights} />
         </Panel>
       )}
 
       <section className="grid gap-3">
-        <h2 className="section-title">This month so far</h2>
+        <h2 className="section-title">{t("This month so far")}</h2>
         <MonthCompare current={monthTotals} previous={lastMonthTotals} previousLabel={lastMonthLabel} />
       </section>
 
       {completions.finishedTotal > 0 && (
         <Panel
-          title="Library completions"
-          description={`${pluralize(completions.finishedThisYear, "title")} finished in ${currentYear} · ${pluralize(completions.activeCount, "title")} in progress`}
+          title={t("Library completions")}
+          description={`${t("{n} title finished in {year}|{n} titles finished in {year}", { n: completions.finishedThisYear, year: String(currentYear) })} · ${t("{n} title in progress|{n} titles in progress", { n: completions.activeCount })}`}
           action={
             <Link href="/library?status=finished" className="text-xs text-primary underline-offset-4 hover:underline">
-              View finished
+              {t("View finished")}
             </Link>
           }
           bodyClassName="flex flex-wrap items-center gap-x-6 gap-y-3"
         >
           <div>
-            <p className="text-xs text-muted-foreground">Total finished</p>
+            <p className="text-xs text-muted-foreground">{t("Total finished")}</p>
             <p className="mt-0.5 text-xl font-semibold tabular-nums">{formatNumber(completions.finishedTotal)}</p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -409,7 +407,7 @@ export default async function ReportsPage(props: PageProps<"/stats">) {
                 className="inline-flex items-center gap-1.5 rounded-sm border border-border bg-background/60 px-2.5 py-1 text-xs"
               >
                 <span className="size-2 rounded-full" style={{ background: typeColor(item.mediaType) }} aria-hidden />
-                <span>{MEDIA_TYPE_META[item.mediaType].label}</span>
+                <span>{t(MEDIA_TYPE_META[item.mediaType].label)}</span>
                 <span className="font-semibold tabular-nums">{item.count}</span>
               </span>
             ))}
@@ -421,8 +419,8 @@ export default async function ReportsPage(props: PageProps<"/stats">) {
         <ActivityHeatmap activity={heat} />
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-muted-foreground">
           <p>
-            {pluralize(progression.activeDays, "active day")} all time · {formatDuration(lifetime.seconds)} in {pluralize(lifetime.count, "session")}
-            {lifetime.firstSession && <> · tracking since {formatMonthYear(String(lifetime.firstSession))}</>}
+            {t("{n} active day all time|{n} active days all time", { n: progression.activeDays })} · {t("{time} in {n} session|{time} in {n} sessions", { time: t.duration(lifetime.seconds), n: lifetime.count })}
+            {lifetime.firstSession && <> {t("· tracking since {date}", { date: t.monthYear(String(lifetime.firstSession)) })}</>}
           </p>
           {user.username && lifetime.seconds > 0 && (
             <div className="flex flex-wrap items-center gap-3">
@@ -430,13 +428,13 @@ export default async function ReportsPage(props: PageProps<"/stats">) {
                 href={`/u/${user.username}/report/${dayKey(now, tz).slice(0, 4)}/${dayKey(now, tz).slice(5, 7)}/card.png?download=1`}
                 className="text-primary underline-offset-4 hover:underline"
               >
-                Monthly card (PNG)
+                {t("Monthly card (PNG)")}
               </a>
               <Link href={`/u/${user.username}/report/${dayKey(now, tz).slice(0, 4)}`} className="text-primary underline-offset-4 hover:underline">
-                Yearly report
+                {t("Yearly report")}
               </Link>
               <Link href={`/u/${user.username}#embed`} className="text-primary underline-offset-4 hover:underline">
-                Shareable stats card
+                {t("Shareable stats card")}
               </Link>
             </div>
           )}
@@ -446,18 +444,18 @@ export default async function ReportsPage(props: PageProps<"/stats">) {
       {/* Grammar & Kanji reviews are study, not immersion, so none of the time above includes them. */}
       {(grammar.length > 0 || grammarHeat.days.length > 0) && (
         <section className="grid gap-3">
-          <h2 className="section-title">Grammar</h2>
+          <h2 className="section-title">{t("Grammar")}</h2>
           <GrammarActivity activity={grammarHeat} learned={grammar.length} burned={grammar.filter((g) => g.burned).length} />
         </section>
       )}
 
       {kanji.length > 0 && (
         <Panel
-          title="Kanji SRS"
-          description="Jōyō kanji progress kept separate from immersion time"
+          title={t("Kanji SRS")}
+          description={t("Jōyō kanji progress kept separate from immersion time")}
           action={
             <Link href="/kanji" className="text-xs text-primary underline-offset-4 hover:underline">
-              Open Kanji SRS
+              {t("Open Kanji SRS")}
             </Link>
           }
           bodyClassName="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
@@ -465,15 +463,18 @@ export default async function ReportsPage(props: PageProps<"/stats">) {
           <div>
             <div className="mb-1.5 flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
               <span>
-                <span className="text-base font-semibold text-foreground tabular-nums">{formatNumber(kanji.length)}</span> / 2,136 jōyō
-                kanji learned
+                {rich(t("<s>{n}</s> / 2,136 jōyō kanji learned", { n: kanji.length }), {
+                  s: (c) => <span className="text-base font-semibold text-foreground tabular-nums">{c}</span>,
+                })}
               </span>
               <span className="tabular-nums">{kanjiPct}%</span>
             </div>
             <Progress value={kanjiPct} />
           </div>
           <p className="text-xs text-muted-foreground tabular-nums">
-            <span className="font-medium text-foreground">{formatNumber(kanjiBurned)}</span> burned
+            {rich(t("<s>{kanjiBurned}</s> burned", { kanjiBurned }), {
+              s: (c) => <span className="font-medium text-foreground">{c}</span>,
+            })}
           </p>
         </Panel>
       )}
@@ -487,12 +488,12 @@ export default async function ReportsPage(props: PageProps<"/stats">) {
 }
 
 /** "40m per episode", from the sessions that logged that unit; characters already have a reading speed. */
-function amountDetail(a: { unit: Unit; amount: number; seconds: number }): string | undefined {
+function amountDetail(a: { unit: Unit; amount: number; seconds: number }, t: Translate): string | undefined {
   // The exact count, when the compact figure above it rounds; otherwise it would only repeat it.
-  const total = a.amount >= 1000 ? `${formatNumber(a.amount)} ${unitLabel(a.unit, a.amount)}` : undefined;
+  const total = a.amount >= 1000 ? t.amount(a.amount, a.unit) : undefined;
   if (a.unit === "characters" || a.amount <= 0 || a.seconds <= 0) return total;
   const per = a.seconds / a.amount;
-  return `${per < 60 ? `${Math.round(per)}s` : formatDuration(per)} per ${unitLabel(a.unit, 1)}`;
+  return t("{time} per {unit}", { time: per < 60 ? t("{n}s", { n: Math.round(per) }) : t.duration(per), unit: t.locale === "ja" ? t.amount(1, a.unit) : unitLabel(a.unit, 1) });
 }
 
 /** The reading/listening split as one thin two-colour bar, in the category colours used everywhere. */
@@ -507,10 +508,11 @@ function ReadListenMeter({ reading, listening }: { reading: number; listening: n
   );
 }
 
-function Highlight({ label, value, detail }: { label: string; value: string; detail?: string }) {
+async function Highlight({ label, value, detail }: { label: string; value: string; detail?: string }) {
+  const t = await getT();
   return (
     <div className="min-w-0">
-      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className="text-xs text-muted-foreground">{t(label)}</p>
       <p className="mt-1 text-xl font-semibold tracking-tight">{value}</p>
       {detail && <p className="mt-0.5 truncate text-xs text-muted-foreground">{detail}</p>}
     </div>

@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useT } from "@/lib/i18n/client";
 import type { HeatmapActivity } from "@/lib/queries";
-import { formatDate, formatDuration, formatNumber } from "@/lib/format";
+import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Panel } from "@/components/layout/panel";
 import { Heatmap, HeatmapLegend, type HeatmapDay } from "./heatmap";
@@ -35,13 +36,14 @@ function shiftKey(key: string, days: number): string {
  */
 export function ActivityHeatmap({
   activity,
-  title = "Activity",
+  title,
   className,
 }: {
   activity: HeatmapActivity;
   title?: string;
   className?: string;
 }) {
+  const t = useT();
   const [range, setRange] = useState<RangeId>(DEFAULT);
   const earliest = activity.days[0]?.[0] ?? activity.today;
 
@@ -103,12 +105,10 @@ export function ActivityHeatmap({
   return (
     <Panel
       className={className}
-      title={title}
-      description={
-        <>
-          <span className="font-medium text-foreground tabular-nums">{formatDuration(stats.total)}</span> {active.phrase}
-        </>
-      }
+      title={title ?? t("Activity")}
+      description={<>
+          <span className="font-medium text-foreground tabular-nums">{t.duration(stats.total)}</span> {t(active.phrase)}
+        </>}
       action={<RangeTabs ranges={available} value={active.id} onChange={choose} />}
     >
       <Heatmap days={days} maxCell={active.maxCell} highlightKey={activity.today} />
@@ -117,16 +117,16 @@ export function ActivityHeatmap({
       </div>
 
       <dl className="-mx-4 mt-4 grid grid-cols-2 gap-y-3 border-t border-border px-4 pt-4 sm:-mx-5 sm:grid-cols-4 sm:px-5">
-        <Stat label="Active days" value={formatNumber(stats.activeDays)} hint={`of ${formatNumber(stats.span)}`} />
-        <Stat label="Longest streak" value={`${stats.longest}d`} />
+        <Stat label={t("Active days")} value={formatNumber(stats.activeDays)} hint={t("of {span}", { span: stats.span })} />
+        <Stat label={t("Longest streak")} value={t("streak::{n}d", { n: stats.longest })} />
         <Stat
-          label="Best day"
-          value={stats.best ? formatDuration(stats.best.seconds) : "—"}
-          hint={stats.best ? formatDate(stats.best.key) : undefined}
+          label={t("Best day")}
+          value={stats.best ? t.duration(stats.best.seconds) : "—"}
+          hint={stats.best ? t.date(stats.best.key) : undefined}
         />
         <Stat
-          label="Per active day"
-          value={stats.activeDays ? formatDuration(stats.total / stats.activeDays) : "—"}
+          label={t("Per active day")}
+          value={stats.activeDays ? t.duration(stats.total / stats.activeDays) : "—"}
         />
       </dl>
     </Panel>
@@ -134,12 +134,13 @@ export function ActivityHeatmap({
 }
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  const t = useT();
   return (
     <div className="min-w-0 sm:border-l sm:border-border sm:pl-4 sm:first:border-l-0 sm:first:pl-0">
-      <dt className="truncate text-micro text-dim">{label}</dt>
+      <dt className="truncate text-micro text-dim">{t(label)}</dt>
       <dd className="mt-0.5 truncate text-h3 font-semibold tabular-nums">
         {value}
-        {hint && <span className="ml-1.5 text-micro font-normal text-dim">{hint}</span>}
+        {hint && <span className="ml-1.5 text-micro font-normal text-dim">{t(hint)}</span>}
       </dd>
     </div>
   );
@@ -154,8 +155,9 @@ function RangeTabs({
   value: RangeId;
   onChange: (id: RangeId) => void;
 }) {
+  const t = useT();
   return (
-    <div role="radiogroup" aria-label="Heatmap range" className="inline-flex rounded-md border border-border bg-background p-0.5">
+    <div role="radiogroup" aria-label={t("Heatmap range")} className="inline-flex rounded-md border border-border bg-background p-0.5">
       {ranges.map((r) => (
         <button
           key={r.id}
@@ -168,7 +170,7 @@ function RangeTabs({
             r.id === value ? "bg-surface-2 text-foreground" : "text-muted-foreground hover:text-foreground",
           )}
         >
-          {r.label}
+          {t(r.label)}
         </button>
       ))}
     </div>

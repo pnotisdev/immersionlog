@@ -1,4 +1,7 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import { getT } from "@/lib/i18n/server";
+import { rich } from "@/lib/i18n/rich";
 import { getSeasonalBingo } from "@/lib/bingo-queries";
 import { getGoalsWithProgress } from "@/lib/queries";
 import { getSiteUrl } from "@/lib/site";
@@ -8,9 +11,12 @@ import { GoalMenu, NewGoalButton, StarterGoalCards } from "@/components/goals/go
 import { GoalCard } from "@/components/goals/goal-card";
 import { PageHeader } from "@/components/layout/page-header";
 
-export const metadata = { title: "Goals" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT())("Goals") };
+}
 
 export default async function GoalsPage() {
+  const t = await getT();
   const user = await requireUser();
   const tz = user.timezone ?? "UTC";
   const [goals, bingo] = await Promise.all([
@@ -67,35 +73,31 @@ export default async function GoalsPage() {
   return (
     <div>
       <PageHeader
-        title="Goals"
-        description={
-          <>
-            Hours or native units, for everything or one media type, over any period.{" "}
-            <Link href="/guide#realistic-goals" className="text-primary underline underline-offset-3">
-              Goal ideas in the guide →
-            </Link>
-          </>
-        }
+        title={t("Goals")}
+        description={<>
+            {rich(t("Hours or native units, for everything or one media type, over any period. <a>Goal ideas in the guide →</a>"), {
+              a: (c) => <Link href="/guide#realistic-goals" className="text-primary underline underline-offset-3">{c}</Link>,
+            })}
+          </>}
         actions={<NewGoalButton />}
       />
       {goals.length === 0 ? (
         <div className="grid gap-5 rounded-lg border border-dashed p-6 sm:p-8">
           <div className="text-center">
-            <p className="font-medium text-foreground">No goals yet</p>
+            <p className="font-medium text-foreground">{t("No goals yet")}</p>
             <p className="mt-1 text-sm text-muted-foreground">
-              Pick a realistic starting target below, or create a custom one.{" "}
-              <Link href="/guide#realistic-goals" className="text-primary underline underline-offset-3">
-                See how to size a goal →
-              </Link>
+              {rich(t("Pick a realistic starting target below, or create a custom one. <a>See how to size a goal →</a>"), {
+                a: (c) => <Link href="/guide#realistic-goals" className="text-primary underline underline-offset-3">{c}</Link>,
+              })}
             </p>
           </div>
           <StarterGoalCards />
         </div>
       ) : (
         <div className="grid gap-8">
-          {section("Active", active)}
-          {section("Upcoming", upcoming)}
-          {section("Past", past)}
+          {section(t("Active"), active)}
+          {section(t("Upcoming"), upcoming)}
+          {section(t("Past"), past)}
         </div>
       )}
 

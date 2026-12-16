@@ -1,10 +1,13 @@
 import type { CSSProperties } from "react";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { CalendarDays, ChevronLeft, ChevronRight, List } from "lucide-react";
 import { isRestrictedCover } from "@/lib/adult-cover";
 import { coverTint } from "@/lib/cover-tint";
 import { dayKey, dayStart, eachDayKey, presetRange } from "@/lib/dates";
-import { formatDuration, pluralize } from "@/lib/format";
+import type { Translate } from "@/lib/i18n";
+import { rich } from "@/lib/i18n/rich";
+import { getT } from "@/lib/i18n/server";
 import { getGrammarDueCount } from "@/lib/grammar-queries";
 import { getKanjiDueCount } from "@/lib/kanji-queries";
 import { challengePicks, getLearnerProfile, goodFirstAnime, similarDifficulty, type LearnerPick } from "@/lib/learner-picks";
@@ -40,15 +43,11 @@ import { OnboardingCard } from "@/components/tracker/onboarding-card";
 import { StreakDots } from "@/components/tracker/streak-dots";
 import { WeekCalendar } from "@/components/tracker/week-calendar";
 
-export const metadata = { title: "Journal" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT())("Journal") };
+}
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const MASTHEAD_DATE = new Intl.DateTimeFormat("en-US", {
-  timeZone: "UTC",
-  weekday: "short",
-  month: "short",
-  day: "numeric",
-});
 
 function shiftKey(key: string, days: number) {
   const d = new Date(`${key}T00:00:00Z`);
@@ -85,6 +84,7 @@ async function pickNextUp(userId: string): Promise<LearnerPick | null> {
  */
 export default async function TimerPage(props: PageProps<"/dashboard">) {
   const user = await requireUser();
+  const t = await getT();
   const tz = user.timezone ?? "UTC";
   const sp = await props.searchParams;
   const now = new Date();
@@ -159,17 +159,18 @@ export default async function TimerPage(props: PageProps<"/dashboard">) {
   const hasRail =
     grammarDue > 0 || kanjiDue > 0 || extraGoals.length > 0 || pulseFeed.items.length > 0 || nextUp !== null;
 
-  const todayUtc = new Date(`${todayKey}T00:00:00Z`);
-  const dateLabel = MASTHEAD_DATE.format(todayUtc);
+  const dateLabel = t.day(todayKey);
+  // "2時間15分" is wider than "2h 15m": a step smaller on phones, so it isn't cut off.
+  const figure = cn("text-2xl font-semibold tracking-tight text-foreground tabular-nums", t.locale === "ja" && "max-sm:text-lg max-sm:leading-8");
   const companionNote = timer
     ? timer.pausedAt
-      ? "Timer paused"
-      : "Immersing now"
+      ? t("Timer paused")
+      : t("Immersing now")
     : progression.currentStreak > 0 && todaySec === 0
-      ? `Keep your ${progression.currentStreak}d streak going`
+      ? t("Keep your {n}d streak going", { n: progression.currentStreak })
       : todaySec > 0
-        ? `${formatDuration(todaySec)} logged today`
-        : "Ready to log";
+        ? t("{time} logged today", { time: t.duration(todaySec) })
+        : t("Ready to log");
 
   return (
     <div className="relative isolate grid gap-6" style={tint ? ({ "--tint": tint } as CSSProperties) : undefined}>
@@ -187,21 +188,21 @@ export default async function TimerPage(props: PageProps<"/dashboard">) {
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                 <LevelPill
                   info={progression.overall}
-                  title={`Reading Lv ${progression.reading.level} · Listening Lv ${progression.listening.level}`}
+                  title={t("Reading Lv {reading} · Listening Lv {listening}", { reading: progression.reading.level, listening: progression.listening.level })}
                 />
                 <div className="flex items-center gap-2">
                   <Meter percent={progression.overall.percent} className="w-20 sm:w-28" />
                   <span className="tabular-nums">
-                    {formatDuration(xpToNext * 60)} to Lv {progression.overall.level + 1}
+                    {t("{time} to Lv {level}", { time: t.duration(xpToNext * 60), level: progression.overall.level + 1 })}
                   </span>
                 </div>
                 {monthRank.rank && monthRank.total >= 3 && (
                   <Link
                     href="/ranking"
-                    title={monthRank.gapToNext ? `${formatDuration(monthRank.gapToNext)} behind #${monthRank.rank - 1}` : undefined}
+                    title={monthRank.gapToNext ? t("{time} behind #{rank}", { time: t.duration(monthRank.gapToNext), rank: monthRank.rank - 1 }) : undefined}
                     className="hover:text-foreground"
                   >
-                    <span className="font-medium text-foreground">#{monthRank.rank}</span> this month
+                    {rich(t("<b>#{rank}</b> this month", { rank: monthRank.rank }), { b: (c) => <span className="font-medium text-foreground">{c}</span> })}
                   </Link>
                 )}
                 {user.username && (
@@ -236,27 +237,27 @@ export default async function TimerPage(props: PageProps<"/dashboard">) {
       {hasHistory && (
         <div className="grid grid-cols-2 gap-x-6 gap-y-4 border-y border-border/80 py-3.5 lg:grid-cols-4 lg:gap-x-0 lg:divide-x lg:divide-border/70">
           <div className="min-w-0 lg:pr-5">
-            <p className="text-xs font-medium text-muted-foreground">Today</p>
-            <p className="mt-1 text-2xl font-semibold tracking-tight text-foreground tabular-nums">
-              {formatDuration(todaySec)}
+            <p className="text-xs font-medium text-muted-foreground">{t("Today")}</p>
+            <p className={cn("mt-1", figure)}>
+              {t.duration(todaySec)}
             </p>
             {progression.dailyAverage > 0 && (
               <div className="mt-1.5">
                 <Meter percent={Math.min(100, (todaySec / progression.dailyAverage) * 100)} />
                 <p className="mt-1 truncate text-xs text-muted-foreground tabular-nums">
-                  Avg {formatDuration(progression.dailyAverage)}/day
+                  {t("Avg {time}/day", { time: t.duration(progression.dailyAverage) })}
                 </p>
               </div>
             )}
           </div>
 
           <div className="min-w-0 lg:px-5">
-            <p className="text-xs font-medium text-muted-foreground">This week</p>
+            <p className="text-xs font-medium text-muted-foreground">{t("This week")}</p>
             <div className="mt-1 flex items-end justify-between gap-2">
-              <p className="min-w-0 truncate text-2xl font-semibold tracking-tight text-foreground tabular-nums">
-                {formatDuration(weekSec)}
+              <p className={cn("min-w-0 truncate", figure)}>
+                {t.duration(weekSec)}
               </p>
-              <WeekSpark days={weekDays} label="Time per day this week" />
+              <WeekSpark days={weekDays} label={t("Time per day this week")} />
             </div>
             {weekDelta != null ? (
               <p className="mt-1 truncate text-xs text-muted-foreground">
@@ -264,29 +265,29 @@ export default async function TimerPage(props: PageProps<"/dashboard">) {
                   {weekDelta > 0 ? "▲ +" : weekDelta < 0 ? "▼ −" : ""}
                   {Math.abs(weekDelta)}%
                 </span>{" "}
-                vs last week
+                {t("vs last week")}
               </p>
             ) : (
               daysSoFar > 0 && (
                 <p className="mt-1 truncate text-xs text-muted-foreground tabular-nums">
-                  {formatDuration(weekSec / daysSoFar)} a day so far
+                  {t("{time} a day so far", { time: t.duration(weekSec / daysSoFar) })}
                 </p>
               )
             )}
           </div>
 
           <div className="min-w-0 lg:px-5">
-            <p className="text-xs font-medium text-muted-foreground">Streak</p>
+            <p className="text-xs font-medium text-muted-foreground">{t("Streak")}</p>
             <div className="mt-1 flex items-end justify-between gap-2">
-              <p className="min-w-0 truncate text-2xl font-semibold tracking-tight text-foreground tabular-nums">
-                {pluralize(progression.currentStreak, "day")}
+              <p className={cn("min-w-0 truncate", figure)}>
+                {t("{n} day|{n} days", { n: progression.currentStreak })}
               </p>
               <StreakDots days={weekDays} />
             </div>
             <p className="mt-1 truncate text-xs text-muted-foreground">
               {progression.currentStreak > 0 && todaySec === 0
-                ? "Log today to keep it going"
-                : `Longest ${pluralize(progression.longestStreak, "day")}`}
+                ? t("Log today to keep it going")
+                : t("Longest {n} day|Longest {n} days", { n: progression.longestStreak })}
             </p>
           </div>
 
@@ -294,24 +295,24 @@ export default async function TimerPage(props: PageProps<"/dashboard">) {
             {goal ? (
               <Link href="/goals" className="group block min-w-0">
                 <p className="truncate text-xs font-medium text-muted-foreground group-hover:text-primary">{goal.title}</p>
-                <p className="mt-1 text-2xl font-semibold tracking-tight text-foreground tabular-nums">
+                <p className={cn("mt-1", figure)}>
                   {Math.floor(goal.percent)}%
                 </p>
                 <div className="mt-1.5">
                   <Meter percent={goal.percent} />
                   <p className="mt-1 truncate text-xs text-muted-foreground">
-                    {goal.daysLeft > 0 ? `${goal.daysLeft} day${goal.daysLeft === 1 ? "" : "s"} left` : "Ends today"}
+                    {goal.daysLeft > 0 ? t("{n} day left|{n} days left", { n: goal.daysLeft }) : t("Ends today")}
                   </p>
                 </div>
               </Link>
             ) : (
               <>
-                <p className="text-xs font-medium text-muted-foreground">All time</p>
-                <p className="mt-1 text-2xl font-semibold tracking-tight text-foreground tabular-nums">
-                  {formatDuration(progression.totals.total)}
+                <p className="text-xs font-medium text-muted-foreground">{t("All time")}</p>
+                <p className={cn("mt-1", figure)}>
+                  {t.duration(progression.totals.total)}
                 </p>
                 <p className="mt-1 truncate text-xs text-muted-foreground">
-                  {pluralize(progression.activeDays, "active day")}
+                  {t("{n} active day|{n} active days", { n: progression.activeDays })}
                 </p>
               </>
             )}
@@ -332,14 +333,14 @@ export default async function TimerPage(props: PageProps<"/dashboard">) {
               <div className="flex items-center gap-1">
                 <Link
                   href={calHref(shiftKey(calWeek, -7))}
-                  aria-label="Previous week"
+                  aria-label={t("Previous week")}
                   className="flex size-8 items-center justify-center rounded-md border border-border bg-surface hover:bg-muted"
                 >
                   <ChevronLeft className="size-4" />
                 </Link>
                 <Link
                   href={calHref(shiftKey(calWeek, 7))}
-                  aria-label="Next week"
+                  aria-label={t("Next week")}
                   aria-disabled={calWeek >= thisMonday}
                   className={cn(
                     "flex size-8 items-center justify-center rounded-md border border-border bg-surface hover:bg-muted",
@@ -350,25 +351,25 @@ export default async function TimerPage(props: PageProps<"/dashboard">) {
                 </Link>
                 <h2 className="ml-2 text-xl font-semibold">
                   {calWeek === thisMonday
-                    ? "This week"
+                    ? t("This week")
                     : calWeek === shiftKey(thisMonday, -7)
-                      ? "Last week"
-                      : formatKeyRange(calWeek, shiftKey(calWeek, 6), todayKey)}
+                      ? t("Last week")
+                      : formatKeyRange(calWeek, shiftKey(calWeek, 6), todayKey, t.locale)}
                 </h2>
                 {calWeek !== thisMonday && (
                   <Link href={calHref(thisMonday)} className="ml-2 text-xs text-muted-foreground hover:text-foreground">
-                    Back to today
+                    {t("Back to today")}
                   </Link>
                 )}
               </div>
             ) : (
-              <h2 className="text-xl font-semibold tracking-tight text-foreground">Immersion diary</h2>
+              <h2 className="text-xl font-semibold tracking-tight text-foreground">{t("Immersion diary")}</h2>
             )}
-            <div role="tablist" aria-label="View" className="flex rounded-md bg-muted p-0.5">
+            <div role="tablist" aria-label={t("View")} className="flex rounded-md bg-muted p-0.5">
               {(
                 [
-                  ["list", List, "List", "/dashboard"],
-                  ["calendar", CalendarDays, "Calendar", "/dashboard?view=calendar"],
+                  ["list", List, t("List"), "/dashboard"],
+                  ["calendar", CalendarDays, t("Calendar"), "/dashboard?view=calendar"],
                 ] as const
               ).map(([v, Icon, label, href]) => (
                 <Link
@@ -399,12 +400,12 @@ export default async function TimerPage(props: PageProps<"/dashboard">) {
                   entries={tracker.entries}
                   tz={tz}
                   todayKey={todayKey}
-                  empty={<EmptyEntries hasHistory={hasHistory} entries={tracker.entries} />}
+                  empty={<EmptyEntries hasHistory={hasHistory} entries={tracker.entries} t={t} />}
                 />
               </SectionBoundary>
               {hasHistory && (
                 <Link href="/log?range=month" className="justify-self-center text-sm font-medium text-primary hover:underline hover:underline-offset-4">
-                  Older entries: Reports → Detailed
+                  {t("Older entries: Reports → Detailed")}
                 </Link>
               )}
             </div>
@@ -417,14 +418,14 @@ export default async function TimerPage(props: PageProps<"/dashboard">) {
           <aside className="grid divide-y divide-border/70 border-t border-border/70 xl:sticky xl:top-6 xl:border-t-0">
             {(grammarDue > 0 || kanjiDue > 0) && (
               <div className="grid gap-2.5 py-5 first:pt-0">
-                <p className="text-xs font-medium text-muted-foreground">Reviews due</p>
+                <p className="text-xs font-medium text-muted-foreground">{t("Reviews due")}</p>
                 <div className="flex flex-wrap gap-2">
                   {grammarDue > 0 && (
                     <Link
                       href="/grammar/review"
                       className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-accent-hover"
                     >
-                      {pluralize(grammarDue, "grammar point")}
+                      {t("{n} grammar point|{n} grammar points", { n: grammarDue })}
                     </Link>
                   )}
                   {kanjiDue > 0 && (
@@ -432,7 +433,7 @@ export default async function TimerPage(props: PageProps<"/dashboard">) {
                       href="/kanji/review"
                       className="inline-flex h-8 items-center rounded-md border border-line-strong bg-surface px-3 text-xs font-medium text-foreground hover:bg-muted"
                     >
-                      {pluralize(kanjiDue, "kanji", "kanji")}
+                      {t("{n} kanji", { n: kanjiDue })}
                     </Link>
                   )}
                 </div>
@@ -441,7 +442,7 @@ export default async function TimerPage(props: PageProps<"/dashboard">) {
 
             {extraGoals.length > 0 && (
               <div className="py-5 first:pt-0">
-                <Panel plain title="Active goals" action={<PanelLink href="/goals">All</PanelLink>}>
+                <Panel plain title={t("Active goals")} action={<PanelLink href="/goals">{t("link::All")}</PanelLink>}>
                   <ul className="grid gap-3">
                     {extraGoals.map((g) => (
                       <li key={g.id}>
@@ -461,10 +462,10 @@ export default async function TimerPage(props: PageProps<"/dashboard">) {
 
             {pulseFeed.items.length > 0 && (
               <div className="py-5 first:pt-0">
-                <Panel plain title="Community activity" action={<PanelLink href="/community">All</PanelLink>}>
+                <Panel plain title={t("Community activity")} action={<PanelLink href="/community">{t("link::All")}</PanelLink>}>
                   <ul className="grid gap-3.5">
                     {pulseFeed.items.slice(0, 4).map((item) => {
-                      const what = item.title ?? item.label ?? MEDIA_TYPE_META[item.mediaType].label;
+                      const what = item.title ?? item.label ?? t(MEDIA_TYPE_META[item.mediaType].label);
                       return (
                         <li key={item.sessionId} className="flex items-start gap-2.5 text-xs">
                           {item.coverUrl && item.mediaItemId ? (
@@ -481,7 +482,7 @@ export default async function TimerPage(props: PageProps<"/dashboard">) {
                               <Link href={`/u/${item.username}`} className="font-medium text-foreground hover:underline">
                                 {item.name}
                               </Link>{" "}
-                              <span className="text-muted-foreground tabular-nums">· {formatDuration(item.durationSeconds)}</span>
+                              <span className="text-muted-foreground tabular-nums">· {t.duration(item.durationSeconds)}</span>
                             </p>
                             <div className="mt-0.5 flex items-center justify-between gap-2">
                               {item.mediaItemId ? (
@@ -512,11 +513,11 @@ export default async function TimerPage(props: PageProps<"/dashboard">) {
 
             {nextUp && (
               <div className="py-5 first:pt-0">
-                <Panel plain title="Up next at your level" action={<PanelLink href="/discover">Discover</PanelLink>}>
+                <Panel plain title={t("Up next at your level")} action={<PanelLink href="/discover">{t("Discover")}</PanelLink>}>
                   <div className="max-w-[168px]">
                     <DiscoverTile
                       item={nextUp.result}
-                      meta={nextUp.difficulty != null ? `Difficulty ${nextUp.difficulty.toFixed(1)}/5` : undefined}
+                      meta={nextUp.difficulty != null ? t("Difficulty {value}/5", { value: nextUp.difficulty.toFixed(1) }) : undefined}
                       sizes="168px"
                       className="w-[152px]"
                     />
@@ -531,18 +532,19 @@ export default async function TimerPage(props: PageProps<"/dashboard">) {
   );
 }
 
-function EmptyEntries({ hasHistory, entries }: { hasHistory: boolean; entries: LibraryPick[] }) {
+function EmptyEntries({ hasHistory, entries, t }: { hasHistory: boolean; entries: LibraryPick[]; t: Translate }) {
   if (!hasHistory) return <OnboardingCard entries={entries} />;
   return (
     <div className="flex flex-col items-center border-y border-border px-6 py-10 text-center">
       <Mascot size={80} />
-      <p className="mt-3 text-lg font-semibold text-foreground">Nothing logged in the last two weeks</p>
+      <p className="mt-3 text-lg font-semibold text-foreground">{t("Nothing logged in the last two weeks")}</p>
       <p className="mx-auto mt-1.5 max-w-md text-sm text-muted-foreground">
-        Type what you&apos;re watching, reading or listening to in the bar above and press ▶ to time it. Already done? Switch to{" "}
-        <span className="font-medium text-foreground">Manual</span> and add how long you spent.
+        {rich(t("Type what you're watching, reading or listening to in the bar above and press ▶ to time it. Already done? Switch to <b>Manual</b> and add how long you spent."), {
+          b: (c) => <span className="font-medium text-foreground">{c}</span>,
+        })}
       </p>
       <p className="mt-3 text-xs text-muted-foreground">
-        Tip: press <kbd className="rounded border border-border px-1 font-sans">N</kbd> on any page to track time.
+        {rich(t("Tip: press <k>N</k> on any page to track time."), { k: (c) => <kbd className="rounded border border-border px-1 font-sans">{c}</kbd> })}
       </p>
     </div>
   );

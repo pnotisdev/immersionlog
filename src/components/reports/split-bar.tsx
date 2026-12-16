@@ -1,5 +1,7 @@
+"use client";
+
+import { useT } from "@/lib/i18n/client";
 import { CATEGORY_META, CATEGORY_ORDER, type Category } from "@/lib/categories";
-import { formatDuration } from "@/lib/format";
 
 export type CategorySeconds = { category: Category; seconds: number };
 
@@ -15,14 +17,15 @@ const ordered = (categories: CategorySeconds[]) =>
 
 /** The whole, split by category: thin, no text. The figures go beside it. */
 export function SplitBar({ total, categories }: { total: number; categories: CategorySeconds[] }) {
+  const t = useT();
   return (
-    <div className="flex h-2 w-full gap-0.5 overflow-hidden rounded-full" role="img" aria-label="Share of time by category">
+    <div className="flex h-2 w-full gap-0.5 overflow-hidden rounded-full" role="img" aria-label={t("Share of time by category")}>
       {ordered(categories).map((s) => (
         <div
           key={s.category}
           className="h-full first:rounded-l-full last:rounded-r-full"
           style={{ width: `${(s.seconds / total) * 100}%`, background: CATEGORY_META[s.category].color }}
-          title={`${CATEGORY_META[s.category].label}: ${formatDuration(s.seconds)} · ${pct(s.seconds, total)}`}
+          title={`${CATEGORY_META[s.category].label}: ${t.duration(s.seconds)} · ${pct(s.seconds, total)}`}
         />
       ))}
     </div>
@@ -31,6 +34,7 @@ export function SplitBar({ total, categories }: { total: number; categories: Cat
 
 /** The bar with its figures. Nothing for a single category: that's all of one colour. */
 export function CategorySplit({ total, categories }: { total: number; categories: CategorySeconds[] }) {
+  const t = useT();
   const parts = ordered(categories);
   if (parts.length < 2) return null;
   return (
@@ -40,7 +44,7 @@ export function CategorySplit({ total, categories }: { total: number; categories
         {parts.map((s) => (
           <li key={s.category} className="flex items-center gap-1.5">
             <span className="size-2.5 rounded-[3px]" style={{ background: CATEGORY_META[s.category].color }} aria-hidden />
-            {CATEGORY_META[s.category].label}
+            {t(CATEGORY_META[s.category].label)}
             <span className="font-medium text-foreground tabular-nums">{pct(s.seconds, total)}</span>
           </li>
         ))}

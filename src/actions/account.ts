@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import sharp from "sharp";
 import { db } from "@/db";
 import { libraryEntries, mediaItems, posts, user, userAvatars, userBanners, type ProfileLink } from "@/db/schema";
+import { LOCALES, type Locale } from "@/lib/i18n";
 import { cleanTags, NSFW_MODES, type NsfwMode } from "@/lib/nsfw";
 import { requireUser } from "@/lib/session";
 import { AVATAR_CONTENT_TYPE, AVATAR_SIZE, avatarUrl, MAX_AVATAR_UPLOAD_BYTES } from "@/lib/avatar";
@@ -226,4 +227,13 @@ export async function updateContentPreferences(input: { nsfwMode: NsfwMode; mute
     .where(eq(user.id, me.id));
   revalidatePath("/", "layout");
   return { ok: true, data: { mutedTags } };
+}
+
+/** The interface language, saved as soon as it's picked. */
+export async function updateLanguage(language: Locale): Promise<ActionResult> {
+  const me = await requireUser();
+  if (!(LOCALES as readonly string[]).includes(language)) return { ok: false, error: "Unknown language" };
+  await db.update(user).set({ language, updatedAt: new Date() }).where(eq(user.id, me.id));
+  revalidatePath("/", "layout");
+  return { ok: true, data: undefined };
 }

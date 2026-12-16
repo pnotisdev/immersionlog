@@ -1,4 +1,6 @@
+import type { Metadata } from "next";
 import { CLUB_TAGS } from "@/db/schema";
+import { getT } from "@/lib/i18n/server";
 import { listMyClubs, listPublicClubs } from "@/lib/club-queries";
 import { requireUser } from "@/lib/session";
 import { EmptyState } from "@/components/layout/empty-state";
@@ -8,9 +10,12 @@ import { CommunityTabs } from "@/components/community/community-tabs";
 import { ClubCard } from "@/components/clubs/club-card";
 import { CreateClubButton, JoinWithCodeButton } from "@/components/clubs/club-dialogs";
 
-export const metadata = { title: "Clubs" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT())("Clubs") };
+}
 
 export default async function ClubsPage(props: PageProps<"/clubs">) {
+  const tr = await getT();
   const user = await requireUser();
   const sp = await props.searchParams;
   const q = str(sp.q) ?? "";
@@ -31,8 +36,8 @@ export default async function ClubsPage(props: PageProps<"/clubs">) {
   return (
     <div>
       <PageHeader
-        title="Clubs"
-        description="Immerse with others: club leaderboards, and vote on what to read or watch together next."
+        title={tr("Clubs")}
+        description={tr("Immerse with others: club leaderboards, and vote on what to read or watch together next.")}
         actions={
           <>
             <JoinWithCodeButton />
@@ -44,7 +49,7 @@ export default async function ClubsPage(props: PageProps<"/clubs">) {
 
       {mine.length > 0 && (
         <section className="mb-8">
-          <h2 className="section-title mb-3">Your clubs</h2>
+          <h2 className="section-title mb-3">{tr("Your clubs")}</h2>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {mine.map((c) => (
               <ClubCard key={c.id} club={c} />
@@ -55,26 +60,26 @@ export default async function ClubsPage(props: PageProps<"/clubs">) {
 
       <section>
         <div className="mb-3 flex flex-wrap items-center gap-3">
-          <h2 className="section-title">Discover</h2>
+          <h2 className="section-title">{tr("Discover")}</h2>
           <form method="get" action="/clubs" className="ml-auto flex gap-2">
             {tag && <input type="hidden" name="tag" value={tag} />}
             <input
               name="q"
               defaultValue={q}
-              placeholder="Search clubs…"
-              aria-label="Search clubs"
+              placeholder={tr("Search clubs…")}
+              aria-label={tr("Search clubs")}
               className="h-9 w-52 rounded-sm border bg-transparent px-4 text-sm outline-none focus-visible:border-ring"
             />
           </form>
         </div>
         <TabLinks
-          tabs={[{ href: href(), label: "All" }, ...CLUB_TAGS.map((t) => ({ href: href(t), label: t }))]}
+          tabs={[{ href: href(), label: tr("All") }, ...CLUB_TAGS.map((t) => ({ href: href(t), label: t }))]}
           active={href(tag)}
           variant="pill"
           className="mb-4"
         />
         {others.length === 0 ? (
-          <EmptyState title={discover.length === 0 && !q && !tag ? "No public clubs yet." : "No clubs match."} />
+          <EmptyState title={discover.length === 0 && !q && !tag ? tr("No public clubs yet.") : tr("No clubs match.")} />
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {others.map((c) => (

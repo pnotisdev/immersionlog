@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { createSession, updateSession } from "@/actions/sessions";
 import type { MediaType, Unit } from "@/db/schema";
 import { fromLocalInputValue, toLocalInputValue } from "@/lib/dates";
+import { useT } from "@/lib/i18n/client";
 import { MEDIA_TYPE_META } from "@/lib/media";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -69,6 +70,7 @@ export function SessionForm({
   onDone?: () => void;
 }) {
   const router = useRouter();
+  const t = useT();
   const [pending, startTransition] = useTransition();
 
   const [pick, setPick] = useState<PickerValue>({
@@ -112,7 +114,7 @@ export function SessionForm({
     e.preventDefault();
     const durationSeconds = (Number(hours) || 0) * 3600 + (Number(minutes) || 0) * 60;
     if (durationSeconds < 60) {
-      toast.error("Duration must be at least a minute");
+      toast.error(t("Duration must be at least a minute"));
       return;
     }
     const payload = {
@@ -128,10 +130,10 @@ export function SessionForm({
     startTransition(async () => {
       const res = sessionId ? await updateSession(sessionId, payload) : await createSession(payload);
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(t(res.error));
         return;
       }
-      toast.success(sessionId ? "Session updated" : "Session logged");
+      toast.success(sessionId ? t("Session updated") : t("Session logged"));
       router.refresh();
       onDone?.();
     });
@@ -143,7 +145,7 @@ export function SessionForm({
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="grid gap-1.5">
-          <Label htmlFor="started">Started</Label>
+          <Label htmlFor="started">{t("Started")}</Label>
           <Input id="started" type="datetime-local" value={startedAt} onChange={(e) => setStartedAt(e.target.value)} required />
         </div>
         <DurationInput
@@ -157,18 +159,18 @@ export function SessionForm({
       <AmountInput amount={amount} unit={unit} onChange={(v) => { setAmount(v.amount); setUnit(v.unit); }} />
 
       <div className="grid gap-1.5">
-        <Label htmlFor="notes">Notes (optional)</Label>
-        <Textarea id="notes" value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} placeholder="New words, how it felt, where you stopped…" />
+        <Label htmlFor="notes">{t("Notes (optional)")}</Label>
+        <Textarea id="notes" value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} placeholder={t("New words, how it felt, where you stopped…")} />
       </div>
 
       <div className="flex justify-end gap-2">
         {onDone && (
           <Button type="button" variant="ghost" onClick={onDone} disabled={pending}>
-            Cancel
+            {t("Cancel")}
           </Button>
         )}
         <Button type="submit" disabled={pending}>
-          {pending ? "Saving…" : sessionId ? "Save changes" : "Log session"}
+          {pending ? t("Saving…") : sessionId ? t("Save changes") : t("Log session")}
         </Button>
       </div>
     </form>

@@ -1,3 +1,6 @@
+"use client";
+
+import { useT } from "@/lib/i18n/client";
 import { sentenceTokens } from "@/lib/grammar/sentence";
 import type { GrammarSentence } from "@/lib/grammar/types";
 import { cn } from "@/lib/utils";
@@ -21,6 +24,7 @@ export function SentenceText({
   blank?: "hide" | "reveal" | "plain";
   className?: string;
 }) {
+  const tr = useT();
   const tokens = sentenceTokens(sentence.japanese, sentence.reading);
   const firstBlank = tokens.findIndex((t) => t.blank);
 
@@ -31,7 +35,7 @@ export function SentenceText({
           return i === firstBlank ? (
             <span
               key={i}
-              aria-label="blank"
+              aria-label={tr("blank")}
               className="mx-1 inline-block w-[3.5em] translate-y-[0.15em] border-b-2 border-primary align-baseline"
             >
               &nbsp;
@@ -40,6 +44,7 @@ export function SentenceText({
         }
         const text =
           t.ruby && furigana ? (
+            // Centred, so a reading wider than its kanji (先週, せんしゅう) doesn't pull the kanji apart.
             // Centred, so a reading wider than its kanji (先週, せんしゅう) doesn't pull the kanji apart.
             <ruby className="[ruby-align:center]">
               {t.text}

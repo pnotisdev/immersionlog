@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { formatDuration } from "@/lib/format";
+import { useT } from "@/lib/i18n/client";
 import { useWidth } from "./use-width";
 
 /**
@@ -23,6 +23,7 @@ export function Distribution({
   labelEvery?: number;
   height?: number;
 }) {
+  const tr = useT();
   const [ref, width] = useWidth<HTMLDivElement>(320);
   const [hover, setHover] = useState<number | null>(null);
   const max = Math.max(1, ...values);
@@ -35,7 +36,7 @@ export function Distribution({
 
   return (
     <div ref={ref} className="relative w-full min-w-0" style={{ height }} onMouseLeave={() => setHover(null)}>
-      <svg width={width} height={height} className="absolute top-0 left-0 block text-[10px]" role="img" aria-label={titles.map((t, i) => `${t}: ${formatDuration(values[i])}`).join(", ")}>
+      <svg width={width} height={height} className="absolute top-0 left-0 block text-[10px]" role="img" aria-label={titles.map((t, i) => `${t}: ${tr.duration(values[i])}`).join(", ")}>
         <line x1={0} x2={width} y1={base} y2={base} stroke="var(--viz-axis)" />
         {values.map((v, i) => {
           const h = (v / max) * plotH;
@@ -56,7 +57,7 @@ export function Distribution({
                 height={plotH}
                 fill="transparent"
                 tabIndex={0}
-                aria-label={`${titles[i]}: ${formatDuration(v)}`}
+                aria-label={`${titles[i]}: ${tr.duration(v)}`}
                 onMouseEnter={() => setHover(i)}
                 onFocus={() => setHover(i)}
                 onBlur={() => setHover(null)}
@@ -80,7 +81,7 @@ export function Distribution({
             transform: "translate(-50%, -100%)",
           }}
         >
-          <span className="font-semibold tabular-nums">{formatDuration(values[hover])}</span>
+          <span className="font-semibold tabular-nums">{tr.duration(values[hover])}</span>
           <span className="ml-1.5 text-muted-foreground">{titles[hover]}</span>
         </div>
       )}

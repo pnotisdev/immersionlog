@@ -1,19 +1,24 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import { getT } from "@/lib/i18n/server";
 import { CONTRAST_GROUPS } from "@/lib/grammar/contrasts";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 
-export const metadata = { title: "Grammar contrasts" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT())("Grammar contrasts") };
+}
 
-export default function ContrastIndexPage() {
+export default async function ContrastIndexPage() {
+  const t = await getT();
   return (
     <div className="grid gap-6">
       <PageHeader
-        title="Contrasts"
-        description="Grammar that gets mixed up, practised side by side. Pick the one that fits the sentence."
+        title={t("Contrasts")}
+        description={t("Grammar that gets mixed up, practised side by side. Pick the one that fits the sentence.")}
         actions={
           <Button variant="outline" nativeButton={false} render={<Link href="/grammar" />}>
-            Back to Grammar
+            {t("Back to Grammar")}
           </Button>
         }
       />
@@ -24,8 +29,8 @@ export default function ContrastIndexPage() {
               <span lang="ja" className="text-lg font-semibold">
                 {g.title}
               </span>
-              <span className="text-sm text-muted-foreground">{g.blurb}</span>
-              <span className="mt-1 text-micro text-dim">{g.questions.length} sentences</span>
+              <span className="text-sm text-muted-foreground">{t(g.blurb)}</span>
+              <span className="mt-1 text-micro text-dim">{t("{n} sentences", { n: g.questions.length })}</span>
             </Link>
           </li>
         ))}

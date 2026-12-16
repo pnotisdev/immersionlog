@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { ChevronLeft, ChevronRight, Loader2, Mic, MicOff } from "lucide-react";
 import type { VnTag } from "@/db/schema";
+import { useT } from "@/lib/i18n/client";
 import { isAdultCover } from "@/lib/adult-cover";
 import { discoverHref } from "@/lib/discover-filters";
 import type { VnRelationView, VnView } from "@/lib/vn-view";
@@ -16,12 +17,13 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
 /** Voice, length, platforms, engine: what you check before buying or downloading one. */
 export function VnSpecs({ vn, characters, readingTime, signedIn }: { vn: VnView; characters: string | null; readingTime: string | null; signedIn: boolean }) {
+  const tr = useT();
   const rows: [string, React.ReactNode][] = [
-    ["Length", [vn.length && `${vn.length} (VNDB)`, characters && `${characters} characters`].filter(Boolean).join(" · ")],
-    ["At your pace", readingTime],
-    ["In Japanese on", vn.platforms.join(", ")],
+    [tr("Length"), [vn.length && tr("{length} (VNDB)", { length: tr(vn.length) }), characters && tr("{characters} characters", { characters })].filter(Boolean).join(" · ")],
+    [tr("At your pace"), readingTime],
+    [tr("In Japanese on"), vn.platforms.join(", ")],
     [
-      vn.engines.length > 1 ? "Engines" : "Engine",
+      vn.engines.length > 1 ? tr("Engines") : tr("Engine"),
       vn.engines.length > 0 && (
         <>
           {vn.engines.join(", ")}
@@ -29,7 +31,7 @@ export function VnSpecs({ vn, characters, readingTime, signedIn }: { vn: VnView;
             <>
               {" · "}
               <Link href="/texthooker" className="text-primary hover:underline">
-                Texthooker
+                {tr("Texthooker")}
               </Link>
             </>
           )}
@@ -46,17 +48,17 @@ export function VnSpecs({ vn, characters, readingTime, signedIn }: { vn: VnView;
         <div className="flex flex-wrap gap-1.5">
           {vn.voice && (
             <Badge variant="secondary">
-              {vn.voice === "Unvoiced" ? <MicOff /> : <Mic />} {vn.voice}
+              {vn.voice === "Unvoiced" ? <MicOff /> : <Mic />} {tr(vn.voice)}
             </Badge>
           )}
-          {vn.freeware && <Badge variant="secondary">Freeware</Badge>}
-          {vn.trial && <Badge variant="outline">Trial available</Badge>}
+          {vn.freeware && <Badge variant="secondary">{tr("Freeware")}</Badge>}
+          {vn.trial && <Badge variant="outline">{tr("Trial available")}</Badge>}
         </div>
       )}
       <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
         {filled.map(([label, value]) => (
           <div key={label} className="contents">
-            <dt className="text-muted-foreground">{label}</dt>
+            <dt className="text-muted-foreground">{tr(label)}</dt>
             <dd className="min-w-0 break-words">{value}</dd>
           </div>
         ))}
@@ -67,11 +69,12 @@ export function VnSpecs({ vn, characters, readingTime, signedIn }: { vn: VnView;
 
 /** Content, technical and (for members who turned them on) sexual tags; spoilers stay folded away. */
 export function VnTags({ tags, linked }: { tags: VnView["tags"]; linked: boolean }) {
+  const tr = useT();
   const [spoilers, setSpoilers] = useState(false);
   const groups: [string, VnTag[]][] = [
-    ["Content", tags.content],
-    ["Technical", tags.technical],
-    ["Sexual content", tags.sexual],
+    [tr("Content"), tags.content],
+    [tr("Technical"), tags.technical],
+    [tr("Sexual content"), tags.sexual],
   ];
   const all = groups.flatMap(([, t]) => t);
   const hidden = all.filter((t) => t.spoiler > 0).length;
@@ -83,7 +86,7 @@ export function VnTags({ tags, linked }: { tags: VnView["tags"]; linked: boolean
         if (!shown.length) return null;
         return (
           <div key={label}>
-            <h3 className="mb-1.5 text-meta text-dim">{label}</h3>
+            <h3 className="mb-1.5 text-meta text-dim">{tr(label)}</h3>
             <ul className="flex flex-wrap gap-1.5">
               {shown.map((t) => (
                 <li key={t.id}>
@@ -97,7 +100,7 @@ export function VnTags({ tags, linked }: { tags: VnView["tags"]; linked: boolean
       {hidden > 0 && (
         <div>
           <Button size="sm" variant="ghost" onClick={() => setSpoilers((s) => !s)} aria-expanded={spoilers}>
-            {spoilers ? "Hide spoiler tags" : `Show ${hidden} spoiler tag${hidden === 1 ? "" : "s"}`}
+            {spoilers ? tr("Hide spoiler tags") : tr("Show {n} spoiler tag|Show {n} spoiler tags", { n: hidden })}
           </Button>
         </div>
       )}
@@ -118,6 +121,7 @@ function TagChip({ tag, linked }: { tag: VnTag; linked: boolean }) {
 }
 
 export function VnScreenshots({ title, shots }: { title: string; shots: VnView["screenshots"] }) {
+  const tr = useT();
   const [open, setOpen] = useState<number | null>(null);
   if (!shots.length) return null;
   const strip = shots.slice(0, 4);
@@ -130,7 +134,7 @@ export function VnScreenshots({ title, shots }: { title: string; shots: VnView["
             <button
               type="button"
               onClick={() => setOpen(i)}
-              aria-label={`Open screenshot ${i + 1} of ${shots.length}`}
+              aria-label={tr("Open screenshot {x} of {n}", { x: i + 1, n: shots.length })}
               className="relative block aspect-video w-full overflow-hidden rounded-md bg-muted ring-1 ring-border outline-none hover:ring-line-strong focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Image src={s.thumbnail} alt="" fill sizes="240px" unoptimized referrerPolicy="no-referrer" className="object-cover" />
@@ -150,22 +154,22 @@ export function VnScreenshots({ title, shots }: { title: string; shots: VnView["
           }}
         >
           <DialogTitle className="pr-8 text-sm">
-            {title} <span className="font-normal text-muted-foreground tabular-nums">{open !== null && `${open + 1} of ${shots.length}`}</span>
+            {title} <span className="font-normal text-muted-foreground tabular-nums">{open !== null && tr("{x} of {n}", { x: open + 1, n: shots.length })}</span>
           </DialogTitle>
           {open !== null && (
             <AdultReveal key={open} active={isAdultCover(shots[open].url)}>
               <div className="relative aspect-video w-full overflow-hidden rounded-md bg-muted">
-                <Image src={shots[open].url} alt={`Screenshot ${open + 1} of ${title}`} fill sizes="900px" unoptimized referrerPolicy="no-referrer" className="object-contain" />
+                <Image src={shots[open].url} alt={tr("Screenshot {x} of {title}", { x: open + 1, title })} fill sizes="900px" unoptimized referrerPolicy="no-referrer" className="object-contain" />
               </div>
             </AdultReveal>
           )}
           {shots.length > 1 && (
             <div className="flex justify-between">
               <Button variant="outline" size="sm" onClick={() => step(-1)}>
-                <ChevronLeft /> Previous
+                <ChevronLeft /> {tr("Previous")}
               </Button>
               <Button variant="outline" size="sm" onClick={() => step(1)}>
-                Next <ChevronRight />
+                {tr("Next")}{" "}<ChevronRight />
               </Button>
             </div>
           )}
@@ -190,11 +194,12 @@ export function VnRelations({ relations, signedIn }: { relations: VnRelationView
 const RELATION = "block max-w-64 rounded-md border border-border bg-surface px-3 py-2 text-left text-sm outline-none hover:border-line-strong focus-visible:ring-2 focus-visible:ring-ring";
 
 function RelationButton({ relation: r }: { relation: VnRelationView }) {
+  const tr = useT();
   const { open, pending } = useOpenMedia({ source: "vndb", sourceId: r.id, mediaType: "visual_novel" });
   return (
     <button type="button" onClick={open} disabled={pending} className={RELATION}>
       <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        {r.label} {pending && <Loader2 className="size-3 animate-spin" />}
+        {tr(r.label)} {pending && <Loader2 className="size-3 animate-spin" />}
       </span>
       <span className="line-clamp-2 font-medium">{r.title}</span>
     </button>
@@ -202,9 +207,10 @@ function RelationButton({ relation: r }: { relation: VnRelationView }) {
 }
 
 function RelationLink({ relation: r }: { relation: VnRelationView }) {
+  const tr = useT();
   const inner = (
     <>
-      <span className="block text-xs text-muted-foreground">{r.label}</span>
+      <span className="block text-xs text-muted-foreground">{tr(r.label)}</span>
       <span className="line-clamp-2 font-medium">{r.title}</span>
     </>
   );

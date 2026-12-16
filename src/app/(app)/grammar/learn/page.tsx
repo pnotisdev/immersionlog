@@ -1,4 +1,6 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import { getT } from "@/lib/i18n/server";
 import { getDeck } from "@/lib/grammar/decks";
 import { getGrammarSettings, getGrammarProgress, countUnlockedToday, nextNewPoints } from "@/lib/grammar-queries";
 import { requireUser } from "@/lib/session";
@@ -6,12 +8,15 @@ import { EmptyState } from "@/components/layout/empty-state";
 import { GrammarExplanation } from "@/components/grammar/explanation";
 import { LearnSession } from "@/components/grammar/learn-session";
 
-export const metadata = { title: "Learn grammar" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT())("Learn grammar") };
+}
 
 // Lessons per sitting. A higher daily limit is spread over several sittings rather than one long one.
 const BATCH = 5;
 
 export default async function LearnPage({ searchParams }: { searchParams: Promise<{ deck?: string }> }) {
+  const t = await getT();
   const { deck: deckParam } = await searchParams;
   const deck = deckParam ? getDeck(deckParam) : undefined;
   const user = await requireUser();
@@ -28,16 +33,10 @@ export default async function LearnPage({ searchParams }: { searchParams: Promis
   if (points.length === 0) {
     return (
       <EmptyState
-        title={
-          room > 0
-            ? deck
-              ? `You've learned every ${deck.level} point. Reviews keep them fresh.`
-              : "You've learned every point there is. Reviews keep them fresh."
-            : `That's today's ${settings.dailyNewLimit} new point${settings.dailyNewLimit === 1 ? "" : "s"}. More tomorrow, or raise the limit in Grammar settings.`
-        }
+        title={room > 0 ? deck ? t("You've learned every {level} point. Reviews keep them fresh.", { level: deck.level }) : t("You've learned every point there is. Reviews keep them fresh.") : t("That's today's {n} new point. More tomorrow, or raise the limit in Grammar settings.|That's today's {n} new points. More tomorrow, or raise the limit in Grammar settings.", { n: settings.dailyNewLimit })}
         action={
           <Link href="/grammar" className="text-meta text-primary hover:underline">
-            Back to Grammar
+            {t("Back to Grammar")}
           </Link>
         }
       />

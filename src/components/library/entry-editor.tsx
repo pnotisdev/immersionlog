@@ -6,6 +6,8 @@ import { ChevronRight, Share2 } from "lucide-react";
 import { toast } from "sonner";
 import { removeEntry, updateEntry, updateMediaItem } from "@/actions/library";
 import { ENTRY_STATUSES, UNITS, type EntryStatus, type MediaType, type Unit } from "@/db/schema";
+import type { Translate } from "@/lib/i18n";
+import { useT } from "@/lib/i18n/client";
 import { STATUS_LABELS, UNIT_LABELS } from "@/lib/media";
 import { FinishedShareDialog, type FinishedShareProps } from "@/components/media/finished-share-dialog";
 import { Button } from "@/components/ui/button";
@@ -16,7 +18,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { SessionDialog } from "@/components/sessions/session-dialog";
 import type { LibraryPick } from "./types";
 
-const STATUS_ITEMS: Record<string, string> = { ...STATUS_LABELS };
+const translated = (t: Translate, labels: Record<string, string>): Record<string, string> => Object.fromEntries(Object.entries(labels).map(([k, label]) => [k, t(label)]));
 const NONE = "__none__";
 const UNIT_ITEMS: Record<string, string> = { [NONE]: "no unit", ...UNIT_LABELS };
 const RATING_ITEMS: Record<string, string> = { [NONE]: "No rating", ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => [String(i + 1), `${i + 1} / 10`])) };
@@ -47,6 +49,7 @@ export function EntryEditor({
   tz: string;
   finishShare?: Omit<FinishedShareProps, "username"> & { username: string | null };
 }) {
+  const t = useT();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [status, setStatus] = useState<EntryStatus>(entry.status);
@@ -128,14 +131,14 @@ export function EntryEditor({
         finishedAt: finishedAt || null,
       });
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(t(res.error));
         return;
       }
       if (entry.canEditTotal && (total !== (entry.totalAmount ? String(entry.totalAmount) : "") || totalUnit !== entry.totalUnit)) {
         const r2 = await updateMediaItem(entry.mediaItemId, { totalAmount: total === "" ? null : Number(total), totalUnit });
-        if (!r2.ok) toast.error(r2.error);
+        if (!r2.ok) toast.error(t(r2.error));
       }
-      toast.success("Saved");
+      toast.success(t("Saved"));
       if (justFinished && finishShare?.username) {
         setFinishOpen(true);
       } else if (delta > 0 && unit) {
@@ -157,12 +160,12 @@ export function EntryEditor({
   }
 
   function remove() {
-    if (!confirm("Remove from your library? Logged sessions are kept.")) return;
+    if (!confirm(t("Remove from your library? Logged sessions are kept."))) return;
     startTransition(async () => {
       const res = await removeEntry(entry.mediaItemId);
-      if (!res.ok) toast.error(res.error);
+      if (!res.ok) toast.error(t(res.error));
       else {
-        toast("Removed from library");
+        toast(t("Removed from library"));
         router.push("/library");
         router.refresh();
       }
@@ -173,28 +176,28 @@ export function EntryEditor({
     <div className="grid gap-4">
       <div className="grid grid-cols-2 gap-3">
         <div className="grid gap-1.5">
-          <Label htmlFor="e-status">Status</Label>
-          <Select items={STATUS_ITEMS} value={status} onValueChange={(v) => setStatus(v as EntryStatus)}>
+          <Label htmlFor="e-status">{t("Status")}</Label>
+          <Select items={translated(t, STATUS_LABELS)} value={status} onValueChange={(v) => setStatus(v as EntryStatus)}>
             <SelectTrigger id="e-status" className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {ENTRY_STATUSES.map((s) => (
                 <SelectItem key={s} value={s}>
-                  {STATUS_LABELS[s]}
+                  {t(STATUS_LABELS[s])}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </div>
         <div className="grid gap-1.5">
-          <Label htmlFor="e-rating">Rating</Label>
-          <Select items={RATING_ITEMS} value={rating} onValueChange={(v) => setRating(v ?? NONE)}>
+          <Label htmlFor="e-rating">{t("Rating")}</Label>
+          <Select items={translated(t, RATING_ITEMS)} value={rating} onValueChange={(v) => setRating(v ?? NONE)}>
             <SelectTrigger id="e-rating" className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {Object.entries(RATING_ITEMS).map(([v, l]) => (
+              {Object.entries(translated(t, RATING_ITEMS)).map(([v, l]) => (
                 <SelectItem key={v} value={v}>
                   {l}
                 </SelectItem>
@@ -217,57 +220,56 @@ export function EntryEditor({
               {entry.totalAmount != null && entry.totalUnit === entry.progressUnit && (
                 <span className="text-muted-foreground"> / {entry.totalAmount}</span>
               )}{" "}
-              {UNIT_LABELS[entry.progressUnit]}
-              <span className="ml-1.5 text-xs text-muted-foreground">(correct it)</span>
+              {t.unit(entry.progressUnit)}
+              <span className="ml-1.5 text-xs text-muted-foreground">{t("(correct it)")}</span>
             </span>
           ) : (
-            <span className="text-muted-foreground">Set progress</span>
+            <span className="text-muted-foreground">{t("Set progress")}</span>
           )}
         </summary>
 
         <div className="mt-2 grid gap-4">
           <div className="grid gap-1.5">
-            <Label htmlFor="e-progress">Progress</Label>
+            <Label htmlFor="e-progress">{t("Progress")}</Label>
             <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
               <Input id="e-progress" type="number" min={0} max={maxProgress} value={progress} onChange={(e) => setProgress(e.target.value)} />
-              <Select items={UNIT_ITEMS} value={unit ?? NONE} onValueChange={(v) => setUnit(v === NONE ? null : (v as Unit))}>
-                <SelectTrigger aria-label="Progress unit" className="w-full">
+              <Select items={translated(t, UNIT_ITEMS)} value={unit ?? NONE} onValueChange={(v) => setUnit(v === NONE ? null : (v as Unit))}>
+                <SelectTrigger aria-label={t("Progress unit")} className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={NONE}>no unit</SelectItem>
+                  <SelectItem value={NONE}>{t("no unit")}</SelectItem>
                   {UNITS.map((u) => (
                     <SelectItem key={u} value={u}>
-                      {UNIT_LABELS[u]}
+                      {t(UNIT_LABELS[u])}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
             <p className="text-xs text-muted-foreground">
-              Bumping this by hand doesn&apos;t log time on its own: you&apos;ll get a prompt to add it. Logging a session
-              with a matching unit updates this automatically instead.
+              {t("Bumping this by hand doesn't log time on its own: you'll get a prompt to add it. Logging a session with a matching unit updates this automatically instead.")}
             </p>
           </div>
 
           {!entry.canEditTotal && entry.totalAmount && entry.totalUnit && (
-            <p className="text-xs text-muted-foreground">Total length: {entry.totalAmount} {UNIT_LABELS[entry.totalUnit]} (from the source).</p>
+            <p className="text-xs text-muted-foreground">{t("Total length: {amount} (from the source).", { amount: t.amount(entry.totalAmount, entry.totalUnit) })}</p>
           )}
 
           {entry.canEditTotal && (
             <div className="grid gap-1.5">
-              <Label htmlFor="e-total">Total length</Label>
+              <Label htmlFor="e-total">{t("Total length")}</Label>
               <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
-                <Input id="e-total" type="number" min={1} value={total} onChange={(e) => setTotal(e.target.value)} placeholder="unknown" />
-                <Select items={UNIT_ITEMS} value={totalUnit ?? NONE} onValueChange={(v) => setTotalUnit(v === NONE ? null : (v as Unit))}>
-                  <SelectTrigger aria-label="Total unit" className="w-full">
+                <Input id="e-total" type="number" min={1} value={total} onChange={(e) => setTotal(e.target.value)} placeholder={t("unknown")} />
+                <Select items={translated(t, UNIT_ITEMS)} value={totalUnit ?? NONE} onValueChange={(v) => setTotalUnit(v === NONE ? null : (v as Unit))}>
+                  <SelectTrigger aria-label={t("Total unit")} className="w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value={NONE}>no unit</SelectItem>
+                    <SelectItem value={NONE}>{t("no unit")}</SelectItem>
                     {UNITS.map((u) => (
                       <SelectItem key={u} value={u}>
-                        {UNIT_LABELS[u]}
+                        {t(UNIT_LABELS[u])}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -280,32 +282,32 @@ export function EntryEditor({
 
       <div className="grid grid-cols-2 gap-3">
         <div className="grid gap-1.5">
-          <Label htmlFor="e-started">Started</Label>
+          <Label htmlFor="e-started">{t("Started")}</Label>
           <Input id="e-started" type="date" value={startedAt} onChange={(e) => setStartedAt(e.target.value)} />
         </div>
         <div className="grid gap-1.5">
-          <Label htmlFor="e-finished">Finished</Label>
+          <Label htmlFor="e-finished">{t("Finished")}</Label>
           <Input id="e-finished" type="date" value={finishedAt} onChange={(e) => setFinishedAt(e.target.value)} />
         </div>
       </div>
 
       <div className="grid gap-1.5">
-        <Label htmlFor="e-notes">Notes</Label>
-        <Textarea id="e-notes" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Difficulty, where to find it, thoughts…" />
+        <Label htmlFor="e-notes">{t("Notes")}</Label>
+        <Textarea id="e-notes" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={t("Difficulty, where to find it, thoughts…")} />
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Button variant="ghost" size="sm" onClick={remove} disabled={pending} className="text-muted-foreground">
-          Remove from library
+          {t("Remove from library")}
         </Button>
         <div className="flex items-center gap-2">
           {entry.status === "finished" && finishShare?.username && (
             <Button type="button" variant="outline" size="sm" onClick={() => setFinishOpen(true)}>
-              <Share2 className="size-3.5" /> Share finish card
+              <Share2 className="size-3.5" /> {t("Share finish card")}
             </Button>
           )}
           <Button onClick={save} disabled={pending}>
-            {pending ? "Saving…" : "Save"}
+            {pending ? t("Saving…") : t("Save")}
           </Button>
         </div>
       </div>
@@ -321,8 +323,8 @@ export function EntryEditor({
       <SessionDialog
         open={logPrompt !== null}
         onOpenChange={(o) => !o && closeLogPrompt()}
-        title="Log the time for that?"
-        description={logPrompt && `+${logPrompt.amount} ${UNIT_LABELS[logPrompt.unit]}: how long did it take?`}
+        title={t("Log the time for that?")}
+        description={logPrompt && t("+{amount}: how long did it take?", { amount: t.amount(logPrompt.amount, logPrompt.unit) })}
         entries={entries}
         tz={tz}
         initial={

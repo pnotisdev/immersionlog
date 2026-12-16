@@ -1,3 +1,7 @@
+"use client";
+
+import { useT } from "@/lib/i18n/client";
+
 /**
  * metadata.details as a definition list. Keys are English labels written by the
  * importers (src/lib/sources/*); known ones come in a fixed order so every item reads
@@ -33,13 +37,14 @@ export function orderedDetails(details: Record<string, string>): [string, string
 }
 
 export function DetailsList({ details }: { details: Record<string, string> }) {
+  const t = useT();
   const rows = orderedDetails(details);
   if (!rows.length) return null;
   return (
     <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
       {rows.map(([k, v]) => (
         <div key={k} className="contents">
-          <dt className="text-muted-foreground">{k}</dt>
+          <dt className="text-muted-foreground">{t(k)}</dt>
           <dd className="min-w-0 break-words" lang="ja">
             {v}
           </dd>

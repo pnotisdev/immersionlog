@@ -102,6 +102,8 @@ export const auth = betterAuth({
   user: {
     additionalFields: {
       timezone: { type: "string", required: false, defaultValue: "UTC", input: true },
+      // Read-only here: updateLanguage (src/actions/account.ts) validates it.
+      language: { type: "string", required: false, defaultValue: "en", input: false },
       publicProfile: { type: "boolean", required: false, defaultValue: true, input: true },
       // Public profile bio, shown on /u/[username]. Length-capped client-side
       // (src/lib/profile-links.ts's BIO_MAX_LENGTH) — not re-validated here since an

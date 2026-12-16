@@ -4,12 +4,14 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { updateGrammarSettings } from "@/actions/grammar";
+import { useT } from "@/lib/i18n/client";
 import { GRAMMAR_LIMITS, type GrammarSettingsValues } from "@/lib/grammar/settings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 export function GrammarSettingsForm({ initial, onSaved }: { initial: GrammarSettingsValues; onSaved?: () => void }) {
+  const t = useT();
   const router = useRouter();
   const [values, setValues] = useState(initial);
   const [pending, startTransition] = useTransition();
@@ -19,10 +21,10 @@ export function GrammarSettingsForm({ initial, onSaved }: { initial: GrammarSett
     startTransition(async () => {
       const res = await updateGrammarSettings(values);
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(t(res.error));
         return;
       }
-      toast.success("Grammar settings saved");
+      toast.success(t("Grammar settings saved"));
       router.refresh();
       onSaved?.();
     });
@@ -33,7 +35,7 @@ export function GrammarSettingsForm({ initial, onSaved }: { initial: GrammarSett
     <form onSubmit={save} className="grid gap-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="grid gap-1.5">
-          <Label htmlFor="g-new">New points a day</Label>
+          <Label htmlFor="g-new">{t("New points a day")}</Label>
           <Input
             id="g-new"
             type="number"
@@ -45,7 +47,7 @@ export function GrammarSettingsForm({ initial, onSaved }: { initial: GrammarSett
           />
         </div>
         <div className="grid gap-1.5">
-          <Label htmlFor="g-batch">Reviews per session</Label>
+          <Label htmlFor="g-batch">{t("Reviews per session")}</Label>
           <Input
             id="g-batch"
             type="number"
@@ -64,7 +66,7 @@ export function GrammarSettingsForm({ initial, onSaved }: { initial: GrammarSett
           checked={values.showFurigana}
           onChange={(e) => setValues({ ...values, showFurigana: e.target.checked })}
         />
-        Show furigana over kanji
+        {t("Show furigana over kanji")}
       </label>
       <label className="flex items-start gap-2.5 text-sm">
         <input
@@ -73,11 +75,11 @@ export function GrammarSettingsForm({ initial, onSaved }: { initial: GrammarSett
           checked={values.showTranslation}
           onChange={(e) => setValues({ ...values, showTranslation: e.target.checked })}
         />
-        Show the English translation during reviews
+        {t("Show the English translation during reviews")}
       </label>
       <div>
         <Button type="submit" disabled={pending}>
-          {pending ? "Saving…" : "Save"}
+          {pending ? t("Saving…") : t("Save")}
         </Button>
       </div>
     </form>

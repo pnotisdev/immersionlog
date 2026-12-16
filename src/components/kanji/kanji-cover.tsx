@@ -1,3 +1,4 @@
+import { getT } from "@/lib/i18n/server";
 import type { KanjiGroup } from "@/lib/kanji";
 
 const W = 400;
@@ -9,7 +10,8 @@ const GAP = 8;
  * A group's cover: a field of neutral kanji tiles behind a single group badge.
  * Uses semantic theme variables so it blends into the paper-and-ink notebook palette in both light and dark modes.
  */
-export function KanjiCover({ group, className }: { group: KanjiGroup; className?: string }) {
+export async function KanjiCover({ group, className }: { group: KanjiGroup; className?: string }) {
+  const tr = await getT();
   const cols = Math.ceil(W / (CELL + GAP)) + 1;
   const rows = Math.ceil(H / (CELL + GAP)) + 1;
   const pool = group.kanji.slice(0, 120);
@@ -23,7 +25,7 @@ export function KanjiCover({ group, className }: { group: KanjiGroup; className?
   }
   const font = "var(--font-sans), system-ui, sans-serif";
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" role="img" aria-label={`${group.title} kanji`} className={className}>
+    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" role="img" aria-label={tr("{title} kanji", { title: group.title })} className={className}>
       <rect width={W} height={H} fill="var(--surface-2)" />
       {tiles.map((t, i) => (
         <g key={i}>

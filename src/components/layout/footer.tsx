@@ -1,7 +1,12 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { createTranslator, type Translate } from "@/lib/i18n";
+import { rich } from "@/lib/i18n/rich";
 import { cn } from "@/lib/utils";
 import { Wordmark } from "./mark";
+
+const SOURCES = "AniList, VNDB, Jiten.moe, Syosetu, Kakuyomu, MangaDex, Aozora Bunko, BOOTH, DLsite, Bookmeter, TMDB & Google Books";
+const english = createTranslator("en");
 
 const GITHUB_URL = "https://github.com/pnotisdev/immersionlog";
 
@@ -23,6 +28,7 @@ export function Footer({
   containerClassName,
   className,
   homeHref = "/",
+  t = english,
 }: {
   variant?: "marketing" | "app";
   action?: ReactNode;
@@ -30,6 +36,8 @@ export function Footer({
   className?: string;
   /** Where the wordmark links — "/dashboard" inside the signed-in app, "/" everywhere else. */
   homeHref?: string;
+  /** Only the app variant is translated. */
+  t?: Translate;
 }) {
   const linkCls = "text-muted-foreground transition-colors hover:text-foreground";
   const colCls = "grid content-start gap-2.5 text-sm";
@@ -44,11 +52,11 @@ export function Footer({
                 <Wordmark markSize={15} textClassName="text-sm font-semibold" />
               </Link>
               <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                Personal Japanese immersion diary for anime, books, visual novels, and listening.
+                {t("Personal Japanese immersion diary for anime, books, visual novels, and listening.")}
               </p>
               <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
                 <span className="inline-flex items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 py-0.5">
-                  Press <kbd className="font-mono font-medium text-foreground">N</kbd> to track
+                  <span>{rich(t("Press <k>N</k> to track"), { k: (c) => <kbd className="font-mono font-medium text-foreground">{c}</kbd> })}</span>
                 </span>
                 <a
                   href={GITHUB_URL}
@@ -63,52 +71,52 @@ export function Footer({
             </div>
 
             <div className="grid grid-cols-3 gap-x-8 gap-y-6 text-xs sm:gap-x-12">
-              <nav aria-label="Workspace" className="grid content-start gap-2">
-                <p className="font-medium text-foreground">Workspace</p>
+              <nav aria-label={t("Workspace")} className="grid content-start gap-2">
+                <p className="font-medium text-foreground">{t("Workspace")}</p>
                 <Link href="/dashboard" className={linkCls}>
-                  Journal
+                  {t("Journal")}
                 </Link>
                 <Link href="/discover" className={linkCls}>
-                  Discover
+                  {t("Discover")}
                 </Link>
                 <Link href="/discover/youtube" className={linkCls}>
                   YouTube
                 </Link>
                 <Link href="/clubs" className={linkCls}>
-                  Clubs
+                  {t("Clubs")}
                 </Link>
                 <Link href="/settings" className={linkCls}>
-                  Settings
+                  {t("Settings")}
                 </Link>
               </nav>
-              <nav aria-label="Study tools" className="grid content-start gap-2">
-                <p className="font-medium text-foreground">Study</p>
+              <nav aria-label={t("Study tools")} className="grid content-start gap-2">
+                <p className="font-medium text-foreground">{t("Study")}</p>
                 <Link href="/guide" className={linkCls}>
-                  Guide
+                  {t("Guide")}
                 </Link>
                 <Link href="/grammar-guide" className={linkCls}>
-                  Grammar
+                  {t("Grammar")}
                 </Link>
                 <Link href="/tools" className={linkCls}>
-                  Tools
+                  {t("Tools")}
                 </Link>
                 <Link href="/texthooker" className={linkCls}>
-                  Texthooker
+                  {t("Texthooker")}
                 </Link>
               </nav>
-              <nav aria-label="Project" className="grid content-start gap-2">
-                <p className="font-medium text-foreground">Project</p>
+              <nav aria-label={t("Project")} className="grid content-start gap-2">
+                <p className="font-medium text-foreground">{t("Project")}</p>
                 <Link href="/compare" className={linkCls}>
-                  Compare
+                  {t("Compare")}
                 </Link>
                 <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" className={linkCls}>
                   GitHub
                 </a>
                 <Link href="/terms" className={linkCls}>
-                  Terms
+                  {t("Terms")}
                 </Link>
                 <Link href="/privacy" className={linkCls}>
-                  Privacy
+                  {t("Privacy")}
                 </Link>
               </nav>
             </div>
@@ -116,12 +124,11 @@ export function Footer({
 
           <div className="mt-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-border/70 pt-4 text-[11px] text-dim">
             <p>
-              Metadata &amp; covers via AniList, VNDB, Jiten.moe, Syosetu, Kakuyomu, MangaDex, Aozora Bunko, BOOTH,
-              DLsite, Bookmeter, TMDB &amp; Google Books.
+              {t("Metadata & covers via {sources}.", { sources: SOURCES })}
             </p>
             <div className="flex items-center gap-4">
               {action}
-              <span>MIT License · Open Source</span>
+              <span>{t("MIT License · Open Source")}</span>
             </div>
           </div>
         </div>

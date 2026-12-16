@@ -5,7 +5,7 @@ import { TZDate } from "@date-fns/tz";
 import { toast } from "sonner";
 import { dayStart } from "@/lib/dates";
 import { typeColor } from "@/lib/categories";
-import { formatDuration } from "@/lib/format";
+import { useT } from "@/lib/i18n/client";
 import { MEDIA_TYPE_META } from "@/lib/media";
 import { cn } from "@/lib/utils";
 import type { LibraryPick } from "@/components/library/types";
@@ -16,7 +16,6 @@ import { useNow } from "./use-now";
 
 const HOUR = 44; // px per hour
 const utc = (key: string) => new Date(`${key}T00:00:00Z`);
-const WD = new Intl.DateTimeFormat("en", { timeZone: "UTC", weekday: "short" });
 
 function shiftKey(key: string, days: number) {
   const d = utc(key);
@@ -84,6 +83,7 @@ export function WeekCalendar({
   tz: string;
   entries: LibraryPick[];
 }) {
+  const t = useT();
   const scroller = useRef<HTMLDivElement>(null);
   const now = useNow(60_000);
   const [editing, setEditing] = useState<SessionView | null>(null);
@@ -137,7 +137,7 @@ export function WeekCalendar({
     // `now` is minute-rounded; close enough to stop a block being logged in the future.
     const ahead = (now?.getTime() ?? 0) - startedAt.getTime();
     if (ahead < 60_000) {
-      toast("That time hasn't happened yet. Use the timer for what you're doing now.");
+      toast(t("That time hasn't happened yet. Use the timer for what you're doing now."));
       return;
     }
     setCreating({ startedAt, durationSeconds: Math.min(30 * 60, Math.floor(ahead / 60_000) * 60) });
@@ -153,9 +153,9 @@ export function WeekCalendar({
             {days.map((k, i) => (
               <div key={k} className={cn("border-l border-border px-2 py-2", i === todayIndex && "bg-accent/40")}>
                 <p className={cn("text-xs text-muted-foreground", i === todayIndex && "font-medium text-accent-foreground")}>
-                  {WD.format(utc(k))} <span className="tabular-nums">{Number(k.slice(8))}</span>
+                  {t.weekday(k)} <span className="tabular-nums">{Number(k.slice(8))}</span>
                 </p>
-                <p className="text-sm font-semibold tabular-nums">{formatDuration(totals[i])}</p>
+                <p className="text-sm font-semibold tabular-nums">{t.duration(totals[i])}</p>
               </div>
             ))}
           </div>
@@ -175,7 +175,7 @@ export function WeekCalendar({
                   key={k}
                   className={cn("relative cursor-copy border-l border-border", di === todayIndex && "bg-accent/20")}
                   onClick={(e) => onSlotClick(e, di)}
-                  title="Click to log time here"
+                  title={t("Click to log time here")}
                 >
                   {Array.from({ length: 24 }, (_, h) => (
                     <div key={h} className="pointer-events-none absolute inset-x-0 border-t border-border/60" style={{ top: h * HOUR }} />
@@ -187,13 +187,13 @@ export function WeekCalendar({
                       const top = (b.start / 60) * HOUR;
                       const height = Math.max(16, ((b.end - b.start) / 60) * HOUR - 2);
                       const color = typeColor(s.mediaType);
-                      const what = s.title ?? s.label ?? MEDIA_TYPE_META[s.mediaType].label;
+                      const what = s.title ?? s.label ?? t(MEDIA_TYPE_META[s.mediaType].label);
                       return (
                         <button
                           key={`${s.id}-${di}`}
                           type="button"
                           onClick={() => setEditing(s)}
-                          title={`${what} · ${formatDuration(s.durationSeconds)}`}
+                          title={`${what} · ${t.duration(s.durationSeconds)}`}
                           className="absolute overflow-hidden rounded-[5px] border-l-[3px] px-1.5 py-0.5 text-left text-[11px] leading-tight text-foreground transition-[filter] hover:brightness-95 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:hover:brightness-125"
                           style={{
                             top: top + 1,
@@ -206,7 +206,7 @@ export function WeekCalendar({
                         >
                           <span className="block truncate font-medium">{what}</span>
                           {height >= 30 && !b.continued && (
-                            <span className="block truncate text-muted-foreground tabular-nums">{formatDuration(s.durationSeconds)}</span>
+                            <span className="block truncate text-muted-foreground tabular-nums">{t.duration(s.durationSeconds)}</span>
                           )}
                         </button>
                       );
@@ -227,7 +227,7 @@ export function WeekCalendar({
       <SessionDialog
         open={editing !== null}
         onOpenChange={(o) => !o && setEditing(null)}
-        title="Edit entry"
+        title={t("Edit entry")}
         formKey={editing?.id}
         entries={entries}
         tz={tz}
@@ -251,7 +251,7 @@ export function WeekCalendar({
       <SessionDialog
         open={creating !== null}
         onOpenChange={(o) => !o && setCreating(null)}
-        title="Log time"
+        title={t("Log time")}
         formKey={creating?.startedAt?.toISOString()}
         entries={entries}
         tz={tz}

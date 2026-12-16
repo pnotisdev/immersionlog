@@ -1,5 +1,7 @@
+import type { Metadata } from "next";
 import Link from "next/link";
-import { formatDuration } from "@/lib/format";
+import { getT } from "@/lib/i18n/server";
+import { rich } from "@/lib/i18n/rich";
 import { resolveRanking } from "@/lib/ranking-params";
 import { getLeaderboard, getUserRank } from "@/lib/ranking-queries";
 import { getFollowingIds } from "@/lib/social-queries";
@@ -9,9 +11,12 @@ import { CommunityTabs } from "@/components/community/community-tabs";
 import { Leaderboard } from "@/components/ranking/leaderboard";
 import { RankingFilters, type RankingAudience } from "@/components/ranking/ranking-filters";
 
-export const metadata = { title: "Ranking" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT())("Ranking") };
+}
 
 export default async function RankingPage(props: PageProps<"/ranking">) {
+  const t = await getT();
   const user = await requireUser();
   const tz = user.timezone ?? "UTC";
   const sp = await props.searchParams;
@@ -26,7 +31,7 @@ export default async function RankingPage(props: PageProps<"/ranking">) {
 
   return (
     <div>
-      <PageHeader title="Ranking" description={`${r.range.label} · ${r.scopeLabel} · ranked by time logged`} />
+      <PageHeader title={t("Ranking")} description={t("{label} · {scopeLabel} · ranked by time logged", { label: t(r.range.label), scopeLabel: t(r.scopeLabel) })} />
       <CommunityTabs active="/ranking" />
 
       <div className="mb-5">
@@ -36,29 +41,27 @@ export default async function RankingPage(props: PageProps<"/ranking">) {
       <div className="mb-4 flex flex-wrap items-center gap-x-5 gap-y-1 rounded-xl border bg-surface px-4 py-3 text-sm">
         {!user.publicProfile ? (
           <span className="text-muted-foreground">
-            Your profile is private, so you are not ranked.{" "}
-            <Link href="/settings" className="underline underline-offset-4">
-              Change in settings
-            </Link>
-            .
+            {rich(t("Your profile is private, so you are not ranked. <a>Change in settings</a>."), {
+              a: (c) => <Link href="/settings" className="underline underline-offset-4">{c}</Link>,
+            })}
           </span>
         ) : mine.rank ? (
           <>
             <span className="flex items-baseline gap-1.5">
-              <span className="text-muted-foreground">Your rank</span>
+              <span className="text-muted-foreground">{t("Your rank")}</span>
               <span className="text-lg font-semibold tabular-nums">#{mine.rank}</span>
-              <span className="text-xs text-muted-foreground">of {mine.total}</span>
+              <span className="text-xs text-muted-foreground">{t("of {total}", { total: mine.total })}</span>
             </span>
-            <span className="tabular-nums">{formatDuration(mine.seconds)}</span>
+            <span className="tabular-nums">{t.duration(mine.seconds)}</span>
             {/* #1 with no gap already says "first place" — the number, not a sentence. */}
             {mine.gapToNext != null && (
               <span className="text-muted-foreground">
-                {formatDuration(mine.gapToNext)} behind #{mine.rank - 1}
+                {t("{time} behind #{x}", { time: t.duration(mine.gapToNext), x: mine.rank - 1 })}
               </span>
             )}
           </>
         ) : (
-          <span className="text-muted-foreground">Log some time in this range to get ranked.</span>
+          <span className="text-muted-foreground">{t("Log some time in this range to get ranked.")}</span>
         )}
       </div>
 
@@ -70,8 +73,8 @@ export default async function RankingPage(props: PageProps<"/ranking">) {
           currentUserId={user.id}
           emptyText={
             audience === "following"
-              ? "Nobody you follow has logged time in this range."
-              : "Nobody has logged time in this range yet. Be the first."
+              ? t("Nobody you follow has logged time in this range.")
+              : t("Nobody has logged time in this range yet. Be the first.")
           }
         />
       )}

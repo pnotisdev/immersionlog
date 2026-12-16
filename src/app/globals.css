@@ -286,6 +286,16 @@
     font-family: var(--font-jp), "Zen Kaku Gothic New", "Noto Sans JP", var(--font-sans);
   }
   /*
+   * The interface in Japanese (src/lib/i18n): the same Latin face as in English, with the
+   * JP face for the rest. After the rule above, which is for titles inside an English page.
+   */
+  html[lang="ja"],
+  [data-ui-locale="ja"] {
+    font-family: var(--font-sans), var(--font-jp), "Noto Sans JP", sans-serif;
+    /* Wrap between phrases rather than mid-word, where the browser can. */
+    word-break: auto-phrase;
+  }
+  /*
    * A grid with no explicit columns places everything in one *implicit* column, which is
    * auto-sized — so a single wide child (a poster rail, a chart) stretches that column and
    * the whole page scrolls sideways. Clamp implicit columns the way Tailwind's grid-cols-*

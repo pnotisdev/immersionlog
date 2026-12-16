@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { formatDuration, formatNumber, pluralize } from "@/lib/format";
+import { useT } from "@/lib/i18n/client";
+
 import { quantileStep } from "@/lib/heatmap-scale";
 import { cn } from "@/lib/utils";
 
@@ -24,7 +25,6 @@ export interface HeatmapUnit {
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const DOW = ["Mon", "", "Wed", "", "Fri", "", ""];
-const WEEKDAY = new Intl.DateTimeFormat("en", { weekday: "short", timeZone: "UTC" });
 
 /** Width of the weekday label column. */
 const LABEL_W = 28;
@@ -52,7 +52,7 @@ export function Heatmap({
   highlightKey,
   tour = false,
   unit,
-  label = "Daily immersion heatmap",
+  label,
   className,
 }: {
   days: HeatmapDay[];
@@ -71,6 +71,7 @@ export function Heatmap({
   label?: string;
   className?: string;
 }) {
+  const t = useT();
   const wrapRef = useRef<HTMLDivElement>(null);
   const [tip, setTip] = useState<{ i: number; x: number; y: number; w: number } | null>(null);
   const [sweep, setSweep] = useState(false);
@@ -140,7 +141,7 @@ export function Heatmap({
   days.forEach((d, i) => {
     const isFirst = d.key.endsWith("-01");
     const leadIn = i === 0 && Number(d.key.slice(8)) <= 18;
-    if (isFirst || leadIn) labels.push({ col: Math.floor((firstDow + i) / 7), text: MONTHS[Number(d.key.slice(5, 7)) - 1] });
+    if (isFirst || leadIn) labels.push({ col: Math.floor((firstDow + i) / 7), text: t.locale === "ja" ? `${Number(d.key.slice(5, 7))}月` : MONTHS[Number(d.key.slice(5, 7)) - 1] });
   });
   // Drop a label that would collide with the next one (a partial first month).
   const monthLabels = labels.filter((l, i) => !labels[i + 1] || labels[i + 1].col - l.col >= 3);
@@ -169,7 +170,7 @@ export function Heatmap({
       <div className="no-scrollbar -m-[2px] flex flex-row-reverse overflow-x-auto p-[2px]" onPointerLeave={() => setTip(null)}>
         <div
           role="img"
-          aria-label={label}
+          aria-label={label ?? t("Daily immersion heatmap")}
           className="grid w-full flex-none justify-start text-[10px] leading-none text-[var(--viz-muted)] select-none"
           style={gridStyle}
           onPointerOver={show}
@@ -183,8 +184,11 @@ export function Heatmap({
           {DOW.map((label, r) =>
             label ? (
               // Zero-height and centred on its row, so a 10px label never makes a row taller than its cells.
+              // Zero-height and centred on its row, so a 10px label never makes a row taller than its cells.
+              // Zero-height and centred on its row, so a 10px label never makes a row taller than its cells.
+              // Zero-height and centred on its row, so a 10px label never makes a row taller than its cells.
               <span key={`d${r}`} className="flex h-0 items-center self-center" style={{ gridRow: r + 2, gridColumn: 1 }}>
-                {label}
+                {t(label)}
               </span>
             ) : null,
           )}
@@ -228,41 +232,46 @@ export function Heatmap({
 
 /** "Less ▢▢▢▢▢▢ More" — the ramp, for a caption row. */
 export function HeatmapLegend({ className }: { className?: string }) {
+  const t = useT();
   return (
     <div className={cn("flex items-center gap-1 text-[10px] text-muted-foreground", className)}>
-      <span className="mr-0.5">Less</span>
+      <span className="mr-0.5">{t("Less")}</span>
       {[0, 1, 2, 3, 4, 5].map((s) => (
         <span key={s} className="inline-block size-[10px] rounded-[2px]" style={{ background: `var(--viz-seq-${s})` }} />
       ))}
-      <span className="ml-0.5">More</span>
+      <span className="ml-0.5">{t("heatmap::More")}</span>
     </div>
   );
 }
 
 /** "1h 13m · 3 sessions · Sat 20 Sep 2026" (redesign.md §3.3). */
 function TooltipBody({ day, unit }: { day: HeatmapDay; unit?: HeatmapUnit }) {
+  const t = useT();
   const d = new Date(day.key + "T00:00:00Z");
-  const date = `${WEEKDAY.format(d)} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+  const date =
+    t.locale === "ja"
+      ? t.day(day.key, { year: true })
+      : `${t.weekday(day.key)} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
   if (day.seconds <= 0) {
     return (
       <>
-        <span className="text-muted-foreground">{date}</span> · {unit ? `no ${unit.many}` : "nothing logged"}
+        <span className="text-muted-foreground">{date}</span> · {unit ? t(`no ${unit.many}`) : t("nothing logged")}
       </>
     );
   }
   if (unit) {
     return (
       <>
-        <span className="font-semibold tabular-nums">{pluralize(day.seconds, unit.one, unit.many)}</span>
-        {unit.detail && <span className="text-muted-foreground"> · {formatNumber(day.sessions ?? 0)} {unit.detail}</span>}
+        <span className="font-semibold tabular-nums">{t(`{n} ${unit.one}|{n} ${unit.many}`, { n: day.seconds })}</span>
+        {unit.detail && <span className="text-muted-foreground"> · {t(`{n} ${unit.detail}`, { n: day.sessions ?? 0 })}</span>}
         <span className="text-muted-foreground"> · {date}</span>
       </>
     );
   }
   return (
     <>
-      <span className="font-semibold tabular-nums">{formatDuration(day.seconds)}</span>
-      {day.sessions ? <span className="text-muted-foreground"> · {pluralize(day.sessions, "session")}</span> : null}
+      <span className="font-semibold tabular-nums">{t.duration(day.seconds)}</span>
+      {day.sessions ? <span className="text-muted-foreground"> · {t("{n} session|{n} sessions", { n: day.sessions })}</span> : null}
       <span className="text-muted-foreground"> · {date}</span>
     </>
   );

@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { updateTimer } from "@/actions/sessions";
 import type { MediaType } from "@/db/schema";
 import { fromLocalInputValue, toLocalInputValue } from "@/lib/dates";
+import { useT } from "@/lib/i18n/client";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { ActiveTimerView } from "@/components/timer/timer-card";
@@ -39,6 +40,7 @@ export function EditTimerDialog({
 
 function EditForm({ timer, data, onClose }: { timer: ActiveTimerView; data: TrackerData; onClose: () => void }) {
   const router = useRouter();
+  const t = useT();
   const [pending, startTransition] = useTransition();
   const initialItem: PickedItem | null = timer.mediaItemId
     ? {
@@ -80,10 +82,10 @@ function EditForm({ timer, data, onClose }: { timer: ActiveTimerView; data: Trac
     startTransition(async () => {
       const res = await updateTimer({ what, startedAt });
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(t(res.error));
         return;
       }
-      toast.success("Timer updated");
+      toast.success(t("Timer updated"));
       onClose();
       router.refresh();
     });
@@ -92,13 +94,13 @@ function EditForm({ timer, data, onClose }: { timer: ActiveTimerView; data: Trac
   return (
     <form onSubmit={save} className="grid gap-4">
       <DialogHeader>
-        <DialogTitle>Edit running timer</DialogTitle>
-        <DialogDescription>Change what you&apos;re timing, or move the start to when you really began.</DialogDescription>
+        <DialogTitle>{t("Edit running timer")}</DialogTitle>
+        <DialogDescription>{t("Change what you're timing, or move the start to when you really began.")}</DialogDescription>
       </DialogHeader>
 
       <div className="grid gap-1.5">
         <div className="flex items-center justify-between">
-          <span className="text-sm font-medium">What</span>
+          <span className="text-sm font-medium">{t("timer::What")}</span>
           <TypeMenu value={item?.mediaType ?? type} onChange={setType} disabled={item !== null} />
         </div>
         <div className="rounded-md border border-input px-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
@@ -111,10 +113,10 @@ function EditForm({ timer, data, onClose }: { timer: ActiveTimerView; data: Trac
             item={item}
             onItemChange={setItem}
             onTypeChange={setType}
-            onLabelPick={(label, t) => {
+            onLabelPick={(label, picked) => {
               setItem(null);
               setQuery(label);
-              setType(t);
+              setType(picked);
             }}
             onSubmit={save}
             inlineList
@@ -124,7 +126,7 @@ function EditForm({ timer, data, onClose }: { timer: ActiveTimerView; data: Trac
 
       <div className="grid gap-1.5">
         <label htmlFor="timer-start" className="text-sm font-medium">
-          Started
+          {t("Started")}
         </label>
         <div className="flex flex-wrap items-center gap-2">
           <input
@@ -136,7 +138,7 @@ function EditForm({ timer, data, onClose }: { timer: ActiveTimerView; data: Trac
           />
           {NUDGES.map((m) => (
             <Button key={m} type="button" variant="outline" size="sm" onClick={() => nudge(m)}>
-              −{m}m
+              {t("−{n}m", { n: m })}
             </Button>
           ))}
         </div>
@@ -144,10 +146,10 @@ function EditForm({ timer, data, onClose }: { timer: ActiveTimerView; data: Trac
 
       <DialogFooter>
         <Button type="button" variant="ghost" onClick={onClose} disabled={pending}>
-          Cancel
+          {t("Cancel")}
         </Button>
         <Button type="submit" disabled={pending}>
-          {pending ? "Saving…" : "Save"}
+          {pending ? t("Saving…") : t("Save")}
         </Button>
       </DialogFooter>
     </form>

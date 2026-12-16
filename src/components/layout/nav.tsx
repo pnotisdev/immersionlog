@@ -38,6 +38,7 @@ import { toast } from "sonner";
 import { pauseTimer, resumeTimer } from "@/actions/sessions";
 import { authClient } from "@/lib/auth-client";
 import { formatClock } from "@/lib/format";
+import { useT } from "@/lib/i18n/client";
 import { MEDIA_TYPE_META } from "@/lib/media";
 import type { NotificationsBundle } from "@/lib/notification-queries";
 import { cn } from "@/lib/utils";
@@ -80,7 +81,7 @@ interface NavLink {
 /**
  * Everything has a place in the sidebar, grouped by what you came to do — Toggl's
  * Track / Analyze / Manage split, for immersion. Nothing hides in the account menu
- * except the account itself.
+ * except the account itself. Labels are English here and translated where they render.
  */
 const SECTIONS: { label: string; links: NavLink[] }[] = [
   {
@@ -145,6 +146,7 @@ export function Sidebar({
   notifications: NotificationsBundle;
 }) {
   const active = useActiveHref();
+  const t = useT();
   return (
     // Follows the theme: a white column beside the grey canvas in light mode, a step
     // below the page in dark mode. The outer column carries the colour down the whole
@@ -152,7 +154,7 @@ export function Sidebar({
     <div className="hidden w-60 shrink-0 border-r border-[var(--shell-sidebar-border)] bg-[var(--shell-sidebar)] lg:block">
       <aside className="sticky top-0 flex h-dvh flex-col text-foreground">
         <div className="flex h-14 shrink-0 items-center justify-between px-5 pr-3">
-          <Link href="/dashboard" aria-label="immersionlog home">
+          <Link href="/dashboard" aria-label={t("immersionlog home")}>
             <Wordmark markSize={17} textClassName="text-[15px] font-semibold" />
           </Link>
           <NotificationsBell initial={notifications} align="start" />
@@ -162,10 +164,10 @@ export function Sidebar({
           <SidebarTimer timer={timer} />
         </div>
 
-        <nav aria-label="Main" className="no-scrollbar flex-1 overflow-y-auto px-3 pb-4">
+        <nav aria-label={t("Main")} className="no-scrollbar flex-1 overflow-y-auto px-3 pb-4">
           {SECTIONS.map((s) => (
             <div key={s.label} className="mt-4 first:mt-1">
-              <p className="px-2.5 pb-1 text-[11px] font-medium tracking-[0.04em] text-dim">{s.label}</p>
+              <p className="px-2.5 pb-1 text-[11px] font-medium tracking-[0.04em] text-dim">{t(s.label)}</p>
               <ul className="grid gap-px">
                 {s.links.map((l) => {
                   const on = active === l.href;
@@ -182,7 +184,7 @@ export function Sidebar({
                         )}
                       >
                         <l.icon className="size-4 shrink-0" strokeWidth={on ? 2 : 1.75} />
-                        {l.label}
+                        {t(l.label)}
                       </Link>
                     </li>
                   );
@@ -206,6 +208,7 @@ export function Sidebar({
  */
 function SidebarTimer({ timer }: { timer: ActiveTimerView | null }) {
   const router = useRouter();
+  const t = useT();
   const elapsed = useElapsed(timer);
   const [stopOpen, setStopOpen] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -217,19 +220,19 @@ function SidebarTimer({ timer }: { timer: ActiveTimerView | null }) {
         onClick={() => openQuickAdd()}
         className="flex h-9 w-full items-center justify-center gap-2 rounded-md bg-primary text-sm font-medium text-primary-foreground transition-colors hover:bg-accent-hover"
       >
-        <Plus className="size-4" /> Track time
+        <Plus className="size-4" /> {t("Track time")}
         <kbd className="ml-1 rounded border border-current/30 px-1 font-sans text-[10px] font-medium opacity-70">N</kbd>
       </button>
     );
   }
 
   const paused = timer.pausedAt !== null;
-  const what = timer.title ?? timer.label ?? MEDIA_TYPE_META[timer.mediaType].label;
+  const what = timer.title ?? timer.label ?? t(MEDIA_TYPE_META[timer.mediaType].label);
 
   function togglePause() {
     startTransition(async () => {
       const res = paused ? await resumeTimer() : await pauseTimer();
-      if (!res.ok) toast.error(res.error);
+      if (!res.ok) toast.error(t(res.error));
       router.refresh();
     });
   }
@@ -241,7 +244,7 @@ function SidebarTimer({ timer }: { timer: ActiveTimerView | null }) {
           <span className={cn("size-2 rounded-full", paused ? "bg-muted-foreground" : "bg-primary")} />
           {formatClock(elapsed)}
         </p>
-        <p className="mt-0.5 truncate text-xs text-muted-foreground">{paused ? `Paused · ${what}` : what}</p>
+        <p className="mt-0.5 truncate text-xs text-muted-foreground">{paused ? `${t("timer::Paused")} · ${what}` : what}</p>
       </Link>
       <div className="mt-2 grid grid-cols-2 gap-1.5">
         <button
@@ -250,14 +253,14 @@ function SidebarTimer({ timer }: { timer: ActiveTimerView | null }) {
           disabled={pending}
           className="flex h-7 items-center justify-center gap-1.5 rounded-md bg-foreground/[0.07] text-xs font-medium transition-colors hover:bg-foreground/[0.11]"
         >
-          {paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />} {paused ? "Resume" : "Pause"}
+          {paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />} {paused ? t("Resume") : t("Pause")}
         </button>
         <button
           type="button"
           onClick={() => setStopOpen(true)}
           className="flex h-7 items-center justify-center gap-1.5 rounded-md bg-primary text-xs font-medium text-primary-foreground transition-colors hover:bg-accent-hover"
         >
-          <Square className="size-3 fill-current" /> Stop
+          <Square className="size-3 fill-current" /> {t("Stop")}
         </button>
       </div>
       <StopTimerDialog
@@ -273,6 +276,7 @@ function SidebarTimer({ timer }: { timer: ActiveTimerView | null }) {
 function AccountMenu({ user, variant }: { user: NavUser; variant: "sidebar" | "compact" }) {
   const router = useRouter();
   const { theme, setTheme } = useTheme();
+  const t = useT();
 
   async function signOut() {
     await authClient.signOut();
@@ -290,7 +294,7 @@ function AccountMenu({ user, variant }: { user: NavUser; variant: "sidebar" | "c
               className="flex w-full items-center gap-2.5 rounded-md p-1.5 text-left transition-colors hover:bg-foreground/[0.04] aria-expanded:bg-foreground/[0.04]"
             />
           ) : (
-            <button type="button" aria-label="Account" className="rounded-full transition-opacity hover:opacity-80" />
+            <button type="button" aria-label={t("Account")} className="rounded-full transition-opacity hover:opacity-80" />
           )
         }
       >
@@ -315,33 +319,33 @@ function AccountMenu({ user, variant }: { user: NavUser; variant: "sidebar" | "c
           {/* Falls back to Settings on the practically-unreachable chance a session's
               username hasn't landed yet (e.g. mid-backfill) — never links to /u/null. */}
           <DropdownMenuItem render={<Link href={user.username ? `/u/${user.username}` : "/settings"} />}>
-            <User /> Your profile
+            <User /> {t("Your profile")}
           </DropdownMenuItem>
           <DropdownMenuItem render={<Link href="/write" />}>
-            <PenLine /> Write a post
+            <PenLine /> {t("Write a post")}
           </DropdownMenuItem>
           <DropdownMenuItem render={<Link href="/settings" />}>
-            <Settings /> Settings
+            <Settings /> {t("Settings")}
           </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
-          <DropdownMenuLabel>Theme</DropdownMenuLabel>
+          <DropdownMenuLabel>{t("Theme")}</DropdownMenuLabel>
           <DropdownMenuRadioGroup value={theme ?? "system"} onValueChange={(v) => setTheme(v as string)}>
             <DropdownMenuRadioItem value="light">
-              <Sun /> Light
+              <Sun /> {t("Light")}
             </DropdownMenuRadioItem>
             <DropdownMenuRadioItem value="dark">
-              <Moon /> Dark
+              <Moon /> {t("Dark")}
             </DropdownMenuRadioItem>
             <DropdownMenuRadioItem value="system">
-              <Monitor /> System
+              <Monitor /> {t("System")}
             </DropdownMenuRadioItem>
           </DropdownMenuRadioGroup>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={signOut}>
-          <LogOut /> Sign out
+          <LogOut /> {t("Sign out")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -361,12 +365,13 @@ export function MobileHeader({
   notifications: NotificationsBundle;
 }) {
   const elapsed = useElapsed(timer);
+  const t = useT();
   const pathname = usePathname();
   const paused = timer?.pausedAt != null;
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur-md lg:hidden">
       <div className="flex h-14 items-center gap-2 px-4">
-        <Link href="/dashboard" aria-label="immersionlog home">
+        <Link href="/dashboard" aria-label={t("immersionlog home")}>
           <Wordmark markSize={16} textClassName="text-[15px] font-semibold" />
         </Link>
         <div className="ml-auto flex items-center gap-2">
@@ -401,14 +406,15 @@ const TABS: NavLink[] = [ALL_LINKS[0], ALL_LINKS[1], ALL_LINKS[3]];
 /** Bottom tab bar below lg: Timer, Reports, a big +, Library, and More (everything else). */
 export function MobileTabs() {
   const active = useActiveHref();
+  const t = useT();
   const pathname = usePathname();
   const [moreOpen, setMoreOpen] = useState(false);
   if (FOCUS_ROUTES.includes(pathname)) return null;
-  const moreActive = active !== null && !TABS.some((t) => t.href === active);
+  const moreActive = active !== null && !TABS.some((tab) => tab.href === active);
 
   return (
     <>
-      <nav aria-label="Main" className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 backdrop-blur-md lg:hidden">
+      <nav aria-label={t("Main")} className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 backdrop-blur-md lg:hidden">
         <div className="mx-auto grid max-w-lg grid-cols-5 items-center px-1 pt-2">
           <Tab link={TABS[0]} active={active === TABS[0].href} />
           <Tab link={TABS[1]} active={active === TABS[1].href} />
@@ -416,7 +422,7 @@ export function MobileTabs() {
             <button
               type="button"
               onClick={() => openQuickAdd()}
-              aria-label="Track time"
+              aria-label={t("Track time")}
               className="-mt-5 flex size-13 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-md shadow-black/10 transition-transform active:scale-95"
             >
               <Plus className="size-7" strokeWidth={2.2} />
@@ -432,18 +438,18 @@ export function MobileTabs() {
             )}
           >
             <Menu className={cn("size-6", moreActive && "text-primary")} strokeWidth={moreActive ? 2.4 : 1.8} />
-            More
+            {t("More")}
           </button>
         </div>
       </nav>
 
       <Dialog open={moreOpen} onOpenChange={setMoreOpen}>
         <DialogContent className="sm:max-w-md">
-          <DialogTitle className="sr-only">All sections</DialogTitle>
+          <DialogTitle className="sr-only">{t("All sections")}</DialogTitle>
           <div className="grid gap-5">
             {SECTIONS.map((s) => (
               <div key={s.label}>
-                <p className="pb-2 text-xs font-medium text-muted-foreground">{s.label}</p>
+                <p className="pb-2 text-xs font-medium text-muted-foreground">{t(s.label)}</p>
                 <div className="grid grid-cols-3 gap-2">
                   {s.links.map((l) => (
                     <Link
@@ -456,7 +462,7 @@ export function MobileTabs() {
                       )}
                     >
                       <l.icon className="size-5" />
-                      {l.label}
+                      {t(l.label)}
                     </Link>
                   ))}
                 </div>
@@ -471,6 +477,7 @@ export function MobileTabs() {
 
 function Tab({ link, active }: { link: NavLink; active: boolean }) {
   const Icon = link.icon;
+  const t = useT();
   return (
     <Link
       href={link.href}
@@ -481,7 +488,7 @@ function Tab({ link, active }: { link: NavLink; active: boolean }) {
       )}
     >
       <Icon className={cn("size-6", active && "text-primary")} strokeWidth={active ? 2.4 : 1.8} />
-      {link.label}
+      {t(link.label)}
     </Link>
   );
 }

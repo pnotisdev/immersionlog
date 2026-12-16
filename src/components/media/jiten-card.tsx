@@ -5,6 +5,7 @@ import { useState, useTransition, type FormEvent } from "react";
 import { ChevronRight, ExternalLink, Search } from "lucide-react";
 import { toast } from "sonner";
 import { linkJitenDeck, listJitenSubDecks, searchJitenForItem, unlinkJitenDeck } from "@/actions/import";
+import { useT } from "@/lib/i18n/client";
 import { formatClock, formatNumber } from "@/lib/format";
 import type { JitenCandidate } from "@/lib/sources/jiten";
 import type { JitenStats } from "@/lib/sources/types";
@@ -41,6 +42,7 @@ export function JitenCard({
   /** Someone else's manual item: show its stats, but only its creator may link or unlink. */
   readOnly?: boolean;
 }) {
+  const t = useT();
   const [picking, setPicking] = useState(false);
   const [pending, startTransition] = useTransition();
   const router = useRouter();
@@ -48,7 +50,7 @@ export function JitenCard({
   function unlink() {
     startTransition(async () => {
       const res = await unlinkJitenDeck(mediaItemId);
-      if (!res.ok) toast.error(res.error);
+      if (!res.ok) toast.error(t(res.error));
       else router.refresh();
     });
   }
@@ -58,40 +60,40 @@ export function JitenCard({
       {stats ? (
         <>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-4">
-            {stats.characterCount != null && <Stat label="Characters" value={formatNumber(stats.characterCount)} />}
-            {stats.wordCount != null && <Stat label="Words" value={formatNumber(stats.wordCount)} />}
-            {stats.uniqueKanji != null && <Stat label="Unique kanji" value={formatNumber(stats.uniqueKanji)} />}
-            {stats.difficulty != null && <Stat label="Jiten difficulty" value={`${stats.difficulty.toFixed(2)} / 5`} />}
+            {stats.characterCount != null && <Stat label={t("Characters")} value={formatNumber(stats.characterCount)} />}
+            {stats.wordCount != null && <Stat label={t("Words")} value={formatNumber(stats.wordCount)} />}
+            {stats.uniqueKanji != null && <Stat label={t("Unique kanji")} value={formatNumber(stats.uniqueKanji)} />}
+            {stats.difficulty != null && <Stat label={t("Jiten difficulty")} value={`${stats.difficulty.toFixed(2)} / 5`} />}
             {/* Added with the local Jiten mirror; older links don't have them until the next sync refresh. */}
-            {stats.uniqueWords != null && <Stat label="Unique words" value={formatNumber(stats.uniqueWords)} />}
-            {stats.sentenceCount != null && <Stat label="Sentences" value={formatNumber(stats.sentenceCount)} />}
-            {stats.dialoguePercentage != null && <Stat label="Dialogue" value={`${Math.round(stats.dialoguePercentage)}%`} />}
-            {stats.speechSpeed != null && <Stat label="Speech speed" value={`${Math.round(stats.speechSpeed)} mora/min`} />}
-            {stats.runtimeSeconds != null && !stats.channelBaseline && <Stat label="Runtime" value={formatClock(stats.runtimeSeconds)} />}
+            {stats.uniqueWords != null && <Stat label={t("Unique words")} value={formatNumber(stats.uniqueWords)} />}
+            {stats.sentenceCount != null && <Stat label={t("Sentences")} value={formatNumber(stats.sentenceCount)} />}
+            {stats.dialoguePercentage != null && <Stat label={t("Dialogue")} value={`${Math.round(stats.dialoguePercentage)}%`} />}
+            {stats.speechSpeed != null && <Stat label={t("Speech speed")} value={`${Math.round(stats.speechSpeed)} mora/min`} />}
+            {stats.runtimeSeconds != null && !stats.channelBaseline && <Stat label={t("Runtime")} value={formatClock(stats.runtimeSeconds)} />}
           </dl>
           {stats.channelBaseline ? (
             <p className="text-xs text-muted-foreground">
-              Channel average from Jiten.moe (baseline across this creator&apos;s indexed videos, not this specific video).
+              {t("Channel average from Jiten.moe (baseline across this creator's indexed videos, not this specific video).")}
             </p>
           ) : stats.fromSeries?.length ? (
             <p className="text-xs text-muted-foreground">
-              {stats.fromSeries.map((k) => STAT_LABELS[k] ?? k).join(", ")} {stats.fromSeries.length === 1 ? "is" : "are"} for the whole series.
+              {t("{stats} is for the whole series.|{stats} are for the whole series.", { stats: stats.fromSeries.map((k) => t(STAT_LABELS[k] ?? k)).join(t.locale === "ja" ? "・" : ", "), n: stats.fromSeries.length })}
             </p>
           ) : null}
           <div className="flex flex-wrap items-center gap-2">
             {deckUrl && (
               <a href={deckUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
-                View deck on Jiten.moe <ExternalLink className="size-3" />
+                {t("View deck on Jiten.moe")}{" "}<ExternalLink className="size-3" />
               </a>
             )}
             <span className="flex-1" />
             {!readOnly && (
               <>
                 <Button size="sm" variant="ghost" onClick={() => setPicking((p) => !p)} disabled={pending}>
-                  Relink
+                  {t("Relink")}
                 </Button>
                 <Button size="sm" variant="ghost" onClick={unlink} disabled={pending}>
-                  Unlink
+                  {t("Unlink")}
                 </Button>
               </>
             )}
@@ -99,10 +101,10 @@ export function JitenCard({
         </>
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm text-muted-foreground">Character counts and a difficulty estimate from Jiten.moe.</p>
+          <p className="text-sm text-muted-foreground">{t("Character counts and a difficulty estimate from Jiten.moe.")}</p>
           {!picking && !readOnly && (
             <Button size="sm" variant="outline" onClick={() => setPicking(true)}>
-              Link Jiten.moe deck
+              {t("Link Jiten.moe deck")}
             </Button>
           )}
         </div>
@@ -113,15 +115,17 @@ export function JitenCard({
 }
 
 function Stat({ label, value }: { label: string; value: string }) {
+  const t = useT();
   return (
     <div>
-      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dt className="text-xs text-muted-foreground">{t(label)}</dt>
       <dd className="font-medium tabular-nums">{value}</dd>
     </div>
   );
 }
 
 function JitenPicker({ mediaItemId, defaultQuery, onDone }: { mediaItemId: string; defaultQuery: string; onDone: () => void }) {
+  const t = useT();
   const router = useRouter();
   const [q, setQ] = useState(defaultQuery);
   const [pending, startTransition] = useTransition();
@@ -133,7 +137,7 @@ function JitenPicker({ mediaItemId, defaultQuery, onDone }: { mediaItemId: strin
     e?.preventDefault();
     startTransition(async () => {
       const res = await searchJitenForItem(mediaItemId, q);
-      if (!res.ok) return void toast.error(res.error);
+      if (!res.ok) return void toast.error(t(res.error));
       setParent(null);
       setResults(res.data);
     });
@@ -142,7 +146,7 @@ function JitenPicker({ mediaItemId, defaultQuery, onDone }: { mediaItemId: strin
   function open(deck: JitenCandidate, offset = 0) {
     startTransition(async () => {
       const res = await listJitenSubDecks(deck.deckId, offset);
-      if (!res.ok) return void toast.error(res.error);
+      if (!res.ok) return void toast.error(t(res.error));
       setParent((p) => ({ deck, total: res.data.total, items: offset > 0 && p ? [...p.items, ...res.data.items] : res.data.items }));
     });
   }
@@ -150,8 +154,8 @@ function JitenPicker({ mediaItemId, defaultQuery, onDone }: { mediaItemId: strin
   function link(deck: JitenCandidate) {
     startTransition(async () => {
       const res = await linkJitenDeck(mediaItemId, deck.deckId);
-      if (!res.ok) return void toast.error(res.error);
-      toast.success(`Linked “${deck.title}”`);
+      if (!res.ok) return void toast.error(t(res.error));
+      toast.success(t("Linked “{title}”", { title: deck.title }));
       onDone();
       router.refresh();
     });
@@ -163,29 +167,29 @@ function JitenPicker({ mediaItemId, defaultQuery, onDone }: { mediaItemId: strin
     <div className="grid gap-2 rounded-md border p-2">
       <form onSubmit={search} className="relative">
         <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input value={q} onChange={(e) => setQ(e.target.value)} className="pl-8" aria-label="Search Jiten.moe" lang="ja" />
+        <Input value={q} onChange={(e) => setQ(e.target.value)} className="pl-8" aria-label={t("Search Jiten.moe")} lang="ja" />
       </form>
       <div className="flex gap-2">
         <Button size="sm" variant="outline" onClick={() => search()} disabled={pending || q.trim().length < 1}>
-          {pending && !list ? "Searching…" : "Search Jiten.moe"}
+          {pending && !list ? t("Searching…") : t("Search Jiten.moe")}
         </Button>
         <Button size="sm" variant="ghost" onClick={onDone} disabled={pending}>
-          Cancel
+          {t("Cancel")}
         </Button>
       </div>
 
       {parent && (
         <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
           <button type="button" className="hover:text-foreground" onClick={() => setParent(null)}>
-            ← All results
+            {t("← All results")}
           </button>
           <Button size="xs" variant="outline" onClick={() => link(parent.deck)} disabled={pending}>
-            Link the whole series
+            {t("Link the whole series")}
           </Button>
         </div>
       )}
 
-      {list && list.length === 0 && <p className="px-1 text-sm text-muted-foreground">No decks found. Try a shorter or Japanese title.</p>}
+      {list && list.length === 0 && <p className="px-1 text-sm text-muted-foreground">{t("No decks found. Try a shorter or Japanese title.")}</p>}
       {list && list.length > 0 && (
         <ul className="grid max-h-80 gap-0.5 overflow-y-auto">
           {list.map((d) => (
@@ -204,7 +208,7 @@ function JitenPicker({ mediaItemId, defaultQuery, onDone }: { mediaItemId: strin
                   {[
                     d.titleNative,
                     d.typeLabel,
-                    d.characterCount != null ? `${formatNumber(d.characterCount)} chars` : null,
+                    d.characterCount != null ? t("{characterCount} chars", { characterCount: d.characterCount }) : null,
                     d.difficulty != null ? `${d.difficulty.toFixed(2)}/5` : null,
                   ]
                     .filter(Boolean)
@@ -213,11 +217,11 @@ function JitenPicker({ mediaItemId, defaultQuery, onDone }: { mediaItemId: strin
               </div>
               {d.childrenDeckCount > 0 && (
                 <Button size="xs" variant="ghost" onClick={() => open(d)} disabled={pending}>
-                  {d.childrenDeckCount} parts <ChevronRight />
+                  {t("{childrenDeckCount} parts", { childrenDeckCount: d.childrenDeckCount })}{" "}<ChevronRight />
                 </Button>
               )}
               <Button size="xs" variant="outline" onClick={() => link(d)} disabled={pending}>
-                Link
+                {t("Link")}
               </Button>
             </li>
           ))}
@@ -225,7 +229,7 @@ function JitenPicker({ mediaItemId, defaultQuery, onDone }: { mediaItemId: strin
       )}
       {parent && parent.items.length < parent.total && (
         <Button size="sm" variant="ghost" onClick={() => open(parent.deck, parent.items.length)} disabled={pending}>
-          Load more ({parent.items.length} of {parent.total})
+          {t("Load more ({n} of {total})", { n: parent.items.length, total: parent.total })}
         </Button>
       )}
     </div>

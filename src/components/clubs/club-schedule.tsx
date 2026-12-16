@@ -13,6 +13,7 @@ import {
   toggleWeekCheckin,
   updateScheduleWeek,
 } from "@/actions/club-schedule";
+import { useT } from "@/lib/i18n/client";
 import type { ClubScheduleCommentView, ClubScheduleWeekView } from "@/lib/club-schedule-queries";
 import { cn } from "@/lib/utils";
 import { Avatar } from "@/components/ranking/avatar";
@@ -39,6 +40,7 @@ function CommentBubble({
   pending: boolean;
   onDelete: () => void;
 }) {
+  const t = useT();
   const [revealed, setRevealed] = useState(false);
 
   return (
@@ -53,14 +55,14 @@ function CommentBubble({
           </Link>
           <div className="flex items-center gap-2 text-[11px] text-dim">
             <time dateTime={comment.createdAt}>
-              {new Date(comment.createdAt).toLocaleDateString("en", { month: "short", day: "numeric" })}
+              {new Date(comment.createdAt).toLocaleDateString(t.locale, { month: "short", day: "numeric" })}
             </time>
             {canDelete && (
               <button
                 type="button"
                 onClick={onDelete}
                 disabled={pending}
-                aria-label="Delete message"
+                aria-label={t("Delete message")}
                 className="rounded p-0.5 text-muted-foreground hover:text-destructive"
               >
                 <Trash2 className="size-3" />
@@ -74,7 +76,7 @@ function CommentBubble({
             onClick={() => setRevealed(true)}
             className="mt-1 inline-flex items-center gap-1.5 rounded border border-dashed border-border bg-muted/50 px-2.5 py-1 text-[11px] text-muted-foreground hover:text-foreground"
           >
-            <Eye className="size-3" /> Spoiler message · Click to reveal
+            <Eye className="size-3" /> {t("Spoiler message · Click to reveal")}
           </button>
         ) : (
           <div className="mt-1 grid gap-1">
@@ -85,7 +87,7 @@ function CommentBubble({
                 onClick={() => setRevealed(false)}
                 className="inline-flex w-fit items-center gap-1 text-[11px] text-dim hover:text-foreground"
               >
-                <EyeOff className="size-3" /> Hide spoiler
+                <EyeOff className="size-3" /> {t("Hide spoiler")}
               </button>
             )}
           </div>
@@ -118,6 +120,7 @@ function ScheduleWeekRow({
   isOwner: boolean;
   todayKey: string;
 }) {
+  const t = useT();
   const router = useRouter();
   const [completed, setCompleted] = useState(week.viewerCompleted);
   const [checkins, setCheckins] = useState(week.checkins);
@@ -158,7 +161,7 @@ function ScheduleWeekRow({
     startTransition(async () => {
       const res = await toggleWeekCheckin(week.id);
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(t(res.error));
         setCompleted(!next);
         router.refresh();
         return;
@@ -174,7 +177,7 @@ function ScheduleWeekRow({
     startTransition(async () => {
       const res = await addWeekComment(week.id, text, hasSpoiler);
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(t(res.error));
         return;
       }
       setComments((prev) => [...prev, res.data]);
@@ -188,7 +191,7 @@ function ScheduleWeekRow({
     startTransition(async () => {
       const res = await deleteWeekComment(commentId);
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(t(res.error));
         return;
       }
       setComments((prev) => prev.filter((c) => c.id !== commentId));
@@ -207,11 +210,11 @@ function ScheduleWeekRow({
         endDate: endDate || null,
       });
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(t(res.error));
         return;
       }
       setEditing(false);
-      toast.success("Week updated");
+      toast.success(t("Week updated"));
       router.refresh();
     });
   }
@@ -220,10 +223,10 @@ function ScheduleWeekRow({
     startTransition(async () => {
       const res = await deleteScheduleWeek(week.id);
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(t(res.error));
         return;
       }
-      toast.success("Week removed");
+      toast.success(t("Week removed"));
       router.refresh();
     });
   }
@@ -248,15 +251,15 @@ function ScheduleWeekRow({
               max={200}
               value={weekNumber}
               onChange={(e) => setWeekNumber(e.target.value)}
-              aria-label="Week number"
+              aria-label={t("Week number")}
               className="h-8 text-xs"
             />
-            <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Week 1" className="h-8 text-xs" required />
+            <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t("Week 1")} className="h-8 text-xs" required />
           </div>
           <Input
             value={target}
             onChange={(e) => setTarget(e.target.value)}
-            placeholder="Ch. 1–2 / up to 35k chars"
+            placeholder={t("Ch. 1–2 / up to 35k chars")}
             className="h-8 text-xs"
             required
           />
@@ -269,7 +272,7 @@ function ScheduleWeekRow({
                 onChange={(e) => setPickId(e.target.value)}
                 className="h-8 rounded border border-border bg-background px-2 text-xs"
               >
-                <option value="">No specific pick</option>
+                <option value="">{t("No specific pick")}</option>
                 {picks.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.title}
@@ -281,14 +284,14 @@ function ScheduleWeekRow({
           <div className="flex items-center justify-between gap-2">
             <div className="flex gap-2">
               <Button type="submit" size="sm" disabled={pending}>
-                Save
+                {t("Save")}
               </Button>
               <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(false)} disabled={pending}>
-                Cancel
+                {t("Cancel")}
               </Button>
             </div>
             <Button type="button" size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={removeWeek} disabled={pending}>
-              <Trash2 className="size-3.5" /> Delete week
+              <Trash2 className="size-3.5" /> {t("Delete week")}
             </Button>
           </div>
         </form>
@@ -301,7 +304,7 @@ function ScheduleWeekRow({
                 onClick={toggleCheck}
                 disabled={pending}
                 aria-pressed={completed}
-                aria-label={completed ? `Mark ${week.title} incomplete` : `Mark ${week.title} done`}
+                aria-label={completed ? t("Mark {title} incomplete", { title: week.title }) : t("Mark {title} done", { title: week.title })}
                 className={cn(
                   "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded border transition-colors",
                   completed
@@ -320,7 +323,7 @@ function ScheduleWeekRow({
                 <span className="text-sm font-semibold text-foreground">{week.title}</span>
                 {isCurrent && (
                   <Badge variant="default" className="h-4 px-1.5 text-[10px]">
-                    This week
+                    {t("This week")}
                   </Badge>
                 )}
                 {week.pickTitle && (
@@ -343,21 +346,21 @@ function ScheduleWeekRow({
                   {checkins.length > 0 && (
                     <div className="flex -space-x-1.5">
                       {checkins.slice(0, 6).map((c) => (
-                        <Link key={c.userId} href={c.username ? `/u/${c.username}` : "/community"} title={`${c.name} finished`}>
+                        <Link key={c.userId} href={c.username ? `/u/${c.username}` : "/community"} title={t("{name} finished", { name: c.name })}>
                           <Avatar name={c.name} image={c.image} size="xs" className="ring-2 ring-background" />
                         </Link>
                       ))}
                     </div>
                   )}
                   <span className="text-xs text-dim tabular-nums">
-                    {checkins.length} / {totalCount} done
+                    {t("{n} / {totalCount} done", { n: checkins.length, totalCount })}
                   </span>
                 </div>
 
                 <div className="flex items-center gap-1.5">
                   {isOwner && (
                     <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setEditing(true)}>
-                      <Pencil className="size-3" /> Edit
+                      <Pencil className="size-3" /> {t("Edit")}
                     </Button>
                   )}
                   {isMember && (
@@ -369,7 +372,7 @@ function ScheduleWeekRow({
                       onClick={() => setThreadOpen((o) => !o)}
                     >
                       <MessageSquare className="size-3" />
-                      Discussion{comments.length > 0 ? ` (${comments.length})` : ""}
+                      {t("Discussion{x}", { x: comments.length > 0 ? ` (${comments.length})` : "" })}
                     </Button>
                   )}
                 </div>
@@ -383,10 +386,10 @@ function ScheduleWeekRow({
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-border bg-muted/40 px-3.5 py-2.5 text-xs">
                   <div className="flex items-center gap-2 text-muted-foreground">
                     <Lock className="size-3.5 shrink-0" />
-                    <span>Spoiler gate — check off {week.title} when you finish, or reveal anyway.</span>
+                    <span>{t("Spoiler gate — check off {title} when you finish, or reveal anyway.", { title: week.title })}</span>
                   </div>
                   <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={() => setUnlocked(true)}>
-                    Reveal discussion
+                    {t("Reveal discussion")}
                   </Button>
                 </div>
               ) : (
@@ -404,14 +407,14 @@ function ScheduleWeekRow({
                       ))}
                     </ul>
                   ) : (
-                    <p className="text-xs text-muted-foreground">No notes for {week.title} yet. Share reactions or tricky lines!</p>
+                    <p className="text-xs text-muted-foreground">{t("No notes for {title} yet. Share reactions or tricky lines!", { title: week.title })}</p>
                   )}
 
                   <form onSubmit={postMessage} className="grid gap-2">
                     <Textarea
                       value={body}
                       onChange={(e) => setBody(e.target.value)}
-                      placeholder={`Discuss ${week.title}…`}
+                      placeholder={t("Discuss {title}…", { title: week.title })}
                       rows={2}
                       maxLength={1500}
                       className="text-xs"
@@ -430,10 +433,10 @@ function ScheduleWeekRow({
                         )}
                       >
                         {hasSpoiler ? <EyeOff className="size-3" /> : <Eye className="size-3" />}
-                        Spoiler inside
+                        {t("Spoiler inside")}
                       </button>
                       <Button type="submit" size="sm" disabled={pending || body.trim().length === 0}>
-                        {pending ? "Posting…" : "Post"}
+                        {pending ? t("Posting…") : t("Post")}
                       </Button>
                     </div>
                   </form>
@@ -472,6 +475,7 @@ export function ClubSchedule({
   isOwner: boolean;
   todayKey: string;
 }) {
+  const t = useT();
   const router = useRouter();
   const [adding, setAdding] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -480,7 +484,7 @@ export function ClubSchedule({
   const defaultPick = picks.find((p) => p.status === "current")?.id ?? "";
 
   const [weekNumber, setWeekNumber] = useState(String(nextWeek));
-  const [title, setTitle] = useState(`Week ${nextWeek}`);
+  const [title, setTitle] = useState(t("Week {nextWeek}", { nextWeek }));
   const [target, setTarget] = useState("");
   const [pickId, setPickId] = useState(defaultPick);
   const [startDate, setStartDate] = useState("");
@@ -489,7 +493,7 @@ export function ClubSchedule({
   function openAdd() {
     const n = (initialWeeks[initialWeeks.length - 1]?.weekNumber ?? 0) + 1;
     setWeekNumber(String(n));
-    setTitle(`Week ${n}`);
+    setTitle(t("Week {n}", { n }));
     setTarget("");
     setPickId(picks.find((p) => p.status === "current")?.id ?? "");
     setStartDate("");
@@ -510,11 +514,11 @@ export function ClubSchedule({
         endDate: endDate || null,
       });
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(t(res.error));
         return;
       }
       setAdding(false);
-      toast.success("Week added to schedule");
+      toast.success(t("Week added to schedule"));
       router.refresh();
     });
   }
@@ -525,12 +529,12 @@ export function ClubSchedule({
     <Card>
       <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2">
         <div>
-          <CardTitle>Reading schedule</CardTitle>
-          <CardDescription>Check off each week as you finish to unlock spoiler-gated discussions.</CardDescription>
+          <CardTitle>{t("Reading schedule")}</CardTitle>
+          <CardDescription>{t("Check off each week as you finish to unlock spoiler-gated discussions.")}</CardDescription>
         </div>
         {isOwner && !adding && (
           <Button type="button" size="sm" variant="outline" onClick={openAdd}>
-            <Plus className="size-3.5" /> Add week
+            <Plus className="size-3.5" /> {t("Add week")}
           </Button>
         )}
       </CardHeader>
@@ -544,13 +548,13 @@ export function ClubSchedule({
                 max={200}
                 value={weekNumber}
                 onChange={(e) => setWeekNumber(e.target.value)}
-                aria-label="Week number"
+                aria-label={t("Week number")}
                 className="h-8 text-xs"
               />
               <Input
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="Week 1"
+                placeholder={t("Week 1")}
                 className="h-8 text-xs"
                 required
               />
@@ -558,20 +562,20 @@ export function ClubSchedule({
             <Input
               value={target}
               onChange={(e) => setTarget(e.target.value)}
-              placeholder="Ch. 1–2 / up to 35k chars"
+              placeholder={t("Ch. 1–2 / up to 35k chars")}
               className="h-8 text-xs"
               required
             />
             <div className="grid gap-2 sm:grid-cols-3">
-              <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} aria-label="Start date" className="h-8 text-xs" />
-              <Input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} aria-label="End date" className="h-8 text-xs" />
+              <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} aria-label={t("Start date")} className="h-8 text-xs" />
+              <Input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} aria-label={t("End date")} className="h-8 text-xs" />
               {picks.length > 0 && (
                 <select
                   value={pickId}
                   onChange={(e) => setPickId(e.target.value)}
                   className="h-8 rounded border border-border bg-background px-2 text-xs"
                 >
-                  <option value="">No specific pick</option>
+                  <option value="">{t("No specific pick")}</option>
                   {picks.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.title}
@@ -582,10 +586,10 @@ export function ClubSchedule({
             </div>
             <div className="flex items-center gap-2">
               <Button type="submit" size="sm" disabled={pending || !title.trim() || !target.trim()}>
-                {pending ? "Saving…" : "Add week"}
+                {pending ? t("Saving…") : t("Add week")}
               </Button>
               <Button type="button" size="sm" variant="ghost" onClick={() => setAdding(false)} disabled={pending}>
-                Cancel
+                {t("Cancel")}
               </Button>
             </div>
           </form>
@@ -593,7 +597,7 @@ export function ClubSchedule({
 
         {initialWeeks.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            No weekly reading plan yet. Add weeks with chapter or character targets so members can pace together and discuss each section spoiler-free.
+            {t("No weekly reading plan yet. Add weeks with chapter or character targets so members can pace together and discuss each section spoiler-free.")}
           </p>
         ) : (
           <div className="grid gap-2.5">
@@ -616,7 +620,7 @@ export function ClubSchedule({
         )}
 
         {!isMember && initialWeeks.length > 0 && (
-          <p className="text-xs text-muted-foreground">Join the club to check off weekly targets and unlock discussions.</p>
+          <p className="text-xs text-muted-foreground">{t("Join the club to check off weekly targets and unlock discussions.")}</p>
         )}
       </CardContent>
     </Card>

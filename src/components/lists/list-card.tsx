@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Bookmark, Heart, MessageCircle } from "lucide-react";
+import { getT } from "@/lib/i18n/server";
 import type { ListCard as ListCardData } from "@/lib/list-queries";
 import { listPath, VISIBILITY_META } from "@/lib/lists";
 import { cn } from "@/lib/utils";
@@ -33,7 +34,8 @@ export function CoverCollage({ covers, className }: { covers: ListCardData["cove
 
 export const difficultyRange = (d: { min: number; max: number }) => (d.max - d.min < 0.05 ? `${d.min.toFixed(1)}/5` : `${d.min.toFixed(1)}–${d.max.toFixed(1)}/5`);
 
-export function ListCard({ list, className, showVisibility = false }: { list: ListCardData; className?: string; showVisibility?: boolean }) {
+export async function ListCard({ list, className, showVisibility = false }: { list: ListCardData; className?: string; showVisibility?: boolean }) {
+  const tr = await getT();
   return (
     <article className={cn("group relative flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-surface transition-colors hover:border-line-strong", className)}>
       <CoverCollage covers={list.covers} />
@@ -46,11 +48,11 @@ export function ListCard({ list, className, showVisibility = false }: { list: Li
         </h3>
         {list.description && <p className="line-clamp-2 text-xs text-muted-foreground">{list.description}</p>}
         <div className="flex flex-wrap items-center gap-1">
-          {showVisibility && list.visibility !== "public" && <Badge variant="outline">{VISIBILITY_META[list.visibility].label}</Badge>}
-          {showVisibility && list.hidden && <Badge variant="destructive">Hidden by a moderator</Badge>}
+          {showVisibility && list.visibility !== "public" && <Badge variant="outline">{tr(VISIBILITY_META[list.visibility].label)}</Badge>}
+          {showVisibility && list.hidden && <Badge variant="destructive">{tr("Hidden by a moderator")}</Badge>}
           {list.isNsfw && <Badge variant="outline">18+</Badge>}
           {list.difficulty && (
-            <Badge variant="secondary" title="Jiten.moe difficulty">
+            <Badge variant="secondary" title={tr("Jiten.moe difficulty")}>
               {difficultyRange(list.difficulty)}
             </Badge>
           )}
@@ -66,11 +68,11 @@ export function ListCard({ list, className, showVisibility = false }: { list: Li
             <span className="truncate">{list.owner.name}</span>
           </span>
           <span className="ml-auto shrink-0 tabular-nums">
-            {list.itemCount} title{list.itemCount === 1 ? "" : "s"}
+            {tr("{n} title|{n} titles", { n: list.itemCount })}
           </span>
-          <Count icon={<Heart className="size-3" />} n={list.likeCount} label="likes" />
-          <Count icon={<Bookmark className="size-3" />} n={list.bookmarkCount} label="saves" />
-          <Count icon={<MessageCircle className="size-3" />} n={list.commentCount} label="comments" />
+          <Count icon={<Heart className="size-3" />} n={list.likeCount} label={tr("likes")} />
+          <Count icon={<Bookmark className="size-3" />} n={list.bookmarkCount} label={tr("saves")} />
+          <Count icon={<MessageCircle className="size-3" />} n={list.commentCount} label={tr("comments")} />
         </div>
       </div>
     </article>

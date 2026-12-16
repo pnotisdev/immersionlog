@@ -7,8 +7,9 @@ import { Copy, MoreHorizontal, Pencil, Play, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { createSession, deleteSession, startTimer } from "@/actions/sessions";
 import { dayKey } from "@/lib/dates";
-import { formatDuration, formatNumber } from "@/lib/format";
-import { MEDIA_TYPE_META, unitLabel } from "@/lib/media";
+import { formatKeyRange } from "@/lib/range-params";
+import { useT } from "@/lib/i18n/client";
+import { MEDIA_TYPE_META } from "@/lib/media";
 import { mediaPath } from "@/lib/title-path";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -18,9 +19,6 @@ import type { SessionView } from "@/components/sessions/types";
 import { TypeDot } from "./type-menu";
 
 const utc = (key: string) => new Date(`${key}T00:00:00Z`);
-const DAY = new Intl.DateTimeFormat("en", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" });
-const DAY_YEAR = new Intl.DateTimeFormat("en", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric", year: "numeric" });
-const MD = new Intl.DateTimeFormat("en", { timeZone: "UTC", month: "short", day: "numeric" });
 
 function shiftKey(key: string, days: number) {
   const d = utc(key);
@@ -63,6 +61,7 @@ export function EntryList({
   empty?: ReactNode;
 }) {
   const router = useRouter();
+  const t = useT();
   const [editing, setEditing] = useState<SessionView | null>(null);
   const [pending, startTransition] = useTransition();
   const time = useMemo(() => new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }), [tz]);
@@ -91,14 +90,15 @@ export function EntryList({
 
   const thisMonday = mondayOf(todayKey);
   function weekLabel(key: string) {
-    if (key === thisMonday) return "This week";
-    if (key === shiftKey(thisMonday, -7)) return "Last week";
-    return `${MD.format(utc(key))} – ${MD.format(utc(shiftKey(key, 6)))}`;
+    if (key === thisMonday) return t("This week");
+    if (key === shiftKey(thisMonday, -7)) return t("Last week");
+    if (t.locale === "ja") return formatKeyRange(key, shiftKey(key, 6), todayKey, "ja");
+    return `${t.day(key, { weekday: false })} – ${t.day(shiftKey(key, 6), { weekday: false })}`;
   }
   function dayLabel(key: string) {
-    if (key === todayKey) return "Today";
-    if (key === shiftKey(todayKey, -1)) return "Yesterday";
-    return (key.slice(0, 4) === todayKey.slice(0, 4) ? DAY : DAY_YEAR).format(utc(key));
+    if (key === todayKey) return t("Today");
+    if (key === shiftKey(todayKey, -1)) return t("Yesterday");
+    return t.day(key, { year: key.slice(0, 4) !== todayKey.slice(0, 4) });
   }
 
   function run(fn: () => Promise<void>) {
@@ -112,10 +112,10 @@ export function EntryList({
     run(async () => {
       // startTimer saves a timer that's already running before it starts this one.
       const res = await startTimer({ mediaItemId: s.mediaItemId, mediaType: s.mediaType, label: s.mediaItemId ? null : s.label });
-      if (!res.ok) toast.error(res.error);
+      if (!res.ok) toast.error(t(res.error));
       else {
-        if (res.data.savedPrevious) toast("Saved the timer that was running");
-        toast.success(`Timer started · ${s.title ?? s.label ?? MEDIA_TYPE_META[s.mediaType].label}`);
+        if (res.data.savedPrevious) toast(t("Saved the timer that was running"));
+        toast.success(t("Timer started · {what}", { what: s.title ?? s.label ?? t(MEDIA_TYPE_META[s.mediaType].label) }));
       }
     });
   }
@@ -132,8 +132,8 @@ export function EntryList({
         amountUnit: null,
         notes: "",
       });
-      if (!res.ok) toast.error(res.error);
-      else toast.success(`Logged ${formatDuration(s.durationSeconds)} again, ending now`);
+      if (!res.ok) toast.error(t(res.error));
+      else toast.success(t("Logged {time} again, ending now", { time: t.duration(s.durationSeconds) }));
     });
   }
 
@@ -142,13 +142,13 @@ export function EntryList({
     run(async () => {
       const res = await deleteSession(s.id);
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(t(res.error));
         return;
       }
-      toast("Entry deleted", {
+      toast(t("Entry deleted"), {
         duration: 8000,
         action: {
-          label: "Undo",
+          label: t("Undo"),
           onClick: () =>
             run(async () => {
               const back = await createSession({
@@ -161,15 +161,15 @@ export function EntryList({
                 amountUnit: s.amountUnit,
                 notes: s.notes ?? "",
               });
-              if (!back.ok) toast.error(back.error);
-              else toast.success("Entry restored");
+              if (!back.ok) toast.error(t(back.error));
+              else toast.success(t("Entry restored"));
             }),
         },
       });
     });
   }
 
-  if (sessions.length === 0) return <>{empty ?? <p className="text-sm text-muted-foreground">No entries yet.</p>}</>;
+  if (sessions.length === 0) return <>{empty ?? <p className="text-sm text-muted-foreground">{t("No entries yet.")}</p>}</>;
 
   return (
     <div className="grid gap-8">
@@ -179,7 +179,7 @@ export function EntryList({
             <div className="flex items-baseline justify-between border-b border-line-strong/80 pb-1.5">
               <h2 className="text-xs font-medium text-muted-foreground">{weekLabel(w.key)}</h2>
               <p className="text-xs text-muted-foreground">
-                Total <span className="ml-1 font-medium text-foreground tabular-nums">{formatDuration(w.seconds)}</span>
+                {t("Total")} <span className="ml-1 font-medium text-foreground tabular-nums">{t.duration(w.seconds)}</span>
               </p>
             </div>
           )}
@@ -189,7 +189,7 @@ export function EntryList({
               <div key={d.key}>
                 <div className="flex items-baseline justify-between border-b border-border/70 pb-1.5">
                   <h3 className="text-sm font-medium text-foreground">{dayLabel(d.key)}</h3>
-                  <span className="text-sm font-medium text-foreground tabular-nums">{formatDuration(d.seconds)}</span>
+                  <span className="text-sm font-medium text-foreground tabular-nums">{t.duration(d.seconds)}</span>
                 </div>
                 <ul className="divide-y divide-border/55">
                   {d.items.map((s) => (
@@ -214,7 +214,7 @@ export function EntryList({
       <SessionDialog
         open={editing !== null}
         onOpenChange={(o) => !o && setEditing(null)}
-        title="Edit entry"
+        title={t("Edit entry")}
         formKey={editing?.id}
         entries={entries}
         tz={tz}
@@ -256,8 +256,9 @@ function EntryRow({
   onLogAgain: () => void;
   onDelete: () => void;
 }) {
-  const what = s.title ?? s.label ?? MEDIA_TYPE_META[s.mediaType].label;
-  const amount = s.amount != null && s.amount > 0 && s.amountUnit ? `${formatNumber(s.amount)} ${unitLabel(s.amountUnit, s.amount)}` : null;
+  const t = useT();
+  const what = s.title ?? s.label ?? t(MEDIA_TYPE_META[s.mediaType].label);
+  const amount = s.amount != null && s.amount > 0 && s.amountUnit ? t.amount(s.amount, s.amountUnit) : null;
 
   return (
     <li
@@ -290,7 +291,7 @@ function EntryRow({
         <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
           <TypeDot type={s.mediaType} />
           <span className="min-w-0 truncate">
-            {MEDIA_TYPE_META[s.mediaType].label}
+            {t(MEDIA_TYPE_META[s.mediaType].label)}
             {amount && <> · {amount}</>}
             <span className="font-mono font-normal tabular-nums sm:hidden"> · {range}</span>
             {s.notes && <span className="text-foreground/80 italic"> — {s.notes}</span>}
@@ -298,27 +299,27 @@ function EntryRow({
         </div>
       </div>
       <span className="hidden shrink-0 font-mono text-xs font-normal text-dim tabular-nums sm:block">{range}</span>
-      <span className="shrink-0 text-right text-sm font-medium text-foreground tabular-nums sm:w-16">
-        {formatDuration(s.durationSeconds)}
+      <span className="shrink-0 text-right text-sm font-medium text-foreground tabular-nums sm:w-20">
+        {t.duration(s.durationSeconds)}
       </span>
       <div className="flex shrink-0 items-center transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 sm:has-aria-expanded:opacity-100">
-        <Button variant="ghost" size="icon-sm" aria-label={`Continue ${what}`} title="Continue: start a timer for this" onClick={onContinue} disabled={pending}>
+        <Button variant="ghost" size="icon-sm" aria-label={t("Continue {title}", { title: what })} title={t("Continue: start a timer for this")} onClick={onContinue} disabled={pending}>
           <Play className="fill-current" />
         </Button>
         <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Entry actions" />}>
+          <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={t("Entry actions")} />}>
             <MoreHorizontal />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-48">
             <DropdownMenuItem onClick={onEdit}>
-              <Pencil /> Edit
+              <Pencil /> {t("Edit")}
             </DropdownMenuItem>
             <DropdownMenuItem onClick={onLogAgain}>
-              <Copy /> Log again, ending now
+              <Copy /> {t("Log again, ending now")}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" onClick={onDelete}>
-              <Trash2 /> Delete
+              <Trash2 /> {t("Delete")}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

@@ -5,6 +5,7 @@ import { Heart } from "lucide-react";
 import { toast } from "sonner";
 import { togglePostKudos } from "@/actions/posts";
 import { toggleKudos } from "@/actions/social";
+import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
 
 /** The one reaction in the app: a heart on someone's session or journal post. */
@@ -23,6 +24,7 @@ export function KudosButton({
   /** Your own sessions and posts can't be hearted; the count still shows. */
   disabled?: boolean;
 }) {
+  const t = useT();
   const [given, setGiven] = useState(initialGiven);
   const [count, setCount] = useState(initialCount);
   const [pending, startTransition] = useTransition();
@@ -36,14 +38,14 @@ export function KudosButton({
       if (!res.ok) {
         setGiven(!next);
         setCount((c) => c + (next ? -1 : 1));
-        toast.error(res.error);
+        toast.error(t(res.error));
       }
     });
   }
 
   if (disabled) {
     return (
-      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" title="Kudos received">
+      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" title={t("Kudos received")}>
         <Heart className={cn("size-3.5", count > 0 && "fill-rose-500/70 text-rose-500/70")} />
         {count > 0 && <span className="tabular-nums">{count}</span>}
       </span>
@@ -56,7 +58,7 @@ export function KudosButton({
       onClick={toggle}
       disabled={pending}
       aria-pressed={given}
-      aria-label={given ? "Remove kudos" : "Give kudos"}
+      aria-label={given ? t("Remove kudos") : t("Give kudos")}
       className={cn(
         "-my-0.5 inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-xs transition-colors hover:bg-muted",
         given ? "text-rose-500" : "text-muted-foreground",

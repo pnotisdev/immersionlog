@@ -35,6 +35,10 @@ export interface PeriodTitle {
   seconds: number;
   /** "4 episodes", or "3 sessions" when no amount was logged. */
   detail: string;
+  /** The same, unformatted: what was logged in `unit`, or else how many sessions. */
+  amount: number | null;
+  unit: Unit | null;
+  sessions: number;
   /** Finished within the period. */
   finished: boolean;
 }
@@ -115,6 +119,9 @@ function titlesOf(sessions: PeriodSession[], finished: Set<string>): PeriodTitle
         bannerUrl: first.bannerUrl ?? null,
         seconds: list.reduce((n, s) => n + s.durationSeconds, 0),
         detail: unit && amount ? `${amount >= 10_000 ? formatCompact(amount) : formatNumber(amount)} ${unitLabel(unit, amount)}` : pluralize(list.length, "session"),
+        amount: unit && amount ? amount : null,
+        unit: unit && amount ? unit : null,
+        sessions: list.length,
         finished: first.mediaItemId != null && finished.has(first.mediaItemId),
       };
     })

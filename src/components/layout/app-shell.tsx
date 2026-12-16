@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 import { getNotifications } from "@/lib/notification-queries";
+import { I18nProvider } from "@/lib/i18n/client";
+import { getT } from "@/lib/i18n/server";
 import type { NsfwMode } from "@/lib/nsfw";
 import { getActiveTimerView } from "@/lib/view-models";
 import { Footer } from "@/components/layout/footer";
@@ -15,12 +17,14 @@ import { QuickAddHost } from "@/components/tracker/quick-add";
  * and stop it.
  */
 export async function AppShell({ user, nsfwMode, children }: { user: NavUser; nsfwMode: NsfwMode; children: ReactNode }) {
-  const [timer, notifications] = await Promise.all([
+  const [t, timer, notifications] = await Promise.all([
+    getT(),
     getActiveTimerView(user.id),
     getNotifications(user.id),
   ]);
   return (
-    <div className="flex flex-1">
+    <I18nProvider locale={t.locale}>
+    <div className="flex flex-1" data-ui-locale={t.locale}>
       {/* Each piece of chrome fails on its own: a broken sidebar must not take the page with it. */}
       <SectionBoundary name="sidebar" fallback={<FallbackNav />}>
         <Sidebar user={user} timer={timer} notifications={notifications} />
@@ -38,7 +42,7 @@ export async function AppShell({ user, nsfwMode, children }: { user: NavUser; ns
           <SectionBoundary name="page">{children}</SectionBoundary>
         </main>
         {/* Bottom padding clears the mobile tab bar. */}
-        <Footer variant="app" className="pb-28 lg:pb-0" containerClassName="max-w-[1320px] sm:px-6 lg:px-8" homeHref="/dashboard" />
+        <Footer variant="app" className="pb-28 lg:pb-0" containerClassName="max-w-[1320px] sm:px-6 lg:px-8" homeHref="/dashboard" t={t} />
       </div>
       <SectionBoundary name="mobile-tabs" fallback={null}>
         <MobileTabs />
@@ -50,6 +54,7 @@ export async function AppShell({ user, nsfwMode, children }: { user: NavUser; ns
         <TimerTitle timer={timer} />
       </SectionBoundary>
     </div>
+    </I18nProvider>
   );
 }
 

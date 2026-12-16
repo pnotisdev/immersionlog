@@ -1,6 +1,7 @@
 "use client";
 
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { useT } from "@/lib/i18n/client";
 import { reportClientError } from "@/lib/report-client-error";
 
 /** Next's redirect()/notFound() travel as thrown errors; they must reach Next's own boundaries. */
@@ -33,12 +34,19 @@ export class SectionBoundary extends Component<{ name: string; children: ReactNo
     if (isNextControlFlow(error)) throw error;
     if (this.props.fallback !== undefined) return this.props.fallback;
     return (
-      <div role="alert" className="rounded-xl border border-dashed border-line-strong px-4 py-3 text-sm text-muted-foreground">
-        This part of the page couldn&apos;t load.{" "}
-        <button type="button" onClick={() => window.location.reload()} className="font-medium text-foreground underline underline-offset-4">
-          Reload
-        </button>
-      </div>
+      <FailedNotice />
     );
   }
+}
+
+function FailedNotice() {
+  const t = useT();
+  return (
+    <div role="alert" className="rounded-xl border border-dashed border-line-strong px-4 py-3 text-sm text-muted-foreground">
+      {t("This part of the page couldn't load.")}{" "}
+      <button type="button" onClick={() => window.location.reload()} className="font-medium text-foreground underline underline-offset-4">
+        {t("Reload")}
+      </button>
+    </div>
+  );
 }

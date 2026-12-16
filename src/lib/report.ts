@@ -81,12 +81,16 @@ export function chooseBucketing(days: number): Bucketing {
 }
 
 const utc = (key: string) => new Date(`${key}T00:00:00Z`);
-const fmt = (opts: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en", { timeZone: "UTC", ...opts });
-const WEEKDAY = fmt({ weekday: "short" });
-const DAY_TITLE = fmt({ weekday: "short", month: "short", day: "numeric" });
-const MONTH_DAY = fmt({ month: "short", day: "numeric" });
-const MONTH = fmt({ month: "short" });
-const MONTH_YEAR = fmt({ month: "long", year: "numeric" });
+const axisFormats = (locale: "en" | "ja") => {
+  const fmt = (opts: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale, { timeZone: "UTC", ...opts });
+  return {
+    WEEKDAY: fmt({ weekday: "short" }),
+    DAY_TITLE: fmt({ weekday: "short", month: "short", day: "numeric" }),
+    MONTH_DAY: locale === "ja" ? fmt({ month: "numeric", day: "numeric" }) : fmt({ month: "short", day: "numeric" }),
+    MONTH: fmt({ month: "short" }),
+    MONTH_YEAR: fmt({ month: "long", year: "numeric" }),
+  };
+};
 
 /** Monday of the week containing a day key. */
 function weekStart(key: string): string {
@@ -105,6 +109,7 @@ export function buildReport({
   chartTo,
   tz,
   now = new Date(),
+  locale = "en",
 }: {
   sessions: ReportSession[];
   /** Span the time chart covers (the range, clamped to real data for "all time"). */
@@ -112,7 +117,10 @@ export function buildReport({
   chartTo: Date;
   tz: string;
   now?: Date;
+  /** Language of the chart's dates. */
+  locale?: "en" | "ja";
 }): Report {
+  const { WEEKDAY, DAY_TITLE, MONTH_DAY, MONTH, MONTH_YEAR } = axisFormats(locale);
   const todayKey = dayKey(now, tz);
   const dayKeys = eachDayKey(chartFrom, chartTo, tz);
   const bucketing = chooseBucketing(dayKeys.length);
@@ -140,7 +148,7 @@ export function buildReport({
       title = DAY_TITLE.format(utc(k));
     } else if (bucketing === "week") {
       label = MONTH_DAY.format(utc(b));
-      title = `Week of ${MONTH_DAY.format(utc(b))}`;
+      title = locale === "ja" ? `${MONTH_DAY.format(utc(b))}の週` : `Week of ${MONTH_DAY.format(utc(b))}`;
     } else {
       label = spansYears && b.slice(5) === "01" ? b.slice(0, 4) : MONTH.format(utc(`${b}-01`));
       title = MONTH_YEAR.format(utc(`${b}-01`));

@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { MessageCircle, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { addSessionComment, deleteSessionComment } from "@/actions/comments";
+import { useT } from "@/lib/i18n/client";
 import type { CommentView } from "@/lib/comment-queries";
 import { cn } from "@/lib/utils";
 import { Avatar } from "@/components/ranking/avatar";
@@ -21,12 +22,13 @@ export function SessionCommentsToggle({
   open: boolean;
   onToggle: () => void;
 }) {
+  const t = useT();
   return (
     <button
       type="button"
       onClick={onToggle}
       aria-expanded={open}
-      aria-label={open ? "Hide replies" : "Reply to session"}
+      aria-label={open ? t("Hide replies") : t("Reply to session")}
       className={cn(
         "-my-0.5 inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-xs transition-colors hover:bg-muted",
         open || count > 0 ? "text-foreground/80" : "text-muted-foreground",
@@ -53,6 +55,7 @@ export function SessionCommentsDrawer({
   onAdd: (comment: CommentView) => void;
   onDelete: (commentId: string) => void;
 }) {
+  const t = useT();
   const [body, setBody] = useState("");
   const [pending, startTransition] = useTransition();
 
@@ -63,7 +66,7 @@ export function SessionCommentsDrawer({
     startTransition(async () => {
       const res = await addSessionComment(sessionId, text);
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(t(res.error));
         return;
       }
       onAdd(res.data);
@@ -75,7 +78,7 @@ export function SessionCommentsDrawer({
     startTransition(async () => {
       const res = await deleteSessionComment(commentId);
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(t(res.error));
         return;
       }
       onDelete(commentId);
@@ -104,7 +107,7 @@ export function SessionCommentsDrawer({
                     type="button"
                     onClick={() => remove(c.id)}
                     disabled={pending}
-                    aria-label="Delete reply"
+                    aria-label={t("Delete reply")}
                     className="shrink-0 rounded p-0.5 text-muted-foreground hover:text-destructive"
                   >
                     <Trash2 className="size-3" />
@@ -120,12 +123,12 @@ export function SessionCommentsDrawer({
           <Input
             value={body}
             onChange={(e) => setBody(e.target.value)}
-            placeholder="Write a reply…"
+            placeholder={t("Write a reply…")}
             maxLength={500}
             className="h-7 text-xs"
           />
           <Button type="submit" size="sm" variant="outline" className="h-7 px-2.5 text-xs" disabled={pending || body.trim().length === 0}>
-            {pending ? "…" : "Reply"}
+            {pending ? "…" : t("Reply")}
           </Button>
         </form>
       )}

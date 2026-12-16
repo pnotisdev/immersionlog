@@ -1,14 +1,18 @@
+import type { Metadata } from "next";
 import Link from "next/link";
-import { formatDueIn } from "@/lib/format";
+import { getT } from "@/lib/i18n/server";
 import { getGrammarOverview, getReviewQueue } from "@/lib/grammar-queries";
 import { requireUser } from "@/lib/session";
 import { EmptyState } from "@/components/layout/empty-state";
 import { GrammarExplanation } from "@/components/grammar/explanation";
 import { ReviewSession } from "@/components/grammar/review-session";
 
-export const metadata = { title: "Grammar reviews" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT())("Grammar reviews") };
+}
 
 export default async function ReviewPage() {
+  const t = await getT();
   const user = await requireUser();
   const tz = user.timezone ?? "UTC";
   const now = new Date();
@@ -18,10 +22,10 @@ export default async function ReviewPage() {
   if (cards.length === 0) {
     return (
       <EmptyState
-        title={overview.nextDueAt ? `Nothing due. The next review comes up ${formatDueIn(overview.nextDueAt, now)}.` : "Nothing to review yet."}
+        title={overview.nextDueAt ? t("Nothing due. The next review comes up {x}.", { x: t.dueIn(overview.nextDueAt, now) }) : t("Nothing to review yet.")}
         action={
           <Link href={overview.newAvailable > 0 ? "/grammar/learn" : "/grammar"} className="text-meta text-primary hover:underline">
-            {overview.newAvailable > 0 ? "Learn new points" : "Back to Grammar"}
+            {overview.newAvailable > 0 ? t("Learn new points") : t("Back to Grammar")}
           </Link>
         }
       />

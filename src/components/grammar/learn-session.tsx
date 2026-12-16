@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { toast } from "sonner";
 import { unlockPoints } from "@/actions/grammar";
+import { useT } from "@/lib/i18n/client";
 import { checkAnswer, displayAnswer } from "@/lib/grammar/check";
 import { pointPath } from "@/lib/grammar/paths";
 import { lessonSentences, pickSentence } from "@/lib/grammar/srs";
@@ -34,6 +35,7 @@ type Stage = { kind: "lesson"; index: number } | { kind: "quiz" } | { kind: "sav
  * been answered right, they all enter the review schedule together.
  */
 export function LearnSession({ lessons, showFurigana, moreAfter, moreHref = "/grammar/learn" }: { lessons: Lesson[]; showFurigana: boolean; moreAfter: boolean; moreHref?: string }) {
+  const t = useT();
   const [stage, setStage] = useState<Stage>({ kind: "lesson", index: 0 });
   const [furigana, setFurigana] = useState(showFurigana);
 
@@ -41,7 +43,7 @@ export function LearnSession({ lessons, showFurigana, moreAfter, moreHref = "/gr
     setStage({ kind: "saving" });
     const res = await unlockPoints(lessons.map((l) => l.point.id));
     if (!res.ok) {
-      toast.error(res.error);
+      toast.error(t(res.error));
       setStage({ kind: "quiz" });
       return;
     }
@@ -51,21 +53,19 @@ export function LearnSession({ lessons, showFurigana, moreAfter, moreHref = "/gr
   if (stage.kind === "done" || stage.kind === "saving") {
     return (
       <div className="mx-auto grid max-w-2xl gap-4">
-        <h1 className="text-h1 font-semibold">{stage.kind === "saving" ? "Adding to your reviews…" : "Added to your reviews"}</h1>
+        <h1 className="text-h1 font-semibold">{stage.kind === "saving" ? t("Adding to your reviews…") : t("Added to your reviews")}</h1>
         {stage.kind === "done" && (
           <>
             <p className="text-sm text-muted-foreground">
-              {stage.added === 0
-                ? "These were already in your reviews."
-                : `${stage.added} new point${stage.added === 1 ? "" : "s"}. The first review comes round in about four hours, then the gaps grow as they stick.`}
+              {stage.added === 0 ? t("These were already in your reviews.") : t("{n} new point. The first review comes round in about four hours, then the gaps grow as they stick.|{n} new points. The first review comes round in about four hours, then the gaps grow as they stick.", { n: stage.added })}
             </p>
             <div className="flex flex-wrap gap-2">
               <Button nativeButton={false} render={<Link href="/grammar" />}>
-                Back to Grammar
+                {t("Back to Grammar")}
               </Button>
               {moreAfter && (
                 <Button variant="outline" nativeButton={false} render={<Link href={moreHref} prefetch={false} />}>
-                  Learn more
+                  {t("Learn more")}
                 </Button>
               )}
             </div>
@@ -77,7 +77,7 @@ export function LearnSession({ lessons, showFurigana, moreAfter, moreHref = "/gr
 
   const toggles = (
     <Chip on={furigana} onClick={() => setFurigana(!furigana)} className="px-2.5 py-1 text-xs">
-      Furigana
+      {t("Furigana")}
     </Chip>
   );
 
@@ -95,7 +95,7 @@ export function LearnSession({ lessons, showFurigana, moreAfter, moreHref = "/gr
       toggles={toggles}
       onBack={index > 0 ? () => setStage({ kind: "lesson", index: index - 1 }) : undefined}
       onNext={() => setStage(last ? { kind: "quiz" } : { kind: "lesson", index: index + 1 })}
-      nextLabel={last ? "Start the quiz" : "Next point"}
+      nextLabel={last ? t("Start the quiz") : t("Next point")}
     />
   );
 }
@@ -117,6 +117,7 @@ function LessonView({
   onNext: () => void;
   nextLabel: string;
 }) {
+  const t = useT();
   const { point } = lesson;
   const { examples } = lessonSentences(point);
   const nextRef = useRef<HTMLButtonElement>(null);
@@ -129,7 +130,7 @@ function LessonView({
   return (
     <article className="mx-auto grid max-w-2xl gap-6">
       <div className="flex items-center gap-2">
-        <span className="text-meta text-dim tabular-nums">New point {position}</span>
+        <span className="text-meta text-dim tabular-nums">{t("New point {position}", { position })}</span>
         <div className="ml-auto">{toggles}</div>
       </div>
 
@@ -146,13 +147,13 @@ function LessonView({
       {lesson.explanation}
       {point.register && (
         <p className="max-w-prose border-l-2 border-primary/60 pl-3 text-sm text-muted-foreground">
-          <span className="font-medium text-foreground">Register: </span>
+          <span className="font-medium text-foreground">{t("Register:")}{" "}</span>
           {point.register}
         </p>
       )}
 
       <section className="grid gap-3">
-        <h2 className="text-h3 font-semibold">Examples</h2>
+        <h2 className="text-h3 font-semibold">{t("Examples")}</h2>
         <ul className="grid gap-3">
           {examples.map((s) => (
             <li key={s.id} className="rounded-lg border bg-surface px-4 py-3">
@@ -168,14 +169,14 @@ function LessonView({
       <div className="flex flex-wrap items-center gap-2">
         {onBack && (
           <Button variant="outline" onClick={onBack}>
-            <ArrowLeft /> Back
+            <ArrowLeft /> {t("Back")}
           </Button>
         )}
         <Button ref={nextRef} size="lg" onClick={onNext}>
-          {nextLabel} <ArrowRight />
+          {t(nextLabel)} <ArrowRight />
         </Button>
         <Link href={pointPath(point)} target="_blank" className="ml-auto text-meta text-dim hover:text-foreground">
-          Full page
+          {t("Full page")}
         </Link>
       </div>
     </article>
@@ -185,6 +186,7 @@ function LessonView({
 type QuizPhase = { kind: "asking"; nudge?: string } | { kind: "answered"; correct: boolean; typed: string };
 
 function Quiz({ lessons, furigana, toggles, onDone }: { lessons: Lesson[]; furigana: boolean; toggles: ReactNode; onDone: () => void }) {
+  const t = useT();
   const [queue, setQueue] = useState<QuizItem[]>(() => lessons.map((l) => ({ point: l.point, sentence: lessonSentences(l.point).quiz })));
   const [index, setIndex] = useState(0);
   const [typed, setTyped] = useState("");
@@ -236,7 +238,7 @@ function Quiz({ lessons, furigana, toggles, onDone }: { lessons: Lesson[]; furig
     <div className="mx-auto grid max-w-2xl gap-4">
       <div className="flex items-center gap-2">
         <span className="text-meta text-dim tabular-nums">
-          Quiz · {index + 1} / {queue.length}
+          {t("Quiz · {x} / {n}", { x: index + 1, n: queue.length })}
         </span>
         <div className="ml-auto">{toggles}</div>
       </div>
@@ -269,7 +271,7 @@ function Quiz({ lessons, furigana, toggles, onDone }: { lessons: Lesson[]; furig
             readOnly={!!answered}
             state={answered ? (answered.correct ? "correct" : "wrong") : "idle"}
             shake={shake}
-            label="Your answer"
+            label={t("Your answer")}
           />
           <div aria-live="polite" className="min-h-5 text-sm text-primary">
             {phase.kind === "asking" && phase.nudge}
@@ -277,10 +279,10 @@ function Quiz({ lessons, furigana, toggles, onDone }: { lessons: Lesson[]; furig
           {!answered && (
             <div className="flex justify-center gap-2">
               <Button type="submit" disabled={!typed.trim()}>
-                Check
+                {t("Check")}
               </Button>
               <Button type="button" variant="ghost" onClick={() => check("")}>
-                Show answer
+                {t("Show answer")}
               </Button>
             </div>
           )}
@@ -288,16 +290,16 @@ function Quiz({ lessons, furigana, toggles, onDone }: { lessons: Lesson[]; furig
         {answered && (
           <div className="grid justify-items-center gap-3">
             <div className={cn("text-sm font-medium", answered.correct ? "text-success" : "text-destructive")}>
-              {answered.correct ? "Right" : "The answer is"}
+              {answered.correct ? t("Right") : t("The answer is")}
               {!answered.correct && (
                 <span lang="ja" className="ml-2 text-base text-foreground">
                   {displayAnswer(item.sentence)}
                 </span>
               )}
             </div>
-            {!answered.correct && <p className="text-meta text-dim">This one comes back at the end with another sentence.</p>}
+            {!answered.correct && <p className="text-meta text-dim">{t("This one comes back at the end with another sentence.")}</p>}
             <Button ref={next} type="submit">
-              {index + 1 >= queue.length ? "Add to my reviews" : "Next"}
+              {index + 1 >= queue.length ? t("Add to my reviews") : t("Next")}
             </Button>
           </div>
         )}

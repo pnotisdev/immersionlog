@@ -6,6 +6,7 @@ import { useState, useTransition } from "react";
 import { Eye, EyeOff, MessageSquareQuote, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { deleteMediaReview, saveMediaReview } from "@/actions/reviews";
+import { useT } from "@/lib/i18n/client";
 import { JLPT_LEVELS } from "@/lib/profile-config";
 import type { MediaReviewView } from "@/lib/review-queries";
 import { cn } from "@/lib/utils";
@@ -37,6 +38,7 @@ function ReviewCard({
   isOwner: boolean;
   onEdit: () => void;
 }) {
+  const t = useT();
   const [revealed, setRevealed] = useState(false);
 
   return (
@@ -49,12 +51,12 @@ function ReviewCard({
           </Link>
           {review.jlptLevel && (
             <span className="rounded-sm border border-primary/30 bg-accent/60 px-2 py-0.5 text-[11px] font-medium text-accent-foreground">
-              {review.jlptLevel === "Native" ? "Native" : review.jlptLevel}
+              {review.jlptLevel === "Native" ? t("Native") : review.jlptLevel}
             </span>
           )}
-          {review.statusTag && STATUS_LABELS[review.statusTag] && (
+          {review.statusTag && t(STATUS_LABELS[review.statusTag]) && (
             <span className="rounded-sm border border-border bg-surface-2 px-2 py-0.5 text-[11px] text-muted-foreground">
-              {STATUS_LABELS[review.statusTag]}
+              {t(STATUS_LABELS[review.statusTag])}
             </span>
           )}
           {review.rating != null && (
@@ -63,7 +65,7 @@ function ReviewCard({
         </div>
         <div className="flex items-center gap-2 text-xs text-dim">
           <time dateTime={review.updatedAt}>
-            {new Date(review.updatedAt).toLocaleDateString("en", { month: "short", day: "numeric", year: "numeric" })}
+            {new Date(review.updatedAt).toLocaleDateString(t.locale, { month: "short", day: "numeric", year: "numeric" })}
           </time>
           {isOwner && (
             <button
@@ -71,7 +73,7 @@ function ReviewCard({
               onClick={onEdit}
               className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
             >
-              <Pencil className="size-3" /> Edit
+              <Pencil className="size-3" /> {t("Edit")}
             </button>
           )}
         </div>
@@ -85,7 +87,7 @@ function ReviewCard({
               onClick={() => setRevealed(true)}
               className="flex w-full items-center justify-between gap-2 rounded-lg border border-dashed border-border bg-muted/40 px-3 py-2.5 text-left text-xs text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
             >
-              <span>Contains spoilers · Click to reveal impression</span>
+              <span>{t("Contains spoilers · Click to reveal impression")}</span>
               <Eye className="size-3.5 shrink-0" />
             </button>
           ) : (
@@ -96,7 +98,7 @@ function ReviewCard({
                 onClick={() => setRevealed(false)}
                 className="inline-flex w-fit items-center gap-1 text-xs text-dim hover:text-foreground"
               >
-                <EyeOff className="size-3" /> Hide spoiler
+                <EyeOff className="size-3" /> {t("Hide spoiler")}
               </button>
             </div>
           )}
@@ -127,6 +129,7 @@ export function MediaReviews({
   defaultStatus?: string | null;
   signInHref?: string;
 }) {
+  const t = useT();
   const router = useRouter();
   const [composing, setComposing] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -162,10 +165,10 @@ export function MediaReviews({
         rating: rating ? Number(rating) : null,
       });
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(t(res.error));
         return;
       }
-      toast.success(initialMyReview ? "Impression updated" : "Impression posted");
+      toast.success(initialMyReview ? t("Impression updated") : t("Impression posted"));
       setComposing(false);
       router.refresh();
     });
@@ -175,12 +178,12 @@ export function MediaReviews({
     startTransition(async () => {
       const res = await deleteMediaReview(mediaItemId);
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(t(res.error));
         return;
       }
       setBody("");
       setComposing(false);
-      toast.success("Impression deleted");
+      toast.success(t("Impression deleted"));
       router.refresh();
     });
   }
@@ -189,19 +192,19 @@ export function MediaReviews({
     !composing ? (
       <Button type="button" size="sm" variant="outline" onClick={openComposer}>
         <MessageSquareQuote className="size-3.5" />
-        {initialMyReview ? "Edit impression" : "Write impression"}
+        {initialMyReview ? t("Edit impression") : t("Write impression")}
       </Button>
     ) : null
   ) : signInHref ? (
     <Link href={signInHref} className="text-xs text-muted-foreground hover:text-foreground hover:underline">
-      Sign in to share your impression
+      {t("Sign in to share your impression")}
     </Link>
   ) : null;
 
   return (
     <Panel
       plain
-      title={initialReviews.length > 0 ? `Learner impressions (${initialReviews.length})` : "Learner impressions"}
+      title={initialReviews.length > 0 ? t("Learner impressions ({n})", { n: initialReviews.length }) : t("Learner impressions")}
       action={action}
     >
       <div className="grid gap-4">
@@ -209,13 +212,13 @@ export function MediaReviews({
           <form onSubmit={submit} className="grid gap-3 rounded-xl border border-border bg-surface p-4">
             <div className="grid gap-1.5">
               <label htmlFor="review-body" className="text-xs font-medium text-muted-foreground">
-                How was it in Japanese? (dialect, vocabulary, pacing, difficulty tips…)
+                {t("How was it in Japanese? (dialect, vocabulary, pacing, difficulty tips…)")}
               </label>
               <Textarea
                 id="review-body"
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
-                placeholder="Finished at N3, lots of Osaka-ben, worth it!"
+                placeholder={t("Finished at N3, lots of Osaka-ben, worth it!")}
                 rows={3}
                 maxLength={1200}
                 required
@@ -224,13 +227,13 @@ export function MediaReviews({
 
             <div className="flex flex-wrap items-center gap-3 text-xs">
               <label className="inline-flex items-center gap-1.5 text-muted-foreground">
-                <span>Level</span>
+                <span>{t("Level")}</span>
                 <select
                   value={jlptLevel}
                   onChange={(e) => setJlptLevel(e.target.value)}
                   className="h-7 rounded border border-border bg-background px-2 text-xs text-foreground"
                 >
-                  <option value="">Any</option>
+                  <option value="">{t("Any")}</option>
                   {JLPT_LEVELS.map((l) => (
                     <option key={l} value={l}>
                       {l}
@@ -240,23 +243,23 @@ export function MediaReviews({
               </label>
 
               <label className="inline-flex items-center gap-1.5 text-muted-foreground">
-                <span>Status</span>
+                <span>{t("Status")}</span>
                 <select
                   value={statusTag}
                   onChange={(e) => setStatusTag(e.target.value)}
                   className="h-7 rounded border border-border bg-background px-2 text-xs text-foreground"
                 >
-                  <option value="">Unspecified</option>
+                  <option value="">{t("Unspecified")}</option>
                   {STATUS_OPTIONS.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {s.label}
+                      {t(s.label)}
                     </option>
                   ))}
                 </select>
               </label>
 
               <label className="inline-flex items-center gap-1.5 text-muted-foreground">
-                <span>Rating</span>
+                <span>{t("Rating")}</span>
                 <select
                   value={rating}
                   onChange={(e) => setRating(e.target.value)}
@@ -284,22 +287,22 @@ export function MediaReviews({
                 )}
               >
                 {hasSpoiler ? <EyeOff className="size-3" /> : <Eye className="size-3" />}
-                Contains spoilers
+                {t("Contains spoilers")}
               </button>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Button type="submit" size="sm" disabled={pending || body.trim().length < 5}>
-                  {pending ? "Saving…" : initialMyReview ? "Save changes" : "Post impression"}
+                  {pending ? t("Saving…") : initialMyReview ? t("Save changes") : t("Post impression")}
                 </Button>
                 <Button type="button" size="sm" variant="ghost" onClick={() => setComposing(false)} disabled={pending}>
-                  Cancel
+                  {t("Cancel")}
                 </Button>
               </div>
               {initialMyReview && (
                 <Button type="button" size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={remove} disabled={pending}>
-                  <Trash2 className="size-3.5" /> Delete
+                  <Trash2 className="size-3.5" /> {t("Delete")}
                 </Button>
               )}
             </div>
@@ -308,7 +311,7 @@ export function MediaReviews({
 
         {initialReviews.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            No learner impressions yet. Share how this felt at your Japanese level or warn newcomers of tricky dialect or spoilers.
+            {t("No learner impressions yet. Share how this felt at your Japanese level or warn newcomers of tricky dialect or spoilers.")}
           </p>
         ) : (
           <div className="grid gap-3">

@@ -1,6 +1,11 @@
+"use client";
+
+import { useT } from "@/lib/i18n/client";
+
 /** Progress meter: filled track in the series hue, unfilled track a lighter step of the same ramp.
  *  The pace tick marks where you'd be if spreading the goal evenly over its period. */
 export function GoalMeter({ percent, expectedPercent }: { percent: number; expectedPercent?: number }) {
+  const t = useT();
   const p = Math.max(0, Math.min(100, percent));
   const e = expectedPercent == null ? null : Math.max(0, Math.min(100, expectedPercent));
   return (
@@ -10,7 +15,7 @@ export function GoalMeter({ percent, expectedPercent }: { percent: number; expec
         <div
           className="absolute -top-1 h-[18px] w-0.5 bg-foreground/60"
           style={{ left: `calc(${e}% - 1px)` }}
-          title={`On-pace mark: ${Math.round(e)}%`}
+          title={t("On-pace mark: {value}%", { value: Math.round(e) })}
         />
       )}
     </div>

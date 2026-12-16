@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { Play, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { startTimer } from "@/actions/sessions";
+import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
 import { SessionDialog } from "@/components/sessions/session-dialog";
 import type { LibraryPick } from "./types";
@@ -27,6 +28,7 @@ export function LibraryQuickLogGrid({
   entries: LibraryPick[];
   tz: string;
 }) {
+  const t = useT();
   const router = useRouter();
   const [logItem, setLogItem] = useState<MediaCardData | null>(null);
   const [startingId, setStartingId] = useState<string | null>(null);
@@ -43,10 +45,10 @@ export function LibraryQuickLogGrid({
     startTransition(async () => {
       try {
         const res = await startTimer({ mediaItemId: item.mediaItemId, mediaType: item.type, label: null });
-        if (!res.ok) toast.error(res.error);
+        if (!res.ok) toast.error(t(res.error));
         else {
-          if (res.data.savedPrevious) toast("Saved the timer that was running");
-          toast.success(`Timer started · ${item.title}`);
+          if (res.data.savedPrevious) toast(t("Saved the timer that was running"));
+          toast.success(t("Timer started · {title}", { title: item.title }));
         }
         router.refresh();
       } finally {
@@ -70,8 +72,8 @@ export function LibraryQuickLogGrid({
                 <div className="pointer-events-auto absolute right-1.5 bottom-2 flex gap-1.5 transition-opacity sm:opacity-0 sm:group-hover/card:opacity-100 sm:has-focus-visible:opacity-100">
                   <button
                     type="button"
-                    aria-label={`Start a timer for ${item.title}`}
-                    title="Start timer"
+                    aria-label={t("Start a timer for {title}", { title: item.title })}
+                    title={t("Start timer")}
                     onClick={(e) => startNow(e, item)}
                     disabled={pending}
                     className={cn(ACTION, isStarting && "animate-pulse")}
@@ -80,8 +82,8 @@ export function LibraryQuickLogGrid({
                   </button>
                   <button
                     type="button"
-                    aria-label={`Log time for ${item.title}`}
-                    title="Log time"
+                    aria-label={t("Log time for {title}", { title: item.title })}
+                    title={t("Log time")}
                     onClick={(e) => {
                       stop(e);
                       setLogItem(item);

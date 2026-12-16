@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, useTransition, type ClipboardEvent, type D
 import { ImagePlus } from "lucide-react";
 import { toast } from "sonner";
 import { deletePost, savePost, uploadPostImage } from "@/actions/posts";
+import { useT } from "@/lib/i18n/client";
 import { MAX_POST_BODY, MAX_POST_IMAGE_UPLOAD_BYTES, MAX_POST_TITLE } from "@/lib/posts";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -27,6 +28,7 @@ export function PostEditor({
   /** False until the author has logged enough to unlock images (see src/lib/posts.ts). */
   canUploadImages: boolean;
 }) {
+  const tr = useT();
   const router = useRouter();
   const [id, setId] = useState(post?.id);
   const [title, setTitle] = useState(post?.title ?? "");
@@ -64,12 +66,12 @@ export function PostEditor({
     const images = files.filter((f) => f.type.startsWith("image/"));
     if (images.length === 0) return;
     if (!canUploadImages) {
-      toast.error("Images unlock once you've logged an hour of immersion");
+      toast.error(tr("Images unlock once you've logged an hour of immersion"));
       return;
     }
     for (const file of images) {
       if (file.size > MAX_POST_IMAGE_UPLOAD_BYTES) {
-        toast.error(`${file.name} is over ${MAX_MB}MB`);
+        toast.error(tr("{name} is over {MAXMB}MB", { name: file.name, MAXMB: MAX_MB }));
         continue;
       }
       setUploading((n) => n + 1);
@@ -78,7 +80,7 @@ export function PostEditor({
       const res = await uploadPostImage(data);
       setUploading((n) => n - 1);
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(tr(res.error));
         continue;
       }
       const alt = file.name.replace(/\.[a-z0-9]+$/i, "").replace(/[[\]]/g, "");
@@ -105,16 +107,16 @@ export function PostEditor({
     startTransition(async () => {
       const res = await savePost({ id, title, body, publish });
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(tr(res.error));
         return;
       }
       setSaved({ title, body });
       if (publish) {
-        toast.success(published ? "Post updated" : "Post published");
+        toast.success(published ? tr("Post updated") : tr("Post published"));
         router.push(res.data.url);
         return;
       }
-      toast.success(published ? "Moved back to drafts" : "Draft saved");
+      toast.success(published ? tr("Moved back to drafts") : tr("Draft saved"));
       if (!id || published) {
         setId(res.data.id);
         router.replace(`/write/${res.data.id}`);
@@ -128,11 +130,11 @@ export function PostEditor({
     startTransition(async () => {
       const res = await deletePost(id);
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(tr(res.error));
         return;
       }
       setSaved({ title, body });
-      toast.success("Post deleted");
+      toast.success(tr("Post deleted"));
       router.push("/write");
       router.refresh();
     });
@@ -147,8 +149,8 @@ export function PostEditor({
         value={title}
         onChange={(e) => setTitle(e.target.value)}
         maxLength={MAX_POST_TITLE}
-        placeholder="Title"
-        aria-label="Title"
+        placeholder={tr("post::Title")}
+        aria-label={tr("post::Title")}
         className="w-full bg-transparent text-display font-semibold outline-none placeholder:text-dim"
       />
 
@@ -166,21 +168,21 @@ export function PostEditor({
                 tab === t ? "border-primary font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
               )}
             >
-              {t}
+              {tr(t === "write" ? "tab::Write" : "tab::Preview")}
             </button>
           ))}
         </div>
         <div className="flex items-center gap-2 pb-1.5">
-          {uploading > 0 && <span className="text-meta text-dim">Uploading {uploading}…</span>}
+          {uploading > 0 && <span className="text-meta text-dim">{tr("Uploading {uploading}…", { uploading })}</span>}
           <Button
             type="button"
             variant="ghost"
             size="sm"
             onClick={() => fileInput.current?.click()}
             disabled={busy || tab !== "write"}
-            title={canUploadImages ? `Add an image (up to ${MAX_MB}MB), or paste or drop one into the text` : "Images unlock after an hour of logged immersion"}
+            title={canUploadImages ? tr("Add an image (up to {MAXMB}MB), or paste or drop one into the text", { MAXMB: MAX_MB }) : tr("Images unlock after an hour of logged immersion")}
           >
-            <ImagePlus /> Image
+            <ImagePlus /> {tr("Image")}
           </Button>
           <input
             ref={fileInput}
@@ -204,15 +206,15 @@ export function PostEditor({
           onChange={(e) => setBody(e.target.value)}
           onPaste={onPaste}
           onDrop={onDrop}
-          onDragOver={(e) => e.dataTransfer.types.includes("Files") && e.preventDefault()}
+          onDragOver={(e) => e.dataTransfer.types.includes(tr("Files")) && e.preventDefault()}
           maxLength={MAX_POST_BODY}
-          placeholder={"How's your Japanese going? What are you reading, what clicked, what didn't?\n\nMarkdown works: **bold**, ## headings, > quotes, - lists, [links](https://…). Paste or drop images straight in."}
-          aria-label="Post"
+          placeholder={tr("How's your Japanese going? What are you reading, what clicked, what didn't?\n\nMarkdown works: **bold**, ## headings, > quotes, - lists, [links](https://…). Paste or drop images straight in.")}
+          aria-label={tr("Post")}
           className="min-h-[55vh] w-full resize-y bg-transparent font-mono text-[0.9375rem] leading-relaxed outline-none placeholder:text-dim"
         />
       ) : (
         <div className="min-h-[55vh]">
-          {body.trim() ? <PostBody markdown={body} /> : <p className="text-meta text-dim">Nothing to preview yet.</p>}
+          {body.trim() ? <PostBody markdown={body} /> : <p className="text-meta text-dim">{tr("Nothing to preview yet.")}</p>}
         </div>
       )}
 
@@ -220,35 +222,33 @@ export function PostEditor({
         {published ? (
           <>
             <Button type="button" size="lg" disabled={busy || !title.trim()} onClick={() => save(true)}>
-              Update post
+              {tr("Update post")}
             </Button>
             <Button type="button" variant="outline" size="lg" disabled={busy} onClick={() => save(false)}>
-              Unpublish
+              {tr("Unpublish")}
             </Button>
           </>
         ) : (
           <>
             <Button type="button" size="lg" disabled={busy || !title.trim() || !body.trim()} onClick={() => save(true)}>
-              Publish
+              {tr("Publish")}
             </Button>
             <Button type="button" variant="outline" size="lg" disabled={busy || !title.trim() || (!!id && !dirty)} onClick={() => save(false)}>
-              Save draft
+              {tr("Save draft")}
             </Button>
           </>
         )}
         {post?.url && published && (
           <Button render={<Link href={post.url} />} nativeButton={false} variant="ghost" size="lg">
-            View post
+            {tr("View post")}
           </Button>
         )}
         <span className={cn("ml-auto text-meta tabular-nums", nearLimit ? "text-danger" : "text-dim")}>
-          {dirty ? "Unsaved changes · " : ""}
-          {body.length.toLocaleString()}
-          {nearLimit && ` / ${MAX_POST_BODY.toLocaleString()}`} characters
+          {dirty && `${tr("Unsaved changes")} · `}{tr("{count} characters", { count: `${body.length.toLocaleString("en")}${nearLimit ? ` / ${MAX_POST_BODY.toLocaleString("en")}` : ""}` })}
         </span>
         {id && (
           <Button type="button" variant="destructive" size="lg" disabled={busy} onClick={() => setConfirmDelete(true)}>
-            Delete
+            {tr("Delete")}
           </Button>
         )}
       </div>
@@ -256,12 +256,12 @@ export function PostEditor({
       <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Delete this post?</DialogTitle>
-            <DialogDescription>{published ? "It disappears from your profile and the journal, along with its kudos." : "This draft will be gone for good."}</DialogDescription>
+            <DialogTitle>{tr("Delete this post?")}</DialogTitle>
+            <DialogDescription>{published ? tr("It disappears from your profile and the journal, along with its kudos.") : tr("This draft will be gone for good.")}</DialogDescription>
           </DialogHeader>
           <DialogFooter showCloseButton>
             <Button type="button" variant="destructive" disabled={busy} onClick={remove}>
-              Delete post
+              {tr("Delete post")}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import { getT } from "@/lib/i18n/server";
 import { presetRange } from "@/lib/dates";
 import { listMembers } from "@/lib/social-queries";
 import { requireUser } from "@/lib/session";
@@ -7,9 +9,12 @@ import { TabLinks } from "@/components/layout/tab-links";
 import { CommunityTabs } from "@/components/community/community-tabs";
 import { MemberCard } from "@/components/community/member-card";
 
-export const metadata = { title: "Members" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT())("Members") };
+}
 
 export default async function MembersPage(props: PageProps<"/members">) {
+  const t = await getT();
   const user = await requireUser();
   const tz = user.timezone ?? "UTC";
   const sp = await props.searchParams;
@@ -29,14 +34,14 @@ export default async function MembersPage(props: PageProps<"/members">) {
 
   return (
     <div>
-      <PageHeader title="Members" />
+      <PageHeader title={t("Members")} />
       <CommunityTabs active="/members" />
 
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <TabLinks
           tabs={[
-            { href: href("active"), label: "Active this month" },
-            { href: href("new"), label: "Newest" },
+            { href: href("active"), label: t("Active this month") },
+            { href: href("new"), label: t("Newest") },
           ]}
           active={href(sort)}
           variant="pill"
@@ -46,15 +51,15 @@ export default async function MembersPage(props: PageProps<"/members">) {
           <input
             name="q"
             defaultValue={q}
-            placeholder="Search members…"
-            aria-label="Search members"
+            placeholder={t("Search members…")}
+            aria-label={t("Search members")}
             className="h-9 w-48 rounded-sm border bg-transparent px-4 text-sm outline-none focus-visible:border-ring"
           />
         </form>
       </div>
 
       {members.length === 0 ? (
-        <EmptyState title={q ? `Nobody matches "${q}".` : "No public profiles yet."} />
+        <EmptyState title={q ? t("Nobody matches \"{q}\".", { q }) : t("No public profiles yet.")} />
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {members.map((m) => (

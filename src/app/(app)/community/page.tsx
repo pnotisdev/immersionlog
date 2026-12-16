@@ -1,6 +1,7 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import { getT } from "@/lib/i18n/server";
 import { presetRange } from "@/lib/dates";
-import { formatDuration } from "@/lib/format";
 import { getLeaderboard } from "@/lib/ranking-queries";
 import { getCommunityPulse, getFeed, getSuggestedMembers, type FeedScope } from "@/lib/social-queries";
 import { requireUser } from "@/lib/session";
@@ -12,11 +13,14 @@ import { MemberRowCompact } from "@/components/community/member-card";
 import { Avatar } from "@/components/ranking/avatar";
 import { Button } from "@/components/ui/button";
 
-export const metadata = { title: "Community" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT())("Community") };
+}
 
 const PAGE_SIZE = 25;
 
 export default async function CommunityPage(props: PageProps<"/community">) {
+  const t = await getT();
   const user = await requireUser();
   const tz = user.timezone ?? "UTC";
   const sp = await props.searchParams;
@@ -39,11 +43,11 @@ export default async function CommunityPage(props: PageProps<"/community">) {
   return (
     <div>
       <PageHeader
-        title="Community"
+        title={t("Community")}
         description={[
-          pulse.members > 0 && `${pulse.members} members`,
-          pulse.activeThisWeek > 0 && `${pulse.activeThisWeek} active this week`,
-          pulse.secondsThisWeek > 0 && `${formatDuration(pulse.secondsThisWeek)} logged together`,
+          pulse.members > 0 && t("{members} members", { members: pulse.members }),
+          pulse.activeThisWeek > 0 && t("{activeThisWeek} active this week", { activeThisWeek: pulse.activeThisWeek }),
+          pulse.secondsThisWeek > 0 && t("{x} logged together", { x: t.duration(pulse.secondsThisWeek) }),
         ]
           .filter(Boolean)
           .join(" · ")}
@@ -54,8 +58,8 @@ export default async function CommunityPage(props: PageProps<"/community">) {
         <div>
           <TabLinks
             tabs={[
-              { href: tab("global"), label: "Everyone" },
-              { href: tab("following"), label: "Following" },
+              { href: tab("global"), label: t("Everyone") },
+              { href: tab("following"), label: t("Following") },
             ]}
             active={tab(scope)}
             variant="pill"
@@ -67,12 +71,12 @@ export default async function CommunityPage(props: PageProps<"/community">) {
             viewerId={user.id}
             emptyText={
               scope === "following"
-                ? "Nothing from the people you follow yet. Find some members to follow."
-                : "No activity yet. Log a session and you'll be the first."
+                ? t("Nothing from the people you follow yet. Find some members to follow.")
+                : t("No activity yet. Log a session and you'll be the first.")
             }
             emptyAction={
               <Button render={<Link href={scope === "following" ? "/members" : "/log/new"} />} nativeButton={false}>
-                {scope === "following" ? "Browse members" : "Log a session"}
+                {scope === "following" ? t("Browse members") : t("Log a session")}
               </Button>
             }
           />
@@ -86,14 +90,14 @@ export default async function CommunityPage(props: PageProps<"/community">) {
                 }).toString()}`}
                 className="rounded-sm border px-4 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
               >
-                Older activity
+                {t("Older activity")}
               </Link>
             </div>
           )}
           {before && (
             <div className="mt-3 flex justify-center">
               <Link href={`/community${scope === "following" ? "?scope=following" : ""}`} className="text-xs text-muted-foreground underline underline-offset-4">
-                Back to latest
+                {t("Back to latest")}
               </Link>
             </div>
           )}
@@ -103,10 +107,10 @@ export default async function CommunityPage(props: PageProps<"/community">) {
           {suggestions.length > 0 && (
             <div>
               <SectionHeader
-                title="People to follow"
+                title={t("People to follow")}
                 action={
                   <Link href="/members" className="text-xs text-muted-foreground hover:text-foreground">
-                    All members
+                    {t("All members")}
                   </Link>
                 }
               />
@@ -121,10 +125,10 @@ export default async function CommunityPage(props: PageProps<"/community">) {
           {top.length > 0 && (
             <div>
               <SectionHeader
-                title="Top this month"
+                title={t("Top this month")}
                 action={
                   <Link href="/ranking" className="text-xs text-muted-foreground hover:text-foreground">
-                    Full ranking
+                    {t("Full ranking")}
                   </Link>
                 }
               />
@@ -136,7 +140,7 @@ export default async function CommunityPage(props: PageProps<"/community">) {
                       <Avatar name={r.name} image={r.image} size="sm" />
                       <span className="truncate">{r.name}</span>
                     </Link>
-                    <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{formatDuration(r.seconds)}</span>
+                    <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{t.duration(r.seconds)}</span>
                   </li>
                 ))}
               </ol>

@@ -6,6 +6,8 @@ import { Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { addFromSearch, addManual } from "@/actions/library";
 import { ENTRY_STATUSES, UNITS, type EntryStatus, type MediaType, type Unit } from "@/db/schema";
+import type { Translate } from "@/lib/i18n";
+import { useT } from "@/lib/i18n/client";
 import { effectiveSearchSource, MEDIA_TYPE_META, PICKABLE_MEDIA_TYPES, SOURCE_LABELS, STATUS_LABELS, UNIT_LABELS } from "@/lib/media";
 import type { SearchResult } from "@/lib/sources";
 import { mediaPath } from "@/lib/title-path";
@@ -19,23 +21,27 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
-const TYPE_ITEMS: Record<string, string> = Object.fromEntries(PICKABLE_MEDIA_TYPES.map((t) => [t, MEDIA_TYPE_META[t].label]));
-const STATUS_ITEMS: Record<string, string> = { ...STATUS_LABELS };
+const typeItems = (tr: Translate): Record<string, string> => Object.fromEntries(PICKABLE_MEDIA_TYPES.map((type) => [type, tr(MEDIA_TYPE_META[type].label)]));
+const statusItems = (tr: Translate): Record<string, string> => Object.fromEntries(Object.entries(STATUS_LABELS).map(([k, label]) => [k, tr(label)]));
 const NONE = "__none__";
-const UNIT_ITEMS: Record<string, string> = { [NONE]: "no unit", ...UNIT_LABELS };
+const unitItems = (tr: Translate): Record<string, string> => ({
+  [NONE]: tr("no unit"),
+  ...Object.fromEntries(Object.entries(UNIT_LABELS).map(([k, label]) => [k, tr(label)])),
+});
 
 export function AddMediaDialog({ defaultType = "anime" }: { defaultType?: MediaType }) {
+  const tr = useT();
   const [open, setOpen] = useState(false);
   return (
     <>
       <Button onClick={() => setOpen(true)}>
-        <Plus /> Add media
+        <Plus /> {tr("Add media")}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
           <DialogHeader>
-            <DialogTitle>Add to library</DialogTitle>
-            <DialogDescription>Search AniList, VNDB, TMDB, Syosetu, YouTube, or Google Books / NDL, paste a link from a store or database, or add something by hand.</DialogDescription>
+            <DialogTitle>{tr("Add to library")}</DialogTitle>
+            <DialogDescription>{tr("Search AniList, VNDB, TMDB, Syosetu, YouTube, or Google Books / NDL, paste a link from a store or database, or add something by hand.")}</DialogDescription>
           </DialogHeader>
           {open && <AddMediaBody defaultType={defaultType} onDone={() => setOpen(false)} />}
         </DialogContent>
@@ -47,6 +53,7 @@ export function AddMediaDialog({ defaultType = "anime" }: { defaultType?: MediaT
 type Mode = "search" | "link" | "manual";
 
 function AddMediaBody({ defaultType, onDone }: { defaultType: MediaType; onDone: () => void }) {
+  const tr = useT();
   const router = useRouter();
   const [type, setType] = useState<MediaType>(defaultType);
   const [status, setStatus] = useState<EntryStatus>("planning");
@@ -63,37 +70,37 @@ function AddMediaBody({ defaultType, onDone }: { defaultType: MediaType; onDone:
   function fallBackToManual(partial: Partial<SearchResult>) {
     setPrefill((p) => ({ n: (p?.n ?? 0) + 1, data: partial }));
     setMode("manual");
-    toast.message("Couldn't read everything from that page. The site may have changed; check the details and add it manually.");
+    toast.message(tr("Couldn't read everything from that page. The site may have changed; check the details and add it manually."));
   }
 
   return (
     <div className="grid gap-4">
       <div className="grid grid-cols-2 gap-3">
         <div className="grid gap-1.5">
-          <Label htmlFor="add-type">Type</Label>
-          <Select items={TYPE_ITEMS} value={type} onValueChange={(v) => setType(v as MediaType)}>
+          <Label htmlFor="add-type">{tr("Type")}</Label>
+          <Select items={typeItems(tr)} value={type} onValueChange={(v) => setType(v as MediaType)}>
             <SelectTrigger id="add-type" className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {PICKABLE_MEDIA_TYPES.map((t) => (
                 <SelectItem key={t} value={t}>
-                  {MEDIA_TYPE_META[t].label}
+                  {tr(MEDIA_TYPE_META[t].label)}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </div>
         <div className="grid gap-1.5">
-          <Label htmlFor="add-status">Status</Label>
-          <Select items={STATUS_ITEMS} value={status} onValueChange={(v) => setStatus(v as EntryStatus)}>
+          <Label htmlFor="add-status">{tr("Status")}</Label>
+          <Select items={statusItems(tr)} value={status} onValueChange={(v) => setStatus(v as EntryStatus)}>
             <SelectTrigger id="add-status" className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {ENTRY_STATUSES.map((s) => (
                 <SelectItem key={s} value={s}>
-                  {STATUS_LABELS[s]}
+                  {tr(STATUS_LABELS[s])}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -104,12 +111,12 @@ function AddMediaBody({ defaultType, onDone }: { defaultType: MediaType; onDone:
       <Tabs value={tab} onValueChange={(v) => setMode(v as Mode)}>
         <TabsList>
           <TabsTrigger value="search" disabled={!searchSource}>
-            Search {searchSource && `(${SOURCE_LABELS[searchSource]})`}
+            {searchSource ? tr("Search ({source})", { source: SOURCE_LABELS[searchSource] }) : tr("Search")}
           </TabsTrigger>
           <TabsTrigger value="link" disabled={!importable}>
-            Paste a link
+            {tr("Paste a link")}
           </TabsTrigger>
-          <TabsTrigger value="manual">Manual</TabsTrigger>
+          <TabsTrigger value="manual">{tr("Manual")}</TabsTrigger>
         </TabsList>
         <TabsContent value="search" className="pt-3">
           <SearchTab type={type} status={status} onDone={onDone} />
@@ -121,12 +128,12 @@ function AddMediaBody({ defaultType, onDone }: { defaultType: MediaType; onDone:
                 autoFocus
                 type="url"
                 inputMode="url"
-                aria-label="Link to the title's page"
+                aria-label={tr("Link to the title's page")}
                 placeholder="https://…"
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
               />
-              {supported && <p className="text-xs text-muted-foreground">Supported: {supported}</p>}
+              {supported && <p className="text-xs text-muted-foreground">{tr("Supported: {supported}", { supported })}</p>}
               <LinkHint url={url} />
             </div>
             <LinkImport
@@ -150,6 +157,7 @@ function AddMediaBody({ defaultType, onDone }: { defaultType: MediaType; onDone:
 }
 
 function SearchTab({ type, status, onDone }: { type: MediaType; status: EntryStatus; onDone: () => void }) {
+  const tr = useT();
   const router = useRouter();
   const [q, setQ] = useState("");
   const [pending, startTransition] = useTransition();
@@ -165,10 +173,10 @@ function SearchTab({ type, status, onDone }: { type: MediaType; status: EntrySta
       const res = await addFromSearch(r, status);
       setAddingId(null);
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(tr(res.error));
         return;
       }
-      toast.success(`Added “${r.title}”`);
+      toast.success(tr("Added “{title}”", { title: r.title }));
       onDone();
       router.push(mediaPath({ id: res.data.mediaItemId, slug: res.data.slug }));
     });
@@ -180,7 +188,7 @@ function SearchTab({ type, status, onDone }: { type: MediaType; status: EntrySta
         <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
           autoFocus
-          placeholder={`Search ${effectiveSearchSource(type) === "jiten" ? "Jiten.moe" : MEDIA_TYPE_META[type].label.toLowerCase()}…`}
+          placeholder={tr("Search {type}…", { type: effectiveSearchSource(type) === "jiten" ? "Jiten.moe" : tr.inline(tr(MEDIA_TYPE_META[type].label)) })}
           value={q}
           onChange={(e) => setQ(e.target.value)}
           className="pl-8"
@@ -190,13 +198,13 @@ function SearchTab({ type, status, onDone }: { type: MediaType; status: EntrySta
           a text mention in the tab label — see src/components/media/tmdb-logo.tsx. */}
       {MEDIA_TYPE_META[type].searchSource === "tmdb" && (
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <TmdbLogo className="h-3 w-auto" /> results from The Movie Database
+          <TmdbLogo className="h-3 w-auto" /> {tr("results from The Movie Database")}
         </p>
       )}
       {active && warning && <p className="text-sm text-muted-foreground">{warning}</p>}
-      {active && loading && <p className="text-sm text-muted-foreground">Searching…</p>}
+      {active && loading && <p className="text-sm text-muted-foreground">{tr("Searching…")}</p>}
       {active && !loading && results.length === 0 && !warning && (
-        <p className="text-sm text-muted-foreground">No results. Try pasting a link, or the Manual tab.</p>
+        <p className="text-sm text-muted-foreground">{tr("No results. Try pasting a link, or the Manual tab.")}</p>
       )}
       <ul className="grid gap-1">
         {(active ? results : []).map((r) => (
@@ -212,11 +220,11 @@ function SearchTab({ type, status, onDone }: { type: MediaType; status: EntrySta
               <div className="truncate text-xs text-muted-foreground">
                 {r.titleNative && <span lang="ja">{r.titleNative} · </span>}
                 {r.year ?? "-"}
-                {r.totalAmount && r.totalUnit && ` · ${r.totalAmount} ${UNIT_LABELS[r.totalUnit]}`}
+                {r.totalAmount && r.totalUnit && ` · ${tr.amount(r.totalAmount, r.totalUnit)}`}
               </div>
             </div>
             <Button size="sm" variant="outline" onClick={() => add(r)} disabled={pending}>
-              {addingId === r.sourceId ? "Adding…" : "Add"}
+              {addingId === r.sourceId ? tr("Adding…") : tr("Add")}
             </Button>
           </li>
         ))}
@@ -236,6 +244,7 @@ function ManualTab({
   onDone: () => void;
   prefill?: Partial<SearchResult>;
 }) {
+  const tr = useT();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [unit, setUnit] = useState<Unit | null>(prefill?.totalUnit ?? MEDIA_TYPE_META[type].defaultUnit);
@@ -256,10 +265,10 @@ function ManualTab({
         totalUnit: unit ?? "",
       });
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(tr(res.error));
         return;
       }
-      toast.success("Added to library");
+      toast.success(tr("Added to library"));
       onDone();
       router.push(mediaPath({ id: res.data.mediaItemId, slug: res.data.slug }));
     });
@@ -268,36 +277,36 @@ function ManualTab({
   return (
     <form onSubmit={submit} className="grid gap-3">
       <div className="grid gap-1.5">
-        <Label htmlFor="m-title">Title</Label>
+        <Label htmlFor="m-title">{tr("Title")}</Label>
         <Input id="m-title" name="title" required maxLength={500} defaultValue={prefill?.title ?? ""} />
       </div>
       <div className="grid gap-1.5">
-        <Label htmlFor="m-native">Japanese title (optional)</Label>
+        <Label htmlFor="m-native">{tr("Japanese title (optional)")}</Label>
         <Input id="m-native" name="titleNative" lang="ja" maxLength={500} defaultValue={prefill?.titleNative ?? ""} />
       </div>
       <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-3">
         <div className="grid gap-1.5">
-          <Label htmlFor="m-cover">Cover image URL (optional)</Label>
+          <Label htmlFor="m-cover">{tr("Cover image URL (optional)")}</Label>
           <Input id="m-cover" name="coverUrl" type="url" placeholder="https://…" defaultValue={prefill?.coverUrl ?? ""} />
         </div>
         <div className="grid gap-1.5">
-          <Label htmlFor="m-year">Year</Label>
+          <Label htmlFor="m-year">{tr("Year")}</Label>
           <Input id="m-year" name="year" type="number" min={1800} max={2200} defaultValue={prefill?.year ?? ""} />
         </div>
       </div>
       <div className="grid gap-1.5">
-        <Label htmlFor="m-total">Total length (optional)</Label>
+        <Label htmlFor="m-total">{tr("Total length (optional)")}</Label>
         <div className="grid grid-cols-2 gap-2">
           <Input id="m-total" name="totalAmount" type="number" min={1} placeholder="e.g. 12" defaultValue={prefill?.totalAmount ?? ""} />
-          <Select items={UNIT_ITEMS} value={unit ?? NONE} onValueChange={(v) => setUnit(v === NONE ? null : (v as Unit))}>
-            <SelectTrigger aria-label="Unit" className="w-full">
+          <Select items={unitItems(tr)} value={unit ?? NONE} onValueChange={(v) => setUnit(v === NONE ? null : (v as Unit))}>
+            <SelectTrigger aria-label={tr("Unit")} className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={NONE}>no unit</SelectItem>
+              <SelectItem value={NONE}>{tr("no unit")}</SelectItem>
               {UNITS.map((u) => (
                 <SelectItem key={u} value={u}>
-                  {UNIT_LABELS[u]}
+                  {tr(UNIT_LABELS[u])}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -306,7 +315,7 @@ function ManualTab({
       </div>
       <div className="flex justify-end">
         <Button type="submit" disabled={pending}>
-          {pending ? "Adding…" : "Add to library"}
+          {pending ? tr("Adding…") : tr("Add to library")}
         </Button>
       </div>
     </form>

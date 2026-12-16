@@ -1,3 +1,4 @@
+import { getT } from "@/lib/i18n/server";
 import type { GrammarDeck } from "@/lib/grammar/types";
 
 const W = 400;
@@ -17,7 +18,8 @@ function textWidth(s: string, size: number): number {
  * A deck's cover: rows of neutral tiles drawn from patterns in the deck behind a single level badge.
  * Uses semantic theme variables so it matches the paper-and-ink notebook UI in both light and dark modes.
  */
-export function DeckCover({ deck, className }: { deck: GrammarDeck; className?: string }) {
+export async function DeckCover({ deck, className }: { deck: GrammarDeck; className?: string }) {
+  const tr = await getT();
   const patterns = deck.points.map((p) => p.title.replace(/^〜/, "")).filter((t) => t.length > 0 && t.length <= 8);
   const size = 15;
 
@@ -33,7 +35,7 @@ export function DeckCover({ deck, className }: { deck: GrammarDeck; className?: 
   }
 
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" role="img" aria-label={`${deck.level} grammar`} className={className}>
+    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" role="img" aria-label={tr("{level} grammar", { level: deck.level })} className={className}>
       <rect width={W} height={H} fill="var(--surface-2)" />
       {rows.map((t, i) => (
         <g key={i}>

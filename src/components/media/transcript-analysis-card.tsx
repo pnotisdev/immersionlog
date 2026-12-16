@@ -6,8 +6,10 @@ import { useState, useTransition, type ChangeEvent } from "react";
 import { BookOpen, FileText, Loader2, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { analyzeMediaTranscript } from "@/actions/transcript";
+import { useT } from "@/lib/i18n/client";
+import { rich } from "@/lib/i18n/rich";
 import { jlptBandForDifficulty, speechPaceLabel } from "@/lib/difficulty-elo";
-import { formatDuration, formatNumber } from "@/lib/format";
+import { formatNumber } from "@/lib/format";
 import { pointPath } from "@/lib/grammar/paths";
 import type { TranscriptAnalysis } from "@/lib/sources/types";
 import { cn } from "@/lib/utils";
@@ -60,6 +62,7 @@ export function TranscriptAnalysisCard({
   canFetchYouTube?: boolean;
   kanjiCoverage?: KanjiCoverageSummary | null;
 }) {
+  const t = useT();
   const router = useRouter();
   const [analysis, setAnalysis] = useState<TranscriptAnalysis | null>(initial);
   const [openForm, setOpenForm] = useState(false);
@@ -83,14 +86,14 @@ export function TranscriptAnalysisCard({
         durationSeconds,
       });
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(t(res.error));
         if (mode === "fetch_youtube") setOpenForm(true);
         return;
       }
       setAnalysis(res.data);
       setOpenForm(false);
       setRawText("");
-      toast.success("Transcript analyzed against Japanese dictionary");
+      toast.success(t("Transcript analyzed against Japanese dictionary"));
       router.refresh();
     });
   }
@@ -99,7 +102,7 @@ export function TranscriptAnalysisCard({
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 500_000) {
-      toast.error("File must be under 500 KB.");
+      toast.error(t("File must be under 500 KB."));
       return;
     }
     const text = await file.text();
@@ -109,12 +112,8 @@ export function TranscriptAnalysisCard({
   return (
     <Panel
       plain
-      title="Transcript & dictionary analysis"
-      description={
-        analysis
-          ? `${SOURCE_LABELS[analysis.captionSource]} · analyzed with KANJIDIC2 & Immersionlog grammar`
-          : "Compute estimated difficulty, JLPT vocab breakdown, kanji coverage, and speech speed from captions."
-      }
+      title={t("Transcript & dictionary analysis")}
+      description={analysis ? t("{source} · analyzed with KANJIDIC2 & Immersionlog grammar", { source: t(SOURCE_LABELS[analysis.captionSource]) }) : t("Compute estimated difficulty, JLPT vocab breakdown, kanji coverage, and speech speed from captions.")}
       action={
         canAnalyze ? (
           <div className="flex flex-wrap items-center gap-2">
@@ -127,12 +126,12 @@ export function TranscriptAnalysisCard({
                 onClick={() => runAnalyze("fetch_youtube")}
               >
                 {pending ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
-                Fetch YouTube captions
+                {t("Fetch YouTube captions")}
               </Button>
             )}
             <Button type="button" size="sm" variant="ghost" onClick={() => setOpenForm((v) => !v)}>
               <FileText className="size-3.5" />
-              {openForm ? "Hide form" : analysis ? "Re-analyze" : "Paste transcript"}
+              {openForm ? t("Hide form") : analysis ? t("Re-analyze") : t("Paste transcript")}
             </Button>
           </div>
         ) : undefined
@@ -148,20 +147,21 @@ export function TranscriptAnalysisCard({
                   TONE_BADGE[band.tone],
                 )}
               >
-                <span>{band.label}</span>
+                <span>{t(band.label)}</span>
                 <span className="opacity-75">· {band.jlpt}</span>
               </span>
               <span className="text-xs text-muted-foreground tabular-nums">
-                Transcript estimate{" "}
-                <span className="font-medium text-foreground">{analysis.estimatedDifficulty.toFixed(2)} / 5</span>
+                {rich(t("Transcript estimate <s>{value} / 5</s>", { value: analysis.estimatedDifficulty.toFixed(2) }), {
+                  s: (c) => <span className="font-medium text-foreground">{c}</span>,
+                })}
               </span>
               {kanjiCoverage && kanjiCoverage.total > 0 && (
                 <span className="inline-flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
                   <BookOpen className="size-3" />
                   <span>
-                    Your kanji coverage:{" "}
-                    <span className="font-medium text-foreground">{kanjiCoverage.pct}%</span> ({kanjiCoverage.known}/
-                    {kanjiCoverage.total})
+                    {rich(t("Your kanji coverage: <s>{pct}%</s> ({known}/{total})", { pct: kanjiCoverage.pct, known: kanjiCoverage.known, total: kanjiCoverage.total }), {
+                      s: (c) => <span className="font-medium text-foreground">{c}</span>,
+                    })}
                   </span>
                 </span>
               )}
@@ -170,39 +170,38 @@ export function TranscriptAnalysisCard({
             <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 text-sm sm:grid-cols-4">
               {analysis.speechSpeed != null && (
                 <div>
-                  <dt className="text-xs text-muted-foreground">Speech speed</dt>
+                  <dt className="text-xs text-muted-foreground">{t("Speech speed")}</dt>
                   <dd className="font-medium tabular-nums">
-                    {analysis.speechSpeed} mora/min{" "}
-                    <span className="text-xs font-normal text-muted-foreground">
-                      ({speechPaceLabel(analysis.speechSpeed)})
-                    </span>
+                    {rich(t("{speechSpeed} mora/min <s>({x})</s>", { speechSpeed: analysis.speechSpeed, x: speechPaceLabel(analysis.speechSpeed) }), {
+                      s: (c) => <span className="text-xs font-normal text-muted-foreground">{c}</span>,
+                    })}
                   </dd>
                 </div>
               )}
               <div>
-                <dt className="text-xs text-muted-foreground">Japanese characters</dt>
+                <dt className="text-xs text-muted-foreground">{t("Japanese characters")}</dt>
                 <dd className="font-medium tabular-nums">{formatNumber(analysis.characterCount)}</dd>
               </div>
               <div>
-                <dt className="text-xs text-muted-foreground">Unique words</dt>
+                <dt className="text-xs text-muted-foreground">{t("Unique words")}</dt>
                 <dd className="font-medium tabular-nums">
                   {formatNumber(analysis.uniqueWords)}{" "}
                   <span className="text-xs font-normal text-muted-foreground">
-                    ({formatNumber(analysis.wordCount)} total)
+                    {t("({wordCount} total)", { wordCount: analysis.wordCount })}
                   </span>
                 </dd>
               </div>
               <div>
-                <dt className="text-xs text-muted-foreground">Unique kanji</dt>
+                <dt className="text-xs text-muted-foreground">{t("Unique kanji")}</dt>
                 <dd className="font-medium tabular-nums">
                   {formatNumber(analysis.uniqueKanji)}{" "}
-                  <span className="text-xs font-normal text-muted-foreground">({analysis.kanjiDensityPct}% density)</span>
+                  <span className="text-xs font-normal text-muted-foreground">{t("({kanjiDensityPct}% density)", { kanjiDensityPct: analysis.kanjiDensityPct })}</span>
                 </dd>
               </div>
               {analysis.speechSeconds != null && (
                 <div>
-                  <dt className="text-xs text-muted-foreground">Speech duration</dt>
-                  <dd className="font-medium tabular-nums">{formatDuration(analysis.speechSeconds)}</dd>
+                  <dt className="text-xs text-muted-foreground">{t("Speech duration")}</dt>
+                  <dd className="font-medium tabular-nums">{t.duration(analysis.speechSeconds)}</dd>
                 </div>
               )}
             </dl>
@@ -210,8 +209,8 @@ export function TranscriptAnalysisCard({
             {/* Stacked JLPT vocabulary bar */}
             <div className="grid gap-2">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-foreground">Dictionary & JLPT vocabulary mix</span>
-                <span className="text-muted-foreground">Lower is more beginner-friendly</span>
+                <span className="font-medium text-foreground">{t("Dictionary & JLPT vocabulary mix")}</span>
+                <span className="text-muted-foreground">{t("Lower is more beginner-friendly")}</span>
               </div>
               <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-surface-2">
                 {JLPT_SEGMENTS.map((seg) => {
@@ -231,7 +230,7 @@ export function TranscriptAnalysisCard({
                 {JLPT_SEGMENTS.map((seg) => (
                   <span key={seg.key} className="inline-flex items-center gap-1.5">
                     <span className={cn("size-2 rounded-full", seg.barClass)} />
-                    <span>{seg.label}</span>
+                    <span>{t(seg.label)}</span>
                     <span className="font-medium text-foreground">{analysis.jlptBreakdown[seg.key]}%</span>
                   </span>
                 ))}
@@ -240,7 +239,7 @@ export function TranscriptAnalysisCard({
 
             {analysis.hardestWords.length > 0 && (
               <div className="grid gap-1.5">
-                <span className="text-xs font-medium text-foreground">Notable higher-level words</span>
+                <span className="text-xs font-medium text-foreground">{t("Notable higher-level words")}</span>
                 <div className="flex flex-wrap gap-1.5">
                   {analysis.hardestWords.map((w) => (
                     <span
@@ -261,7 +260,7 @@ export function TranscriptAnalysisCard({
 
             {analysis.grammarHits.length > 0 && (
               <div className="grid gap-1.5">
-                <span className="text-xs font-medium text-foreground">Grammar spotted</span>
+                <span className="text-xs font-medium text-foreground">{t("Grammar spotted")}</span>
                 <div className="flex flex-wrap gap-1.5">
                   {analysis.grammarHits.map((g) => (
                     <Link
@@ -286,11 +285,14 @@ export function TranscriptAnalysisCard({
           <div className="grid gap-3 rounded-lg border border-border bg-surface p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs text-muted-foreground">
-                Paste Japanese subtitles (<code className="font-mono">.vtt</code>, <code className="font-mono">.srt</code>, TimedText XML/JSON3) or plain transcript text. Browser Extension v2.1 also captures YouTube captions automatically while you watch.
+                {rich(t("Paste Japanese subtitles (<c>.vtt</c>, <c2>.srt</c2>, TimedText XML/JSON3) or plain transcript text. Browser Extension v2.1 also captures YouTube captions automatically while you watch."), {
+                  c: (c) => <code className="font-mono">{c}</code>,
+                  c2: (c) => <code className="font-mono">{c}</code>,
+                })}
               </p>
               <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border bg-background px-2.5 py-1 text-xs font-medium hover:bg-muted/60">
                 <input type="file" accept=".vtt,.srt,.txt,.xml,.json" onChange={handleFileUpload} className="sr-only" />
-                Load file
+                {t("Load file")}
               </label>
             </div>
             <Textarea
@@ -303,7 +305,7 @@ export function TranscriptAnalysisCard({
             <div className="flex flex-wrap items-center gap-3">
               <div className="flex items-center gap-2">
                 <label htmlFor="transcript-mins" className="text-xs text-muted-foreground">
-                  Video length (min, optional)
+                  {t("Video length (min, optional)")}
                 </label>
                 <Input
                   id="transcript-mins"
@@ -319,7 +321,7 @@ export function TranscriptAnalysisCard({
               <span className="flex-1" />
               <Button type="button" size="sm" disabled={pending || rawText.trim().length < 15} onClick={() => runAnalyze("paste")}>
                 {pending ? <Loader2 className="size-3.5 animate-spin" /> : null}
-                Run dictionary analysis
+                {t("Run dictionary analysis")}
               </Button>
             </div>
           </div>

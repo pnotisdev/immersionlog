@@ -5,6 +5,9 @@ import { Loader2, Plus, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { addFromSearch } from "@/actions/library";
 import type { MediaType, Unit } from "@/db/schema";
+import type { Translate } from "@/lib/i18n";
+import { rich } from "@/lib/i18n/rich";
+import { useT } from "@/lib/i18n/client";
 import { effectiveSearchSource, MEDIA_TYPE_META, SOURCE_LABELS, STATUS_LABELS } from "@/lib/media";
 import type { SearchResult } from "@/lib/sources";
 import { useMediaSearch } from "@/lib/use-media-search";
@@ -34,6 +37,9 @@ interface Section {
 }
 
 const MAX_LIBRARY = 6;
+
+/** "anime" mid-sentence in English; Japanese has no capitals to drop. */
+const inSentence = (t: Translate, label: string) => (t.locale === "en" ? label.toLowerCase() : t(label));
 
 /** Types with a title search behind them, offered as one-tap switches under the results. */
 const SEARCH_AS: MediaType[] = ["anime", "manga", "light_novel", "visual_novel", "book", "series", "movie", "game"];
@@ -84,6 +90,7 @@ export function WhatPicker({
   inlineList?: boolean;
   className?: string;
 }) {
+  const t = useT();
   const listId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
@@ -105,17 +112,17 @@ export function WhatPicker({
               kind: "item",
               key: `r-${r.key}`,
               item: { mediaItemId: r.mediaItemId, mediaType: r.mediaType, title: r.title, coverUrl: r.coverUrl, progressUnit: r.progressUnit },
-              hint: MEDIA_TYPE_META[r.mediaType].label,
+              hint: t(MEDIA_TYPE_META[r.mediaType].label),
             }
           : { kind: "label", key: `r-${r.key}`, mediaType: r.mediaType, label: r.label ?? r.title },
       );
-      if (recentOpts.length) out.push({ heading: "Recent", options: recentOpts });
+      if (recentOpts.length) out.push({ heading: t("Recent"), options: recentOpts });
       const recentIds = new Set(recent.map((r) => r.mediaItemId).filter(Boolean));
       const active = entries
         .filter((e) => (e.status === "active" || e.status === "paused") && !recentIds.has(e.mediaItemId))
         .slice(0, MAX_LIBRARY)
-        .map<Option>((e) => ({ kind: "item", key: `l-${e.mediaItemId}`, item: pickFromEntry(e), hint: MEDIA_TYPE_META[e.type].label }));
-      if (active.length) out.push({ heading: "In progress", options: active });
+        .map<Option>((e) => ({ kind: "item", key: `l-${e.mediaItemId}`, item: pickFromEntry(e), hint: t(MEDIA_TYPE_META[e.type].label) }));
+      if (active.length) out.push({ heading: t("In progress"), options: active });
       return out;
     }
 
@@ -126,23 +133,23 @@ export function WhatPicker({
         kind: "item",
         key: `l-${e.mediaItemId}`,
         item: pickFromEntry(e),
-        hint: `${MEDIA_TYPE_META[e.type].label} · ${STATUS_LABELS[e.status]}`,
+        hint: `${t(MEDIA_TYPE_META[e.type].label)} · ${t(STATUS_LABELS[e.status])}`,
       }));
     const labels = recent
       .filter((r) => !r.mediaItemId && (r.label ?? "").toLowerCase().includes(needle))
       .map<Option>((r) => ({ kind: "label", key: `r-${r.key}`, mediaType: r.mediaType, label: r.label ?? r.title }));
-    if (lib.length || labels.length) out.push({ heading: "Your library", options: [...lib, ...labels] });
+    if (lib.length || labels.length) out.push({ heading: t("Your library"), options: [...lib, ...labels] });
 
     const known = new Set(entries.map((e) => e.title.toLowerCase()));
     const fresh = results
       .filter((r) => !known.has(r.title.toLowerCase()))
       .slice(0, 5)
       .map<Option>((r) => ({ kind: "search", key: `s-${r.source}-${r.sourceId}`, result: r }));
-    if (fresh.length) out.push({ heading: `New ${MEDIA_TYPE_META[type].label.toLowerCase()} from ${SOURCE_LABELS[source!]}`, options: fresh });
+    if (fresh.length) out.push({ heading: t("New {type} from {source}", { type: inSentence(t, MEDIA_TYPE_META[type].label), source: SOURCE_LABELS[source!] }), options: fresh });
 
     out.push({ heading: "", options: [{ kind: "free", key: "free", label: q }] });
     return out;
-  }, [q, recent, entries, results, type, source]);
+  }, [q, recent, entries, results, type, source, t]);
 
   const flat = sections.flatMap((s) => s.options);
 
@@ -161,7 +168,7 @@ export function WhatPicker({
       startAdding(async () => {
         const res = await addFromSearch(r, "active");
         if (!res.ok) {
-          toast.error(res.error);
+          toast.error(t(res.error));
           return;
         }
         onItemChange({
@@ -172,7 +179,7 @@ export function WhatPicker({
           progressUnit: r.totalUnit ?? MEDIA_TYPE_META[res.data.mediaType].defaultUnit,
         });
         onQueryChange("");
-        toast.success(`Added ${r.title} to your library`);
+        toast.success(t("Added {title} to your library", { title: r.title }));
       });
     }
   }
@@ -220,7 +227,7 @@ export function WhatPicker({
             <span className="truncate text-sm font-medium">{item.title}</span>
             <button
               type="button"
-              aria-label="Clear title"
+              aria-label={t("Clear title")}
               onClick={() => {
                 onItemChange(null);
                 inputRef.current?.focus();
@@ -242,8 +249,8 @@ export function WhatPicker({
           aria-controls={listId}
           aria-autocomplete="list"
           aria-activedescendant={open && highlight >= 0 ? `${listId}-${highlight}` : undefined}
-          aria-label="What are you immersing in?"
-          placeholder={item ? "" : "What are you immersing in?"}
+          aria-label={t("What are you immersing in?")}
+          placeholder={item ? "" : t("What are you immersing in?")}
           value={query}
           onChange={(e) => {
             // Typing over a picked title replaces it.
@@ -264,7 +271,7 @@ export function WhatPicker({
             item && "w-0",
           )}
         />
-        {adding && <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-label="Adding" />}
+        {adding && <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-label={t("Adding…")} />}
       </div>
 
       {open && !item && flat.length > 0 && (
@@ -306,24 +313,24 @@ export function WhatPicker({
             </div>
           ))}
           {(loading || warning) && (
-            <p className="px-2 py-1.5 text-xs text-muted-foreground">{loading ? "Searching…" : warning}</p>
+            <p className="px-2 py-1.5 text-xs text-muted-foreground">{loading ? t("Searching…") : warning && t(warning)}</p>
           )}
           {q.length >= 2 && !isUrl && (
             <div className="mt-1 flex flex-wrap items-center gap-1 border-t border-border px-2 pt-2 pb-1">
-              <span className="mr-1 text-xs text-muted-foreground">Search as</span>
-              {SEARCH_AS.map((t) => (
+              <span className="mr-1 text-xs text-muted-foreground">{t("Search as")}</span>
+              {SEARCH_AS.map((st) => (
                 <button
-                  key={t}
+                  key={st}
                   type="button"
-                  onClick={() => onTypeChange(t)}
-                  aria-pressed={type === t}
+                  onClick={() => onTypeChange(st)}
+                  aria-pressed={type === st}
                   className={cn(
                     "inline-flex items-center gap-1.5 rounded-sm border px-2 py-0.5 text-xs transition-colors",
-                    type === t ? "border-foreground/30 bg-muted font-medium" : "border-border text-muted-foreground hover:text-foreground",
+                    type === st ? "border-foreground/30 bg-muted font-medium" : "border-border text-muted-foreground hover:text-foreground",
                   )}
                 >
-                  <TypeDot type={t} />
-                  {MEDIA_TYPE_META[t].label}
+                  <TypeDot type={st} />
+                  {t(MEDIA_TYPE_META[st].label)}
                 </button>
               ))}
             </div>
@@ -335,6 +342,7 @@ export function WhatPicker({
 }
 
 function OptionBody({ option: o, type, isUrl }: { option: Option; type: MediaType; isUrl: boolean }) {
+  const t = useT();
   if (o.kind === "free") {
     return (
       <>
@@ -342,8 +350,9 @@ function OptionBody({ option: o, type, isUrl }: { option: Option; type: MediaTyp
           <Plus className="size-3.5" />
         </span>
         <span className="min-w-0 truncate">
-          {isUrl ? "Import this link" : <>Log “{o.label}”</>}
-          <span className="text-muted-foreground"> as {MEDIA_TYPE_META[type].label}</span>
+          {rich(isUrl ? t("Import this link<m> as {type}</m>", { type: t(MEDIA_TYPE_META[type].label) }) : t("Log “{label}”<m> as {type}</m>", { label: o.label, type: t(MEDIA_TYPE_META[type].label) }), {
+            m: (c) => <span className="text-muted-foreground">{c}</span>,
+          })}
         </span>
       </>
     );
@@ -355,7 +364,7 @@ function OptionBody({ option: o, type, isUrl }: { option: Option; type: MediaTyp
           <TypeDot type={o.mediaType} />
         </span>
         <span className="min-w-0 flex-1 truncate">{o.label}</span>
-        <span className="shrink-0 text-xs text-muted-foreground">{MEDIA_TYPE_META[o.mediaType].label}</span>
+        <span className="shrink-0 text-xs text-muted-foreground">{t(MEDIA_TYPE_META[o.mediaType].label)}</span>
       </>
     );
   }
@@ -364,7 +373,7 @@ function OptionBody({ option: o, type, isUrl }: { option: Option; type: MediaTyp
   const hint =
     o.kind === "item"
       ? o.hint
-      : [o.result.titleNative, o.result.year].filter(Boolean).join(" · ") || MEDIA_TYPE_META[o.result.mediaType].label;
+      : [o.result.titleNative, o.result.year].filter(Boolean).join(" · ") || t(MEDIA_TYPE_META[o.result.mediaType].label);
   return (
     <>
       <span className="h-9 w-6 shrink-0 overflow-hidden rounded-[3px] bg-muted">
@@ -377,7 +386,7 @@ function OptionBody({ option: o, type, isUrl }: { option: Option; type: MediaTyp
         <span className="block truncate font-medium">{title}</span>
         <span className="block truncate text-xs text-muted-foreground">{hint}</span>
       </span>
-      {o.kind === "search" && <span className="shrink-0 text-xs text-primary">Add</span>}
+      {o.kind === "search" && <span className="shrink-0 text-xs text-primary">{t("Add")}</span>}
     </>
   );
 }

@@ -5,6 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from
 import { Plug, PlugZap, Save, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { createSession } from "@/actions/sessions";
+import type { Translate } from "@/lib/i18n";
+import { useT } from "@/lib/i18n/client";
 import { formatClock, formatNumber } from "@/lib/format";
 import { MEDIA_TYPE_META } from "@/lib/media";
 import { cn } from "@/lib/utils";
@@ -23,11 +25,11 @@ const SOURCES = {
   custom: { label: "Custom WebSocket URL", url: "", hint: "Any WebSocket bridge (e.g. Mokuro/Ttsu/OCR forwarders) sending one line of text per message." },
 } as const;
 type SourceKey = keyof typeof SOURCES;
-const SOURCE_ITEMS: Record<string, string> = Object.fromEntries(Object.entries(SOURCES).map(([k, v]) => [k, v.label]));
+const sourceItems = (t: Translate): Record<string, string> => Object.fromEntries(Object.entries(SOURCES).map(([k, v]) => [k, t(v.label)]));
 
 const STORAGE_KEY = "immersionlog:texthooker:v1";
 const AFK_OPTIONS = [60, 120, 180, 300, 600];
-const AFK_ITEMS: Record<string, string> = Object.fromEntries(AFK_OPTIONS.map((s) => [String(s), `${s / 60} min`]));
+const afkItems = (t: Translate): Record<string, string> => Object.fromEntries(AFK_OPTIONS.map((s) => [String(s), t("{n} min", { n: s / 60 })]));
 
 interface Line {
   id: number;
@@ -74,6 +76,7 @@ interface Persisted {
 }
 
 export function Texthooker({ entries }: { entries: LibraryPick[] }) {
+  const t = useT();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [source, setSource] = useState<SourceKey>("luna");
@@ -177,7 +180,7 @@ export function Texthooker({ entries }: { entries: LibraryPick[] }) {
 
   function connect() {
     if (!url) {
-      toast.error("Enter a WebSocket URL");
+      toast.error(t("Enter a WebSocket URL"));
       return;
     }
     disconnect();
@@ -228,7 +231,7 @@ export function Texthooker({ entries }: { entries: LibraryPick[] }) {
   }
 
   function clearAll() {
-    if ((lines.length || lookups > 0) && !confirm("Discard all captured lines and lookup count?")) return;
+    if ((lines.length || lookups > 0) && !confirm(t("Discard all captured lines and lookup count?"))) return;
     setLines([]);
     setLookups(0);
   }
@@ -236,10 +239,11 @@ export function Texthooker({ entries }: { entries: LibraryPick[] }) {
   function save() {
     if (lines.length === 0) return;
     if (active < 60) {
-      toast.error("Less than a minute of active reading; keep going or discard.");
+      toast.error(t("Less than a minute of active reading; keep going or discard."));
       return;
     }
     startTransition(async () => {
+      // English in every language: Reports reads the lookups back out of it (extractLookupsFromNote).
       const noteParts = [`${lines.length} lines via texthooker`, `${formatNumber(charsPerHour)} chars/h`];
       if (lookups > 0) {
         noteParts.push(`${lookups} lookups${lookupsPerMin ? ` (${lookupsPerMin}/min)` : ""}`);
@@ -247,7 +251,7 @@ export function Texthooker({ entries }: { entries: LibraryPick[] }) {
       const res = await createSession({
         mediaItemId: pick.mediaItemId,
         mediaType: pick.mediaType,
-        label: pick.mediaItemId ? null : pick.label || "Texthooker",
+        label: pick.mediaItemId ? null : pick.label || t("Texthooker"),
         startedAt: new Date(firstAt!).toISOString(),
         durationSeconds: active,
         amount: chars,
@@ -255,10 +259,10 @@ export function Texthooker({ entries }: { entries: LibraryPick[] }) {
         notes: noteParts.join(" · "),
       });
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(t(res.error));
         return;
       }
-      toast.success(`Saved ${formatNumber(chars)} characters · ${formatClock(active)}`);
+      toast.success(t("Saved {chars} characters · {x}", { chars, x: formatClock(active) }));
       setLines([]);
       setLookups(0);
       router.refresh();
@@ -270,55 +274,55 @@ export function Texthooker({ entries }: { entries: LibraryPick[] }) {
       <div className="grid gap-6">
         <Card>
           <CardHeader>
-            <CardTitle>Source</CardTitle>
-            <CardDescription>Runs entirely in your browser; text never leaves your machine until you save a session.</CardDescription>
+            <CardTitle>{t("Source")}</CardTitle>
+            <CardDescription>{t("Runs entirely in your browser; text never leaves your machine until you save a session.")}</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-3">
             <div className="grid gap-1.5">
-              <Label htmlFor="th-source">Text hooker</Label>
-              <Select items={SOURCE_ITEMS} value={source} onValueChange={(v) => setSource((v as SourceKey) ?? "luna")}>
+              <Label htmlFor="th-source">{t("Text hooker")}</Label>
+              <Select items={sourceItems(t)} value={source} onValueChange={(v) => setSource((v as SourceKey) ?? "luna")}>
                 <SelectTrigger id="th-source" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   {(Object.keys(SOURCES) as SourceKey[]).map((k) => (
                     <SelectItem key={k} value={k}>
-                      {SOURCES[k].label}
+                      {t(SOURCES[k].label)}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-              <p className="text-xs text-muted-foreground">{SOURCES[source].hint}</p>
+              <p className="text-xs text-muted-foreground">{t(SOURCES[source].hint)}</p>
             </div>
             {source === "custom" ? (
-              <Input value={customUrl} onChange={(e) => setCustomUrl(e.target.value)} placeholder="ws://localhost:1234/path" />
+              <Input value={customUrl} onChange={(e) => setCustomUrl(e.target.value)} placeholder={t("ws://localhost:1234/path")} />
             ) : (
               <code className="rounded-md bg-muted px-2 py-1 text-xs">{url}</code>
             )}
             <div className="grid gap-1.5">
-              <Label htmlFor="th-afk">Pause after inactivity</Label>
-              <Select items={AFK_ITEMS} value={String(afk)} onValueChange={(v) => setAfk(Number(v ?? 180))}>
+              <Label htmlFor="th-afk">{t("Pause after inactivity")}</Label>
+              <Select items={afkItems(t)} value={String(afk)} onValueChange={(v) => setAfk(Number(v ?? 180))}>
                 <SelectTrigger id="th-afk" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   {AFK_OPTIONS.map((s) => (
                     <SelectItem key={s} value={String(s)}>
-                      {s / 60} min
+                      {t("{x} min", { x: s / 60 })}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-              <p className="text-xs text-muted-foreground">Gaps longer than this between lines are not counted as reading time.</p>
+              <p className="text-xs text-muted-foreground">{t("Gaps longer than this between lines are not counted as reading time.")}</p>
             </div>
             <div className="flex items-center gap-2">
               {status === "connected" ? (
                 <Button variant="outline" onClick={disconnect}>
-                  <X /> Disconnect
+                  <X /> {t("Disconnect")}
                 </Button>
               ) : (
                 <Button onClick={connect} disabled={status === "connecting"}>
-                  {status === "connecting" ? <Plug /> : <PlugZap />} {status === "connecting" ? "Connecting…" : "Connect"}
+                  {status === "connecting" ? <Plug /> : <PlugZap />} {status === "connecting" ? t("Connecting…") : t("Connect")}
                 </Button>
               )}
               <span
@@ -328,7 +332,7 @@ export function Texthooker({ entries }: { entries: LibraryPick[] }) {
                 )}
               >
                 <span className={cn("size-2 rounded-full", status === "connected" ? "bg-[var(--viz-good)]" : status === "error" ? "bg-destructive" : "bg-muted-foreground/50")} />
-                {status === "connected" ? "Connected" : status === "connecting" ? "Connecting" : status === "error" ? "Could not connect. Is the hooker running?" : "Not connected"}
+                {status === "connected" ? t("Connected") : status === "connecting" ? t("Connecting") : status === "error" ? t("Could not connect. Is the hooker running?") : t("Not connected")}
               </span>
             </div>
           </CardContent>
@@ -336,8 +340,8 @@ export function Texthooker({ entries }: { entries: LibraryPick[] }) {
 
         <Card>
           <CardHeader>
-            <CardTitle>What you&apos;re logging</CardTitle>
-            <CardDescription>A visual novel, a JRPG, anything the hooker is reading text from.</CardDescription>
+            <CardTitle>{t("What you're logging")}</CardTitle>
+            <CardDescription>{t("A visual novel, a JRPG, anything the hooker is reading text from.")}</CardDescription>
           </CardHeader>
           <CardContent>
             <ItemPicker entries={entries} value={pick} onChange={setPick} idPrefix="th" />
@@ -347,20 +351,20 @@ export function Texthooker({ entries }: { entries: LibraryPick[] }) {
 
       <div className="grid gap-6">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-          <Stat label="Characters" value={formatNumber(chars)} />
-          <Stat label="Active time" value={formatClock(active)} hint={idle ? "paused (idle)" : undefined} />
-          <Stat label="Lines" value={formatNumber(lines.length)} />
-          <Stat label="Speed" value={charsPerHour ? `${formatNumber(charsPerHour)}/h` : "-"} />
+          <Stat label={t("Characters")} value={formatNumber(chars)} />
+          <Stat label={t("Active time")} value={formatClock(active)} hint={idle ? t("paused (idle)") : undefined} />
+          <Stat label={t("Lines")} value={formatNumber(lines.length)} />
+          <Stat label={t("Speed")} value={charsPerHour ? t("{count}/h", { count: formatNumber(charsPerHour) }) : "-"} />
           <Stat
-            label="Lookups"
+            label={t("Lookups")}
             value={formatNumber(lookups)}
-            hint={lookupsPerMin ? `${lookupsPerMin}/min · auto-Yomitan` : "Yomitan auto or +1"}
+            hint={lookupsPerMin ? t("{lookupsPerMin}/min · auto-Yomitan", { lookupsPerMin }) : t("Yomitan auto or +1")}
             action={
               <button
                 type="button"
                 onClick={() => setLookups((n) => n + 1)}
                 className="rounded border px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground hover:text-foreground"
-                aria-label="Increment dictionary lookup count"
+                aria-label={t("Increment dictionary lookup count")}
               >
                 +1
               </button>
@@ -370,13 +374,13 @@ export function Texthooker({ entries }: { entries: LibraryPick[] }) {
 
         <Card className="flex min-h-[420px] flex-col">
           <CardHeader>
-            <CardTitle>Captured text</CardTitle>
-            <CardDescription>Click a line to remove it if the hook misfired (menus, duplicates).</CardDescription>
+            <CardTitle>{t("Captured text")}</CardTitle>
+            <CardDescription>{t("Click a line to remove it if the hook misfired (menus, duplicates).")}</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-1 flex-col">
             <div ref={listRef} className="flex-1 space-y-1 overflow-y-auto rounded-md border bg-muted/30 p-3 font-[system-ui] text-base leading-relaxed" lang="ja" style={{ maxHeight: 480 }}>
               {lines.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Waiting for text… start reading with the hooker running.</p>
+                <p className="text-sm text-muted-foreground">{t("Waiting for text… start reading with the hooker running.")}</p>
               ) : (
                 lines.map((l) => (
                   <button
@@ -384,23 +388,22 @@ export function Texthooker({ entries }: { entries: LibraryPick[] }) {
                     type="button"
                     onClick={() => removeLine(l.id)}
                     className="block w-full rounded px-1 text-left hover:bg-destructive/10 hover:line-through"
-                    title={`${l.chars} characters, click to remove`}
+                    title={t("{chars} characters, click to remove", { chars: l.chars })}
                   >
                     {l.text}
                   </button>
-                ))
-              )}
+                )))}
             </div>
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
               <Button variant="ghost" size="sm" onClick={clearAll} disabled={lines.length === 0 || pending}>
-                <Trash2 /> Discard
+                <Trash2 /> {t("Discard")}
               </Button>
               <Button onClick={save} disabled={lines.length === 0 || pending}>
-                <Save /> {pending ? "Saving…" : `Save session (${formatNumber(chars)} chars, ${formatClock(active)})`}
+                <Save /> {pending ? t("Saving…") : t("Save session ({chars} chars, {x})", { chars, x: formatClock(active) })}
               </Button>
             </div>
             <p className="mt-2 text-xs text-muted-foreground">
-              Logs as {pick.mediaItemId ? "the selected item" : `a ${MEDIA_TYPE_META[pick.mediaType].label.toLowerCase()}`} with characters as the amount, so it counts toward character goals and reading speed.
+              {t("Logs as {what} with characters as the amount, so it counts toward character goals and reading speed.", { what: pick.mediaItemId ? t("the selected item") : t.locale === "ja" ? t(MEDIA_TYPE_META[pick.mediaType].label) : `a ${MEDIA_TYPE_META[pick.mediaType].label.toLowerCase()}` })}
             </p>
           </CardContent>
         </Card>
@@ -423,15 +426,16 @@ function useNowTick(enabled: boolean) {
 }
 
 function Stat({ label, value, hint, action }: { label: string; value: string; hint?: string; action?: React.ReactNode }) {
+  const t = useT();
   return (
     <Card className="py-3">
       <CardContent className="px-3">
         <div className="flex items-center justify-between gap-1">
-          <span className="text-xs text-muted-foreground">{label}</span>
+          <span className="text-xs text-muted-foreground">{t(label)}</span>
           {action}
         </div>
         <div className="text-xl font-semibold tabular-nums tracking-tight">{value}</div>
-        {hint && <div className="text-[11px] text-muted-foreground">{hint}</div>}
+        {hint && <div className="text-[11px] text-muted-foreground">{t(hint)}</div>}
       </CardContent>
     </Card>
   );

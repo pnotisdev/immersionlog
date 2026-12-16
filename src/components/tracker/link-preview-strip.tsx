@@ -7,7 +7,9 @@ import { toast } from "sonner";
 import { previewTranscriptText, type TrackerLinkPreview } from "@/actions/import";
 import { jlptBandForDifficulty, speechPaceLabel } from "@/lib/difficulty-elo";
 import { formatDurationInput } from "@/lib/duration-parse";
-import { formatClock, formatNumber } from "@/lib/format";
+import { formatClock } from "@/lib/format";
+import { rich } from "@/lib/i18n/rich";
+import { useT } from "@/lib/i18n/client";
 import { MEDIA_TYPE_META, SOURCE_LABELS } from "@/lib/media";
 import type { TranscriptAnalysis } from "@/lib/sources/types";
 import { cn } from "@/lib/utils";
@@ -44,6 +46,7 @@ export function LinkPreviewStrip({
   onUseDuration: (seconds: number) => void;
   onTranscriptAnalyzed: (rawText: string, analysis: TranscriptAnalysis) => void;
 }) {
+  const t = useT();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [rawText, setRawText] = useState("");
   const [analyzing, startAnalyzing] = useTransition();
@@ -54,7 +57,7 @@ export function LinkPreviewStrip({
     return (
       <div className="mt-2 flex items-center gap-2 rounded-lg border border-border bg-surface/80 px-3 py-2 text-xs text-muted-foreground">
         <Loader2 className="size-3.5 animate-spin" />
-        <span>Detecting title, length, and difficulty…</span>
+        <span>{t("Detecting title, length, and difficulty…")}</span>
       </div>
     );
   }
@@ -63,12 +66,12 @@ export function LinkPreviewStrip({
 
   const difficulty = inlineAnalysis?.estimatedDifficulty ?? preview.difficulty;
   const diffLabel = inlineAnalysis
-    ? `Transcript ${inlineAnalysis.estimatedDifficulty.toFixed(2)}/5`
+    ? t("Transcript {value}/5", { value: inlineAnalysis.estimatedDifficulty.toFixed(2) })
     : preview.difficulty != null
       ? preview.difficultySource === "jiten_channel"
-        ? `Channel avg ${preview.difficulty.toFixed(2)}/5`
+        ? t("Channel avg {value}/5", { value: preview.difficulty.toFixed(2) })
         : preview.difficultySource === "transcript"
-          ? `Transcript ${preview.difficulty.toFixed(2)}/5`
+          ? t("Transcript {value}/5", { value: preview.difficulty.toFixed(2) })
           : `Jiten ${preview.difficulty.toFixed(2)}/5`
       : null;
   const band = difficulty != null ? jlptBandForDifficulty(difficulty) : null;
@@ -85,7 +88,7 @@ export function LinkPreviewStrip({
   function runAnalyze() {
     const trimmed = rawText.trim();
     if (trimmed.length < 15) {
-      toast.error("Paste at least a few lines of Japanese captions or transcript.");
+      toast.error(t("Paste at least a few lines of Japanese captions or transcript."));
       return;
     }
     startAnalyzing(async () => {
@@ -94,12 +97,12 @@ export function LinkPreviewStrip({
         durationSeconds: detectedSeconds ?? currentDurationSeconds ?? undefined,
       });
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(t(res.error));
         return;
       }
       onTranscriptAnalyzed(trimmed, res.data);
       setDrawerOpen(false);
-      toast.success("Transcript analyzed — will attach when you save");
+      toast.success(t("Transcript analyzed — will attach when you save"));
     });
   }
 
@@ -107,7 +110,7 @@ export function LinkPreviewStrip({
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 500_000) {
-      toast.error("Subtitle file must be under 500 KB.");
+      toast.error(t("Subtitle file must be under 500 KB."));
       return;
     }
     setRawText((await file.text()).slice(0, 250_000));
@@ -135,7 +138,7 @@ export function LinkPreviewStrip({
             {loading && <Loader2 className="size-3 shrink-0 animate-spin text-muted-foreground" />}
           </div>
           <p className="truncate text-[11px] text-muted-foreground">
-            {MEDIA_TYPE_META[preview.mediaType].label}
+            {t(MEDIA_TYPE_META[preview.mediaType].label)}
             {preview.channel ? ` · ${preview.channel}` : ""}
             {` · ${SOURCE_LABELS[preview.source]}`}
           </p>
@@ -148,8 +151,8 @@ export function LinkPreviewStrip({
               onClick={() => onUseDuration(detectedSeconds)}
               title={
                 isApplied
-                  ? `Length detected (${formatClock(detectedSeconds)}) and applied`
-                  : `Set duration to ${formatDurationInput(detectedSeconds)}`
+                  ? t("Length detected ({time}) and applied", { time: formatClock(detectedSeconds) })
+                  : t("Set duration to {time}", { time: formatDurationInput(detectedSeconds, t.locale) })
               }
               className={cn(
                 "inline-flex items-center gap-1 rounded-sm border px-2 py-0.5 text-[11px] font-medium tabular-nums transition-colors",
@@ -160,8 +163,8 @@ export function LinkPreviewStrip({
             >
               <Clock className="size-3" />
               <span>{formatClock(detectedSeconds)}</span>
-              {preview.durationSource && <span className="text-dim">({DURATION_SOURCE_LABEL[preview.durationSource]})</span>}
-              {!isApplied && <span className="underline">Use</span>}
+              {preview.durationSource && <span className="text-dim">({t(DURATION_SOURCE_LABEL[preview.durationSource])})</span>}
+              {!isApplied && <span className="underline">{t("length::Use")}</span>}
             </button>
           )}
 
@@ -174,14 +177,14 @@ export function LinkPreviewStrip({
 
           {speechSpeed != null && (
             <span className="inline-flex items-center gap-1 rounded-sm border border-border bg-background px-2 py-0.5 text-[11px] text-muted-foreground tabular-nums">
-              {speechSpeed} mora/min · {speechPaceLabel(speechSpeed)}
+              {t("{n} mora/min", { n: speechSpeed })} · {t(speechPaceLabel(speechSpeed))}
             </span>
           )}
 
           {charCount != null && charCount > 0 && (
             <span className="inline-flex items-center gap-1 rounded-sm border border-border bg-background px-2 py-0.5 text-[11px] text-muted-foreground tabular-nums">
-              {formatNumber(charCount)} chars
-              {kanjiCount != null ? ` · ${formatNumber(kanjiCount)} kanji` : ""}
+              {t("{n} chars", { n: charCount })}
+              {kanjiCount != null ? ` · ${t("kanji::{n} kanji", { n: kanjiCount })}` : ""}
             </span>
           )}
 
@@ -194,7 +197,7 @@ export function LinkPreviewStrip({
               className="h-6 gap-1 px-2 text-[11px]"
             >
               <FileText className="size-3" />
-              {inlineAnalysis || preview.hasTranscriptAnalysis ? "Transcript" : "Analyze captions"}
+              {inlineAnalysis || preview.hasTranscriptAnalysis ? t("Transcript") : t("Analyze captions")}
             </Button>
           )}
         </div>
@@ -203,7 +206,7 @@ export function LinkPreviewStrip({
       {inlineAnalysis && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border/70 pt-2 text-[11px] text-muted-foreground tabular-nums">
           <span>
-            Vocab: <strong className="text-foreground">N5 {inlineAnalysis.jlptBreakdown.n5}%</strong> ·{" "}
+            {t("Vocab:")} <strong className="text-foreground">N5 {inlineAnalysis.jlptBreakdown.n5}%</strong> ·{" "}
             N4 {inlineAnalysis.jlptBreakdown.n4}% · N3 {inlineAnalysis.jlptBreakdown.n3}% ·{" "}
             <strong className="text-foreground">
               N2+ {Math.round((inlineAnalysis.jlptBreakdown.n2 + inlineAnalysis.jlptBreakdown.n1 + inlineAnalysis.jlptBreakdown.beyond) * 10) / 10}%
@@ -211,7 +214,7 @@ export function LinkPreviewStrip({
           </span>
           {inlineAnalysis.grammarHits.length > 0 && (
             <span>
-              Grammar:{" "}
+              {t("Grammar:")}{" "}
               {inlineAnalysis.grammarHits
                 .slice(0, 4)
                 .map((g) => `${g.title} (${g.deckId.toUpperCase()})`)
@@ -225,28 +228,30 @@ export function LinkPreviewStrip({
         <div className="grid gap-2 border-t border-border pt-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-[11px] text-muted-foreground">
-              Paste Japanese captions (<code className="font-mono">.vtt</code>, <code className="font-mono">.srt</code>, or text) to score difficulty &amp; JLPT breakdown before saving:
+              {rich(t("Paste Japanese captions (<c>.vtt</c>, <c>.srt</c>, or text) to score difficulty & JLPT breakdown before saving:"), {
+                c: (c) => <code className="font-mono">{c}</code>,
+              })}
             </span>
             <label className="inline-flex cursor-pointer items-center gap-1 rounded border bg-background px-2 py-0.5 text-[11px] font-medium hover:bg-muted/60">
               <Upload className="size-3" />
               <input type="file" accept=".vtt,.srt,.txt,.xml,.json" onChange={onFile} className="sr-only" />
-              Load .vtt/.srt
+              {t("Load .vtt/.srt")}
             </label>
           </div>
           <Textarea
             value={rawText}
             onChange={(e) => setRawText(e.target.value)}
             rows={3}
-            placeholder="Paste Japanese subtitles or transcript here…"
+            placeholder={t("Paste Japanese subtitles or transcript here…")}
             className="font-mono text-xs"
           />
           <div className="flex items-center justify-end gap-2">
             <Button type="button" size="sm" variant="ghost" onClick={() => setDrawerOpen(false)} className="h-7 text-xs">
-              Cancel
+              {t("Cancel")}
             </Button>
             <Button type="button" size="sm" disabled={analyzing || rawText.trim().length < 15} onClick={runAnalyze} className="h-7 gap-1 text-xs">
               {analyzing ? <Loader2 className="size-3 animate-spin" /> : <Sparkles className="size-3" />}
-              Analyze difficulty
+              {t("Analyze difficulty")}
             </Button>
           </div>
         </div>

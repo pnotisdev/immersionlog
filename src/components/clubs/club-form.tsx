@@ -5,6 +5,7 @@ import { useState, useTransition, type FormEvent } from "react";
 import { toast } from "sonner";
 import { createClub, updateClub, type ClubInput } from "@/actions/clubs";
 import { CLUB_TAGS, type ClubTag, type ClubVisibility } from "@/db/schema";
+import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
 export function ClubForm({ clubId, initial, onDone }: { clubId?: string; initial?: Partial<ClubInput>; onDone?: () => void }) {
+  const tr = useT();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [visibility, setVisibility] = useState<ClubVisibility>(initial?.visibility ?? "public");
@@ -35,10 +37,10 @@ export function ClubForm({ clubId, initial, onDone }: { clubId?: string; initial
     startTransition(async () => {
       const res = clubId ? await updateClub(clubId, payload) : await createClub(payload);
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(tr(res.error));
         return;
       }
-      toast.success(clubId ? "Club updated" : "Club created");
+      toast.success(clubId ? tr("Club updated") : tr("Club created"));
       onDone?.();
       if (!clubId && "data" in res && res.data) router.push(`/clubs/${res.data.id}`);
       router.refresh();
@@ -48,19 +50,19 @@ export function ClubForm({ clubId, initial, onDone }: { clubId?: string; initial
   return (
     <form onSubmit={submit} className="grid gap-4">
       <div className="grid gap-1.5">
-        <Label htmlFor="c-name">Name</Label>
-        <Input id="c-name" name="name" required minLength={2} maxLength={80} defaultValue={initial?.name ?? ""} placeholder="VN Reading Circle" />
+        <Label htmlFor="c-name">{tr("Name")}</Label>
+        <Input id="c-name" name="name" required minLength={2} maxLength={80} defaultValue={initial?.name ?? ""} placeholder={tr("VN Reading Circle")} />
       </div>
       <div className="grid gap-1.5">
-        <Label htmlFor="c-desc">Description</Label>
-        <Textarea id="c-desc" name="description" rows={3} maxLength={1000} defaultValue={initial?.description ?? ""} placeholder="Who is this for, what do you read/watch, how competitive is it?" />
+        <Label htmlFor="c-desc">{tr("Description")}</Label>
+        <Textarea id="c-desc" name="description" rows={3} maxLength={1000} defaultValue={initial?.description ?? ""} placeholder={tr("Who is this for, what do you read/watch, how competitive is it?")} />
       </div>
       <div className="grid gap-1.5">
-        <Label htmlFor="c-cover">Cover image URL (optional)</Label>
+        <Label htmlFor="c-cover">{tr("Cover image URL (optional)")}</Label>
         <Input id="c-cover" name="coverUrl" type="url" defaultValue={initial?.coverUrl ?? ""} placeholder="https://…" />
       </div>
       <div className="grid gap-1.5">
-        <Label htmlFor="c-discord">Discord webhook URL (optional)</Label>
+        <Label htmlFor="c-discord">{tr("Discord webhook URL (optional)")}</Label>
         <Input
           id="c-discord"
           name="discordWebhookUrl"
@@ -68,11 +70,11 @@ export function ClubForm({ clubId, initial, onDone }: { clubId?: string; initial
           defaultValue={initial?.discordWebhookUrl ?? ""}
           placeholder="https://discord.com/api/webhooks/…"
         />
-        <p className="text-xs text-muted-foreground">Auto-posts weekly standings and new club picks to your Discord channel.</p>
+        <p className="text-xs text-muted-foreground">{tr("Auto-posts weekly standings and new club picks to your Discord channel.")}</p>
       </div>
 
       <div className="grid gap-1.5">
-        <Label>Visibility</Label>
+        <Label>{tr("Visibility")}</Label>
         <div className="grid grid-cols-2 gap-2">
           {(["public", "private"] as const).map((v) => (
             <button
@@ -82,14 +84,14 @@ export function ClubForm({ clubId, initial, onDone }: { clubId?: string; initial
               className={cn("rounded-lg border p-3 text-left text-sm", visibility === v ? "border-foreground bg-muted" : "hover:bg-muted/50")}
             >
               <div className="font-medium capitalize">{v}</div>
-              <div className="text-xs text-muted-foreground">{v === "public" ? "Listed in Clubs; anyone can join." : "Hidden; members join with a code."}</div>
+              <div className="text-xs text-muted-foreground">{v === "public" ? tr("Listed in Clubs; anyone can join.") : tr("Hidden; members join with a code.")}</div>
             </button>
           ))}
         </div>
       </div>
 
       <div className="grid gap-1.5">
-        <Label>Tags (up to 6)</Label>
+        <Label>{tr("Tags (up to 6)")}</Label>
         <div className="flex flex-wrap gap-1.5">
           {CLUB_TAGS.map((t) => (
             <button
@@ -110,11 +112,11 @@ export function ClubForm({ clubId, initial, onDone }: { clubId?: string; initial
       <div className="flex justify-end gap-2">
         {onDone && (
           <Button type="button" variant="ghost" onClick={onDone} disabled={pending}>
-            Cancel
+            {tr("Cancel")}
           </Button>
         )}
         <Button type="submit" disabled={pending}>
-          {pending ? "Saving…" : clubId ? "Save changes" : "Create club"}
+          {pending ? tr("Saving…") : clubId ? tr("Save changes") : tr("Create club")}
         </Button>
       </div>
     </form>

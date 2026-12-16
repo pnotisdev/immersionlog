@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import { useState, useSyncExternalStore, useTransition, type FormEvent } from "react";
 import { Download, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { useT } from "@/lib/i18n/client";
+import { rich } from "@/lib/i18n/rich";
 import { authClient } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
 import {
@@ -56,6 +58,7 @@ function readLastBackup(): string | null {
 
 /** Downloads the signed-in user's own data as a JSON file. */
 export function ExportDataButton() {
+  const t = useT();
   const [pending, setPending] = useState(false);
   const lastBackup = useSyncExternalStore(subscribeLastBackup, readLastBackup, () => null);
 
@@ -63,7 +66,7 @@ export function ExportDataButton() {
     setPending(true);
     try {
       if (!(await downloadFile("/api/account/export", "immersionlog-export.json"))) {
-        toast.error("Could not export your data");
+        toast.error(t("Could not export your data"));
       } else {
         const now = new Date().toISOString();
         try {
@@ -74,7 +77,7 @@ export function ExportDataButton() {
         }
       }
     } catch {
-      toast.error("Could not export your data");
+      toast.error(t("Could not export your data"));
     } finally {
       setPending(false);
     }
@@ -84,11 +87,11 @@ export function ExportDataButton() {
     <div className="grid gap-1.5">
       <Button type="button" variant="outline" onClick={download} disabled={pending}>
         {pending ? <Loader2 className="animate-spin" /> : <Download />}
-        {pending ? "Preparing…" : "Download full backup (JSON)"}
+        {pending ? t("Preparing…") : t("Download full backup (JSON)")}
       </Button>
       {lastBackup && (
         <p className="text-xs text-dim">
-          Last local backup on this browser: {new Date(lastBackup).toLocaleDateString("en", { year: "numeric", month: "short", day: "numeric" })}
+          {t("Last local backup on this browser: {x}", { x: new Date(lastBackup).toLocaleDateString(t.locale, { year: "numeric", month: "short", day: "numeric" }) })}
         </p>
       )}
     </div>
@@ -103,14 +106,15 @@ const CSV_EXPORTS = [
 
 /** One CSV per category, same download mechanics as ExportDataButton — see src/lib/csv.ts for the format. */
 export function CsvExportButtons() {
+  const t = useT();
   const [pending, setPending] = useState<string | null>(null);
 
   async function download(key: string, url: string, filename: string) {
     setPending(key);
     try {
-      if (!(await downloadFile(url, filename))) toast.error("Could not export that file");
+      if (!(await downloadFile(url, filename))) toast.error(t("Could not export that file"));
     } catch {
-      toast.error("Could not export that file");
+      toast.error(t("Could not export that file"));
     } finally {
       setPending(null);
     }
@@ -128,7 +132,7 @@ export function CsvExportButtons() {
           disabled={pending !== null}
         >
           {pending === e.key ? <Loader2 className="animate-spin" /> : <Download />}
-          {e.label}
+          {t(e.label)}
         </Button>
       ))}
     </div>
@@ -139,6 +143,7 @@ const CONFIRM_PHRASE = "DELETE";
 
 /** Confirm-before-destructive-action dialog: requires the account password and typing DELETE. */
 export function DeleteAccountDialog({ hasPassword = true }: { hasPassword?: boolean }) {
+  const t = useT();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [confirmText, setConfirmText] = useState("");
@@ -148,7 +153,7 @@ export function DeleteAccountDialog({ hasPassword = true }: { hasPassword?: bool
     e.preventDefault();
     const password = String(new FormData(e.currentTarget).get("password") ?? "");
     if (confirmText !== CONFIRM_PHRASE) {
-      toast.error(`Type ${CONFIRM_PHRASE} to confirm`);
+      toast.error(t("Type {CONFIRMPHRASE} to confirm", { CONFIRMPHRASE: CONFIRM_PHRASE }));
       return;
     }
     startTransition(async () => {
@@ -156,10 +161,10 @@ export function DeleteAccountDialog({ hasPassword = true }: { hasPassword?: bool
       // being fresh, so they may need to sign in again if it's older than a day.
       const res = await authClient.deleteUser(hasPassword ? { password } : {});
       if (res.error) {
-        toast.error(res.error.message ?? "Could not delete account");
+        toast.error(t(res.error.message ?? "Could not delete account"));
         return;
       }
-      toast.success("Your account has been deleted");
+      toast.success(t("Your account has been deleted"));
       setOpen(false);
       router.push("/");
       router.refresh();
@@ -174,26 +179,26 @@ export function DeleteAccountDialog({ hasPassword = true }: { hasPassword?: bool
         if (!next) setConfirmText("");
       }}
     >
-      <DialogTrigger render={<Button type="button" variant="destructive" />}>Delete my account</DialogTrigger>
+      <DialogTrigger render={<Button type="button" variant="destructive" />}>{t("Delete my account")}</DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Delete your account</DialogTitle>
+          <DialogTitle>{t("Delete your account")}</DialogTitle>
           <DialogDescription>
-            This permanently deletes your profile, immersion sessions, library, goals, follows and club memberships.
-            This cannot be undone. If you own a club with other members, ownership is transferred to the
-            longest-standing member instead of deleting the club for everyone.
+            {t("This permanently deletes your profile, immersion sessions, library, goals, follows and club memberships. This cannot be undone. If you own a club with other members, ownership is transferred to the longest-standing member instead of deleting the club for everyone.")}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="grid gap-3">
           {hasPassword && (
             <div className="grid gap-1.5">
-              <Label htmlFor="delete-password">Current password</Label>
+              <Label htmlFor="delete-password">{t("Current password")}</Label>
               <Input id="delete-password" name="password" type="password" autoComplete="current-password" required />
             </div>
           )}
           <div className="grid gap-1.5">
             <Label htmlFor="delete-confirm">
-              Type <span className="font-mono font-semibold">{CONFIRM_PHRASE}</span> to confirm
+              {rich(t("Type <s>{CONFIRMPHRASE}</s> to confirm", { CONFIRMPHRASE: CONFIRM_PHRASE }), {
+                s: (c) => <span className="font-mono font-semibold">{c}</span>,
+              })}
             </Label>
             <Input
               id="delete-confirm"
@@ -205,7 +210,7 @@ export function DeleteAccountDialog({ hasPassword = true }: { hasPassword?: bool
           </div>
           <DialogFooter showCloseButton>
             <Button type="submit" variant="destructive" disabled={pending || confirmText !== CONFIRM_PHRASE}>
-              {pending ? "Deleting…" : "Permanently delete my account"}
+              {pending ? t("Deleting…") : t("Permanently delete my account")}
             </Button>
           </DialogFooter>
         </form>

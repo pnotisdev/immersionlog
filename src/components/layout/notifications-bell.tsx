@@ -5,7 +5,8 @@ import { useState, useTransition } from "react";
 import { Bell, BellOff, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { markNotificationsRead, setSrsNudgesEnabled } from "@/actions/notifications";
-import { pluralize } from "@/lib/format";
+import type { Translate } from "@/lib/i18n";
+import { useT } from "@/lib/i18n/client";
 import type { NotificationsBundle } from "@/lib/notification-queries";
 import { Avatar } from "@/components/ranking/avatar";
 import {
@@ -16,13 +17,13 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-function relativeTime(iso: string): string {
+function relativeTime(iso: string, t: Translate): string {
   const diffMin = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60_000));
-  if (diffMin < 1) return "just now";
-  if (diffMin < 60) return `${diffMin}m`;
+  if (diffMin < 1) return t("just now");
+  if (diffMin < 60) return t("{n}m", { n: diffMin });
   const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h`;
-  return `${Math.floor(diffHr / 24)}d`;
+  if (diffHr < 24) return t("{n}h", { n: diffHr });
+  return t("{n}d", { n: Math.floor(diffHr / 24) });
 }
 
 export function NotificationsBell({
@@ -32,6 +33,7 @@ export function NotificationsBell({
   initial: NotificationsBundle;
   align?: "start" | "end";
 }) {
+  const t = useT();
   const [unread, setUnread] = useState(initial.unreadCount);
   const [nudgesEnabled, setNudgesEnabled] = useState(initial.srsNudgesEnabled);
   const [pending, startTransition] = useTransition();
@@ -56,17 +58,17 @@ export function NotificationsBell({
       const res = await setSrsNudgesEnabled(next);
       if (!res.ok) {
         setNudgesEnabled(!next);
-        toast.error(res.error);
+        toast.error(t(res.error));
       }
     });
   }
 
   const label =
     unread > 0
-      ? `Notifications (${unread} unread)`
+      ? t("Notifications ({n} unread)", { n: unread })
       : totalDue > 0
-        ? `Notifications (${totalDue} SRS reviews due)`
-        : "Notifications";
+        ? t("Notifications ({n} SRS reviews due)", { n: totalDue })
+        : t("Notifications");
 
   return (
     <DropdownMenu onOpenChange={onOpenChange}>
@@ -94,9 +96,9 @@ export function NotificationsBell({
       </DropdownMenuTrigger>
       <DropdownMenuContent align={align} className="w-80 max-w-[calc(100vw-1rem)]">
         <div className="flex items-center justify-between px-2 py-1.5 text-xs font-medium text-muted-foreground">
-          <span>Notifications</span>
+          <span>{t("Notifications")}</span>
           <Link href="/community" className="text-xs font-normal text-primary hover:underline">
-            Community
+            {t("Community")}
           </Link>
         </div>
         <DropdownMenuSeparator />
@@ -105,7 +107,7 @@ export function NotificationsBell({
           <>
             <div className="grid gap-1.5 bg-accent/35 px-2.5 py-2">
               <p className="flex items-center gap-1.5 text-[11px] font-medium text-foreground">
-                <Sparkles className="size-3 text-amber-500" /> Reviews due
+                <Sparkles className="size-3 text-amber-500" /> {t("Reviews due")}
               </p>
               <div className="flex flex-wrap gap-1.5">
                 {dueGrammar > 0 && (
@@ -113,7 +115,7 @@ export function NotificationsBell({
                     href="/grammar/review"
                     className="inline-flex h-6 items-center rounded bg-primary px-2 text-[11px] font-medium text-primary-foreground hover:opacity-90"
                   >
-                    {pluralize(dueGrammar, "grammar")}
+                    {t("{n} grammar", { n: dueGrammar })}
                   </Link>
                 )}
                 {dueKanji > 0 && (
@@ -121,7 +123,7 @@ export function NotificationsBell({
                     href="/kanji/review"
                     className="inline-flex h-6 items-center rounded border border-border bg-background px-2 text-[11px] font-medium text-foreground hover:bg-muted"
                   >
-                    {pluralize(dueKanji, "kanji", "kanji")}
+                    {t("{n} kanji", { n: dueKanji })}
                   </Link>
                 )}
               </div>
@@ -132,7 +134,7 @@ export function NotificationsBell({
 
         {initial.items.length === 0 ? (
           <p className="px-3 py-6 text-center text-xs text-muted-foreground">
-            No recent activity yet. Follows, replies, club updates and difficulty votes show up here.
+            {t("No recent activity yet. Follows, replies, club updates and difficulty votes show up here.")}
           </p>
         ) : (
           <div className="max-h-80 overflow-y-auto">
@@ -140,10 +142,11 @@ export function NotificationsBell({
               <DropdownMenuItem key={n.id} render={<Link href={n.href} />} className="flex items-start gap-2.5 py-2">
                 <Avatar name={n.actorName} image={n.actorImage} size="xs" className="mt-0.5 shrink-0" />
                 <div className="min-w-0 flex-1 text-xs leading-snug">
-                  <span className="font-medium text-foreground">{n.actorName}</span>{" "}
-                  <span className="text-muted-foreground">{n.text}</span>
+                  <span className="font-medium text-foreground">{n.actorName}</span>
+                  {t.locale === "ja" ? "" : " "}
+                  <span className="text-muted-foreground">{t(n.text)}</span>
                 </div>
-                <span className="shrink-0 text-[11px] text-dim tabular-nums">{relativeTime(n.createdAt)}</span>
+                <span className="shrink-0 text-[11px] text-dim tabular-nums">{relativeTime(n.createdAt, t)}</span>
               </DropdownMenuItem>
             ))}
           </div>
@@ -158,10 +161,10 @@ export function NotificationsBell({
             className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
           >
             <BellOff className="size-3" />
-            <span>{nudgesEnabled ? "SRS nudges: On" : "SRS nudges: Off"}</span>
+            <span>{nudgesEnabled ? t("SRS nudges: On") : t("SRS nudges: Off")}</span>
           </button>
           <Link href="/settings" className="text-[11px] text-dim hover:text-foreground">
-            Settings
+            {t("Settings")}
           </Link>
         </div>
       </DropdownMenuContent>

@@ -40,12 +40,16 @@ function shiftNow(preset: RangePreset, now: Date, offset: number): Date {
 const utc = (key: string) => new Date(`${key}T00:00:00Z`);
 
 /** "Nov 3 – 9", "Oct 27 – Nov 2", "Dec 29, 2025 – Jan 4, 2026" for an inclusive pair of day keys. */
-export function formatKeyRange(fromKey: string, toKey: string, nowKey: string): string {
+export function formatKeyRange(fromKey: string, toKey: string, nowKey: string, locale: "en" | "ja" = "en"): string {
   const sameYear = fromKey.slice(0, 4) === toKey.slice(0, 4);
   const showYear = !sameYear || fromKey.slice(0, 4) !== nowKey.slice(0, 4);
-  const md = new Intl.DateTimeFormat("en", { timeZone: "UTC", month: "short", day: "numeric" });
-  const mdy = new Intl.DateTimeFormat("en", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
+  const md = new Intl.DateTimeFormat(locale, { timeZone: "UTC", month: "short", day: "numeric" });
+  const mdy = new Intl.DateTimeFormat(locale, { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
   if (fromKey === toKey) return (showYear ? mdy : md).format(utc(fromKey));
+  if (locale === "ja") {
+    const to = fromKey.slice(0, 7) === toKey.slice(0, 7) ? `${Number(toKey.slice(8))}日` : (sameYear ? md : mdy).format(utc(toKey));
+    return `${(showYear ? mdy : md).format(utc(fromKey))}～${to}`;
+  }
   const left = (sameYear ? md : mdy).format(utc(fromKey));
   const right =
     fromKey.slice(0, 7) === toKey.slice(0, 7) && sameYear
@@ -54,17 +58,17 @@ export function formatKeyRange(fromKey: string, toKey: string, nowKey: string): 
   return `${left} – ${right}`;
 }
 
-function shiftedLabel(preset: RangePreset, offset: number, range: DateRange, tz: string, now: Date): string {
+function shiftedLabel(preset: RangePreset, offset: number, range: DateRange, tz: string, now: Date, locale: "en" | "ja"): string {
   const fromKey = dayKey(range.from, tz);
   const lastKey = dayKey(new Date(range.to.getTime() - 1), tz);
   const nowKey = dayKey(now, tz);
   if (preset === "today" && offset === -1) return "Yesterday";
   if (preset === "week" && offset === -1) return "Last week";
   if (preset === "month") {
-    return new Intl.DateTimeFormat("en", { timeZone: "UTC", month: "long", year: "numeric" }).format(utc(fromKey));
+    return new Intl.DateTimeFormat(locale, { timeZone: "UTC", month: "long", year: "numeric" }).format(utc(fromKey));
   }
-  if (preset === "year") return fromKey.slice(0, 4);
-  return formatKeyRange(fromKey, lastKey, nowKey);
+  if (preset === "year") return locale === "ja" ? `${fromKey.slice(0, 4)}年` : fromKey.slice(0, 4);
+  return formatKeyRange(fromKey, lastKey, nowKey, locale);
 }
 
 /** Resolve ?range=…&from=…&to=…&offset=… search params into concrete instants. Defaults to `fallback`. */
@@ -73,6 +77,8 @@ export function resolveRange(
   tz: string,
   fallback: RangePreset = "week",
   now = new Date(),
+  /** Dates in the label follow it; the fixed ones ("This week") are translated where they show. */
+  locale: "en" | "ja" = "en",
 ): ResolvedRange {
   if (params.range === "custom" && params.from && params.to && DATE_RE.test(params.from) && DATE_RE.test(params.to)) {
     const from = dayStart(params.from, tz);
@@ -82,7 +88,7 @@ export function resolveRange(
         preset: "custom",
         from,
         to,
-        label: formatKeyRange(params.from, params.to, dayKey(now, tz)),
+        label: formatKeyRange(params.from, params.to, dayKey(now, tz), locale),
         fromKey: params.from,
         toKey: params.to,
         offset: 0,
@@ -98,7 +104,7 @@ export function resolveRange(
   return {
     preset,
     ...range,
-    label: offset === 0 ? range.label : shiftedLabel(preset, offset, range, tz, now),
+    label: offset === 0 ? range.label : shiftedLabel(preset, offset, range, tz, now, locale),
     offset,
     steppable,
   };

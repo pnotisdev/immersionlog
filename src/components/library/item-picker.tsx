@@ -5,7 +5,8 @@ import { Search } from "lucide-react";
 import { toast } from "sonner";
 import { addFromSearch } from "@/actions/library";
 import { type MediaType } from "@/db/schema";
-import { effectiveSearchSource, MEDIA_TYPE_META, PICKABLE_MEDIA_TYPES, resolveOtherType, SOURCE_LABELS, STATUS_LABELS, UNIT_LABELS } from "@/lib/media";
+import { useT } from "@/lib/i18n/client";
+import { effectiveSearchSource, MEDIA_TYPE_META, PICKABLE_MEDIA_TYPES, resolveOtherType, SOURCE_LABELS, STATUS_LABELS } from "@/lib/media";
 import type { SearchResult } from "@/lib/sources";
 import { useMediaSearch } from "@/lib/use-media-search";
 import { Input } from "@/components/ui/input";
@@ -17,7 +18,6 @@ import type { LibraryPick } from "./types";
 export const NO_ITEM = "__none__";
 
 const STATUS_ORDER = ["active", "paused", "planning", "finished", "dropped"] as const;
-const TYPE_LABELS: Record<string, string> = Object.fromEntries(PICKABLE_MEDIA_TYPES.map((t) => [t, MEDIA_TYPE_META[t].label]));
 
 export interface PickerValue {
   mediaItemId: string | null;
@@ -49,6 +49,8 @@ export function ItemPicker({
   /** For a caller whose own heading already says what this is (the dashboard timer bar). */
   hideLabel?: boolean;
 }) {
+  const t = useT();
+  const typeLabels: Record<string, string> = Object.fromEntries(PICKABLE_MEDIA_TYPES.map((type) => [type, t(MEDIA_TYPE_META[type].label)]));
   const [pending, startTransition] = useTransition();
   // Titles added via search this session — the Select needs a label for them even
   // though the `entries` prop (fetched once, server-side) doesn't know about them yet.
@@ -57,7 +59,7 @@ export function ItemPicker({
   const grouped = STATUS_ORDER.map((s) => ({ status: s, items: entries.filter((e) => e.status === s) })).filter(
     (g) => g.items.length > 0,
   );
-  const itemLabels: Record<string, string> = { [NO_ITEM]: "Something not in my library…", ...addedLabels };
+  const itemLabels: Record<string, string> = { [NO_ITEM]: t("Something not in my library…"), ...addedLabels };
   for (const e of entries) itemLabels[e.mediaItemId] = e.title;
 
   const isOther = value.mediaType === "other" || value.mediaType === "other_reading" || value.mediaType === "other_listening";
@@ -74,7 +76,7 @@ export function ItemPicker({
     startTransition(async () => {
       const res = await addFromSearch(r, "active");
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(t(res.error));
         return;
       }
       setAddedLabels((m) => ({ ...m, [res.data.mediaItemId]: r.title }));
@@ -86,7 +88,7 @@ export function ItemPicker({
     <div className="grid gap-3">
       <div className="grid gap-1.5">
         <Label htmlFor={`${idPrefix}-item`} className={hideLabel ? "sr-only" : undefined}>
-          Title
+          {t("Title")}
         </Label>
         <Select
           items={itemLabels}
@@ -101,17 +103,17 @@ export function ItemPicker({
           }}
         >
           <SelectTrigger id={`${idPrefix}-item`} className="w-full">
-            <SelectValue placeholder="Pick from your library" />
+            <SelectValue placeholder={t("Pick from your library")} />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={NO_ITEM}>Something not in my library…</SelectItem>
+            <SelectItem value={NO_ITEM}>{t("Something not in my library…")}</SelectItem>
             {grouped.map((g) => (
               <SelectGroup key={g.status}>
-                <SelectLabel>{STATUS_LABELS[g.status]}</SelectLabel>
+                <SelectLabel>{t(STATUS_LABELS[g.status])}</SelectLabel>
                 {g.items.map((e) => (
                   <SelectItem key={e.mediaItemId} value={e.mediaItemId}>
                     <span className="truncate">{e.title}</span>
-                    <span className="ml-1 text-xs text-muted-foreground">· {MEDIA_TYPE_META[e.type].label}</span>
+                    <span className="ml-1 text-xs text-muted-foreground">· {t(MEDIA_TYPE_META[e.type].label)}</span>
                   </SelectItem>
                 ))}
               </SelectGroup>
@@ -124,9 +126,9 @@ export function ItemPicker({
         <div className="grid gap-3">
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] gap-3">
             <div className="grid gap-1.5">
-              <Label htmlFor={`${idPrefix}-type`}>Type</Label>
+              <Label htmlFor={`${idPrefix}-type`}>{t("Type")}</Label>
               <Select
-                items={TYPE_LABELS}
+                items={typeLabels}
                 value={isOther ? "other" : value.mediaType}
                 onValueChange={(v) => onChange({ ...value, mediaType: v === "other" ? "other_reading" : (v as MediaType) })}
               >
@@ -134,29 +136,23 @@ export function ItemPicker({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {PICKABLE_MEDIA_TYPES.map((t) => (
-                    <SelectItem key={t} value={t}>
-                      {MEDIA_TYPE_META[t].label}
+                  {PICKABLE_MEDIA_TYPES.map((type) => (
+                    <SelectItem key={type} value={type}>
+                      {typeLabels[type]}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
             <div className="grid gap-1.5">
-              <Label htmlFor={`${idPrefix}-label`}>{searchable ? "Search or type a label" : linkable ? "Link or label" : "Label"}</Label>
+              <Label htmlFor={`${idPrefix}-label`}>{searchable ? t("Search or type a label") : linkable ? t("Link or label") : t("Label")}</Label>
               <div className="relative">
                 {searchable && (
                   <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
                 )}
                 <Input
                   id={`${idPrefix}-label`}
-                  placeholder={
-                    searchable
-                      ? `Search ${SOURCE_LABELS[searchSource]} or paste a link…`
-                      : linkable
-                        ? "Paste a link, or type a label"
-                        : "e.g. Tutor session, NHK Easy"
-                  }
+                  placeholder={searchable ? t("Search {source} or paste a link…", { source: SOURCE_LABELS[searchSource] }) : linkable ? t("Paste a link, or type a label") : t("e.g. Tutor session, NHK Easy")}
                   value={value.label}
                   onChange={(e) => onChange({ ...value, label: e.target.value })}
                   maxLength={200}
@@ -168,7 +164,7 @@ export function ItemPicker({
 
           {isOther && (
             <div className="grid gap-1.5">
-              <Label id={`${idPrefix}-group-label`}>Counts as</Label>
+              <Label id={`${idPrefix}-group-label`}>{t("Counts as")}</Label>
               <div role="radiogroup" aria-labelledby={`${idPrefix}-group-label`} className="grid grid-cols-2 gap-1 rounded-md border p-1">
                 {(["reading", "listening"] as const).map((g) => {
                   const active = MEDIA_TYPE_META[value.mediaType].group === g;
@@ -181,7 +177,7 @@ export function ItemPicker({
                       onClick={() => onChange({ ...value, mediaType: resolveOtherType("other", g) })}
                       className={`rounded-sm px-3 py-1.5 text-sm transition-colors ${active ? "bg-primary text-primary-foreground" : "hover:bg-muted/50"}`}
                     >
-                      {g === "reading" ? "Reading" : "Listening"}
+                      {g === "reading" ? t("Reading") : t("Listening")}
                     </button>
                   );
                 })}
@@ -206,11 +202,11 @@ export function ItemPicker({
 
           {searchable && !isLink && query.length >= 2 && (
             <div className="grid gap-1">
-              {loading && <p className="px-1.5 text-sm text-muted-foreground">Searching…</p>}
-              {warning && <p className="px-1.5 text-sm text-muted-foreground">{warning}</p>}
+              {loading && <p className="px-1.5 text-sm text-muted-foreground">{t("Searching…")}</p>}
+              {warning && <p className="px-1.5 text-sm text-muted-foreground">{t(warning)}</p>}
               {!loading && !warning && results.length === 0 && (
                 <p className="px-1.5 text-sm text-muted-foreground">
-                  No results — “{query}” will be logged as a one-off label instead.
+                  {t("No results — “{query}” will be logged as a one-off label instead.", { query })}
                 </p>
               )}
               {results.length > 0 && (
@@ -232,7 +228,7 @@ export function ItemPicker({
                         <div className="min-w-0 flex-1">
                           <div className="truncate text-sm font-medium">{r.title}</div>
                           <div className="truncate text-xs text-muted-foreground">
-                            {[r.titleNative, r.year, r.totalAmount && r.totalUnit ? `${r.totalAmount} ${UNIT_LABELS[r.totalUnit]}` : null]
+                            {[r.titleNative, r.year, r.totalAmount && r.totalUnit ? t.amount(r.totalAmount, r.totalUnit) : null]
                               .filter(Boolean)
                               .join(" · ")}
                           </div>

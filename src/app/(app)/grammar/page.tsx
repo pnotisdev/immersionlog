@@ -1,5 +1,7 @@
+import type { Metadata } from "next";
 import Link from "next/link";
-import { formatDueIn, pluralize } from "@/lib/format";
+import { getT } from "@/lib/i18n/server";
+import { rich } from "@/lib/i18n/rich";
 import { DECKS } from "@/lib/grammar/decks";
 import { getGrammarOverview } from "@/lib/grammar-queries";
 import { requireUser } from "@/lib/session";
@@ -11,36 +13,39 @@ import { GrammarSettingsDialog } from "@/components/grammar/settings-dialog";
 import { DeckCard } from "@/components/grammar/deck-card";
 import { Button } from "@/components/ui/button";
 
-export const metadata = { title: "Grammar" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT())("Grammar") };
+}
 
 export default async function GrammarPage() {
+  const t = await getT();
   const user = await requireUser();
   const tz = user.timezone ?? "UTC";
   const now = new Date();
   const o = await getGrammarOverview(user.id, tz, now);
   const next24 = o.hours.reduce((a, h) => a + h.count, 0);
-  const clock = new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit", timeZone: tz });
+  const clock = new Intl.DateTimeFormat(t.locale, { hour: "numeric", minute: "2-digit", timeZone: tz });
 
   return (
     <div className="grid gap-6">
       <PageHeader
-        title="Grammar"
-        description="Grammar points on a review schedule, one sentence at a time"
+        title={t("Grammar")}
+        description={t("Grammar points on a review schedule, one sentence at a time")}
         actions={
           <>
             <GrammarSettingsDialog initial={o.settings} />
             {o.newAvailable > 0 && (
               <Button variant={o.dueNow > 0 ? "outline" : "default"} size="lg" nativeButton={false} render={<Link href="/grammar/learn" />}>
-                Learn new ({o.newAvailable})
+                {t("Learn new ({newAvailable})", { newAvailable: o.newAvailable })}
               </Button>
             )}
             {o.dueNow > 0 ? (
               <Button size="lg" nativeButton={false} render={<Link href="/grammar/review" />}>
-                Start reviews ({o.dueNow})
+                {t("Start reviews ({dueNow})", { dueNow: o.dueNow })}
               </Button>
             ) : (
               <Button size="lg" variant="outline" disabled>
-                No reviews due
+                {t("No reviews due")}
               </Button>
             )}
           </>
@@ -49,20 +54,20 @@ export default async function GrammarPage() {
 
       {o.learnedCount === 0 && (
         <p className="text-meta text-muted-foreground">
-          Learn a few points a day, answer one sentence for each, and they come back for review at growing gaps. Pick any level below.
+          {t("Learn a few points a day, answer one sentence for each, and they come back for review at growing gaps. Pick any level below.")}
         </p>
       )}
 
       <StatStrip
         stats={[
-          { label: "Due now", value: o.dueNow, hero: true, hint: o.dueNow === 0 && o.nextDueAt ? `next ${formatDueIn(o.nextDueAt, now)}` : undefined },
-          { label: "Due today", value: o.dueToday, hint: o.days[1] ? `${o.days[1].count} tomorrow` : undefined },
+          { label: t("Due now"), value: o.dueNow, hero: true, hint: o.dueNow === 0 && o.nextDueAt ? t("next {x}", { x: t.dueIn(o.nextDueAt, now) }) : undefined },
+          { label: t("Due today"), value: o.dueToday, hint: o.days[1] ? t("{count} tomorrow", { count: o.days[1].count }) : undefined },
           {
-            label: "New today",
+            label: t("New today"),
             value: o.newAvailable,
-            hint: o.newLeft === 0 ? "every point learned" : `${o.unlockedToday} of ${o.settings.dailyNewLimit} learned`,
+            hint: o.newLeft === 0 ? t("every point learned") : t("{unlockedToday} of {dailyNewLimit} learned", { unlockedToday: o.unlockedToday, dailyNewLimit: o.settings.dailyNewLimit }),
           },
-          { label: "Learned", value: o.learnedCount, hint: `${o.newLeft} to go` },
+          { label: t("Learned"), value: o.learnedCount, hint: t("{newLeft} to go", { newLeft: o.newLeft }) },
         ]}
       />
 
@@ -75,44 +80,42 @@ export default async function GrammarPage() {
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface px-4 py-3">
         <p className="text-sm text-muted-foreground">
-          <span className="font-medium text-foreground">Contrasts.</span> あげる or くれる? は or が? Drill the pairs that get mixed up.
+          {rich(t("<s>Contrasts.</s> あげる or くれる? は or が? Drill the pairs that get mixed up."), {
+            s: (c) => <span className="font-medium text-foreground">{c}</span>,
+          })}
         </p>
         <Button size="sm" variant="outline" nativeButton={false} render={<Link href="/grammar/contrast" />}>
-          Practice contrasts
+          {t("Practice contrasts")}
         </Button>
       </div>
 
       {o.weakCount > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface px-4 py-3">
           <p className="text-sm text-muted-foreground">
-            <span className="font-medium text-foreground">{pluralize(o.weakCount, "trouble spot")}.</span> Points you keep missing. Practice them
-            now without touching your schedule.
+            {rich(t("<s>{n} trouble spot.</s> Points you keep missing. Practice them now without touching your schedule.|<s>{n} trouble spots.</s> Points you keep missing. Practice them now without touching your schedule.", { n: o.weakCount }), {
+              s: (c) => <span className="font-medium text-foreground">{c}</span>,
+            })}
           </p>
           <Button size="sm" variant="outline" nativeButton={false} render={<Link href="/grammar/practice" prefetch={false} />}>
-            Practice trouble spots
+            {t("Practice trouble spots")}
           </Button>
         </div>
       )}
 
       <Panel
-        title="Next 24 hours"
-        description={
-          next24 > 0 ? (
+        title={t("Next 24 hours")}
+        description={next24 > 0 ? (
             <>
-              {pluralize(next24, "review")} coming up
-              {o.nextDueAt && <> · next at {clock.format(o.nextDueAt)}</>}
+              {t("{n} review coming up|{n} reviews coming up", { n: next24 })}
+              {o.nextDueAt && <>{" "}{t("· next at {date}", { date: clock.format(o.nextDueAt) })}</>}
             </>
-          ) : (
-            "Nothing new comes due in the next day"
-          )
-        }
+          ) : (t("Nothing new comes due in the next day"))}
       >
         <ForecastBars hours={o.hours} />
       </Panel>
 
       <p className="text-micro text-dim">
-        Grammar reviews are study, not immersion: they don&apos;t log time or earn XP, which stays a measure of hours spent in
-        real Japanese.
+        {t("Grammar reviews are study, not immersion: they don't log time or earn XP, which stays a measure of hours spent in real Japanese.")}
       </p>
     </div>
   );

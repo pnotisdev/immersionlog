@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { submitKanjiReview, type KanjiReviewOutcome } from "@/actions/kanji";
+import { useT } from "@/lib/i18n/client";
 import { checkPrompt } from "@/lib/kanji/check";
 import { displayReading, promptsFor, type Kanji, type PromptKind } from "@/lib/kanji/readings";
 import { retryPosition, stageLabel } from "@/lib/grammar/srs";
@@ -49,6 +50,7 @@ export function KanjiQuiz({
   submit: boolean;
   onDone: (stats: { cards: number; firstTryRight: number }) => void;
 }) {
+  const t = useT();
   const [queue, setQueue] = useState<Card[]>(() => kanji.map((k) => ({ k, retry: false })));
   const [i, setI] = useState(0);
   const [phase, setPhase] = useState<Phase>({ kind: "ask", step: 0, answers: {}, missed: [] });
@@ -121,8 +123,7 @@ export function KanjiQuiz({
   return (
     <div className="mx-auto grid w-full max-w-md gap-6 py-4 text-center">
       <p className="text-meta text-dim tabular-nums" aria-live="polite">
-        {Math.min(i + 1, queue.length)} of {queue.length}
-        {card.retry && " · another go"}
+        {t("{current} of {n}", { current: Math.min(i + 1, queue.length), n: queue.length })}{card.retry && ` · ${t("another go")}`}
       </p>
       <div lang="ja" className="text-[7rem] leading-none font-medium text-foreground sm:text-[8rem]">
         {card.k.c}
@@ -131,29 +132,29 @@ export function KanjiQuiz({
       {phase.kind === "ask" && kind && (
         <form onSubmit={answer} className="grid gap-3">
           <div>
-            <p className="section-label">{LABEL[kind]}</p>
-            <p className="mt-0.5 text-micro text-dim">{HINT[kind]}</p>
+            <p className="section-label">{t(LABEL[kind])}</p>
+            <p className="mt-0.5 text-micro text-dim">{t(HINT[kind])}</p>
           </div>
           {kind === "meaning" ? (
             <Input
               ref={inputRef}
               value={value}
               onChange={(e) => setValue(e.target.value)}
-              aria-label="Meaning"
+              aria-label={t("Meaning")}
               autoComplete="off"
               autoCapitalize="off"
               autoCorrect="off"
               spellCheck={false}
               enterKeyHint="send"
-              placeholder="type the meaning"
+              placeholder={t("type the meaning")}
               className="h-12 text-center text-xl md:text-xl"
             />
           ) : (
-            <AnswerInput value={value} onChange={setValue} inputRef={inputRef} label={LABEL[kind]} shake={shake} />
+            <AnswerInput value={value} onChange={setValue} inputRef={inputRef} label={t(LABEL[kind])} shake={shake} />
           )}
           {nudge && <p className="text-meta text-muted-foreground">{nudge}</p>}
           <Button type="submit" size="lg" disabled={!value.trim() || pending}>
-            {pending ? "Checking…" : "Check"}
+            {pending ? t("Checking…") : t("Check")}
           </Button>
         </form>
       )}
@@ -165,7 +166,7 @@ export function KanjiQuiz({
               const missed = phase.missed.includes(kd);
               return (
                 <div key={kd} className="grid grid-cols-[6rem_1fr] items-baseline gap-3 rounded-md border border-border bg-surface px-3 py-2">
-                  <dt className="section-label">{LABEL[kd]}</dt>
+                  <dt className="section-label">{t(LABEL[kd])}</dt>
                   <dd className="text-sm">
                     <span lang={kd === "meaning" ? "en" : "ja"} className={cn(missed ? "text-danger" : "text-success", "font-medium")}>
                       {correctText(card.k, kd)}
@@ -179,14 +180,14 @@ export function KanjiQuiz({
           {phase.error && <p className="text-meta text-danger">{phase.error}</p>}
           {phase.outcome && (
             <p className="text-meta text-muted-foreground">
-              {phase.outcome.correct ? "Right" : "Missed"}
+              {phase.outcome.correct ? t("Right") : t("verdict::Missed")}
               {" · "}
-              {phase.outcome.nextReviewAt ? stageLabel(phase.outcome.stageAfter) : "Burned: you've got it for good"}
+              {phase.outcome.nextReviewAt ? stageLabel(phase.outcome.stageAfter) : t("Burned: you've got it for good")}
             </p>
           )}
-          {phase.missed.length > 0 && <p className="text-meta text-muted-foreground">It comes back in a few cards.</p>}
+          {phase.missed.length > 0 && <p className="text-meta text-muted-foreground">{t("It comes back in a few cards.")}</p>}
           <Button ref={continueRef} size="lg" onClick={next}>
-            Continue
+            {t("Continue")}
           </Button>
         </div>
       )}

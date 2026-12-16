@@ -1,5 +1,7 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { PenLine } from "lucide-react";
+import { getT } from "@/lib/i18n/server";
 import { listPosts } from "@/lib/post-queries";
 import { requireUser } from "@/lib/session";
 import { PageHeader } from "@/components/layout/page-header";
@@ -8,12 +10,15 @@ import { CommunityTabs } from "@/components/community/community-tabs";
 import { PostList } from "@/components/posts/post-list";
 import { Button } from "@/components/ui/button";
 
-export const metadata = { title: "Journal" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT())("posts::Journal") };
+}
 
 const PAGE_SIZE = 20;
 
 /** Members' journal posts, newest first: everyone's, or the people you follow. */
 export default async function JournalPage(props: PageProps<"/community/journal">) {
+  const t = await getT();
   const user = await requireUser();
   const sp = await props.searchParams;
   const scope = str(sp.scope) === "following" ? "following" : "global";
@@ -23,20 +28,20 @@ export default async function JournalPage(props: PageProps<"/community/journal">
   const tab = (s: typeof scope) => `/community/journal${s === "following" ? "?scope=following" : ""}`;
   const write = (
     <Button render={<Link href="/write" />} nativeButton={false}>
-      <PenLine /> Write a post
+      <PenLine /> {t("Write a post")}
     </Button>
   );
 
   return (
     <div>
-      <PageHeader title="Community" description="How everyone's Japanese is going, in their own words" actions={write} />
+      <PageHeader title={t("Community")} description={t("How everyone's Japanese is going, in their own words")} actions={write} />
       <CommunityTabs active="/community/journal" />
 
       <div className="max-w-[48rem]">
         <TabLinks
           tabs={[
-            { href: tab("global"), label: "Everyone" },
-            { href: tab("following"), label: "Following" },
+            { href: tab("global"), label: t("Everyone") },
+            { href: tab("following"), label: t("Following") },
           ]}
           active={tab(scope)}
           variant="pill"
@@ -46,7 +51,7 @@ export default async function JournalPage(props: PageProps<"/community/journal">
         <PostList
           posts={page.items}
           viewerId={user.id}
-          emptyText={scope === "following" ? "Nobody you follow has written a post yet." : "No posts yet. Yours could be the first."}
+          emptyText={scope === "following" ? t("Nobody you follow has written a post yet.") : t("No posts yet. Yours could be the first.")}
           emptyAction={write}
         />
 
@@ -56,14 +61,14 @@ export default async function JournalPage(props: PageProps<"/community/journal">
               href={`/community/journal?${new URLSearchParams({ ...(scope === "following" ? { scope } : {}), before: page.nextCursor }).toString()}`}
               className="rounded-sm border px-4 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
             >
-              Older posts
+              {t("Older posts")}
             </Link>
           </div>
         )}
         {before && (
           <div className="mt-3 flex justify-center">
             <Link href={tab(scope)} className="text-xs text-muted-foreground underline underline-offset-4">
-              Back to latest
+              {t("Back to latest")}
             </Link>
           </div>
         )}

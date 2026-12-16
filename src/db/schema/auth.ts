@@ -18,6 +18,8 @@ export const user = pgTable("user", {
   image: text("image"),
   // App-specific: IANA timezone used to bucket sessions into days.
   timezone: text("timezone").notNull().default("UTC"),
+  // Interface language, "en" | "ja" (src/lib/i18n). Set by updateLanguage in src/actions/account.ts.
+  language: text("language").notNull().default("en"),
   // Opt-out for leaderboards and the public profile page.
   publicProfile: boolean("public_profile").notNull().default(true),
   // Public profile fields — shown on /u/[username] and in its OG image (see

@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { Copy, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { deleteGoal, type GoalInput } from "@/actions/goals";
+import { useT } from "@/lib/i18n/client";
 import { GOAL_TEMPLATES, computeGoalPreset, renewedDateRange, type GoalTemplate } from "@/lib/goal-helpers";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,16 +20,17 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { GoalForm } from "./goal-form";
 
 export function NewGoalButton() {
+  const tr = useT();
   const [open, setOpen] = useState(false);
   return (
     <>
       <Button onClick={() => setOpen(true)}>
-        <Plus /> New goal
+        <Plus /> {tr("New goal")}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>New goal</DialogTitle>
+            <DialogTitle>{tr("New goal")}</DialogTitle>
           </DialogHeader>
           {open && <GoalForm onDone={() => setOpen(false)} />}
         </DialogContent>
@@ -38,6 +40,7 @@ export function NewGoalButton() {
 }
 
 export function StarterGoalCards() {
+  const tr = useT();
   const [selected, setSelected] = useState<GoalTemplate | null>(null);
   const initial: Partial<GoalInput> | undefined = selected
     ? (() => {
@@ -75,7 +78,7 @@ export function StarterGoalCards() {
       <Dialog open={selected !== null} onOpenChange={(open) => !open && setSelected(null)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>New goal</DialogTitle>
+            <DialogTitle>{tr("New goal")}</DialogTitle>
           </DialogHeader>
           {selected && <GoalForm initial={initial} showTemplates={false} onDone={() => setSelected(null)} />}
         </DialogContent>
@@ -85,6 +88,7 @@ export function StarterGoalCards() {
 }
 
 export function GoalMenu({ goalId, initial }: { goalId: string; initial: GoalInput }) {
+  const tr = useT();
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [duplicating, setDuplicating] = useState(false);
@@ -95,10 +99,10 @@ export function GoalMenu({ goalId, initial }: { goalId: string; initial: GoalInp
     startTransition(async () => {
       const res = await deleteGoal(goalId);
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(tr(res.error));
         return;
       }
-      toast.success("Goal deleted");
+      toast.success(tr("Goal deleted"));
       setConfirmDelete(false);
       router.refresh();
     });
@@ -113,30 +117,30 @@ export function GoalMenu({ goalId, initial }: { goalId: string; initial: GoalInp
           type="button"
           variant="ghost"
           size="icon-sm"
-          aria-label="Edit goal"
-          title="Edit goal"
+          aria-label={tr("Edit goal")}
+          title={tr("Edit goal")}
           onClick={() => setEditing(true)}
         >
           <Pencil />
         </Button>
 
         <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="More goal actions" />}>
+          <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={tr("More goal actions")} />}>
             <MoreHorizontal />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onClick={() => setEditing(true)}>
               <Pencil />
-              Edit
+              {tr("Edit")}
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => setDuplicating(true)}>
               <Copy />
-              Duplicate
+              {tr("Duplicate")}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" onClick={() => setConfirmDelete(true)} disabled={pending}>
               <Trash2 />
-              Delete
+              {tr("Delete")}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -145,7 +149,7 @@ export function GoalMenu({ goalId, initial }: { goalId: string; initial: GoalInp
       <Dialog open={editing} onOpenChange={setEditing}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Edit goal</DialogTitle>
+            <DialogTitle>{tr("Edit goal")}</DialogTitle>
           </DialogHeader>
           {editing && (
             <GoalForm
@@ -164,7 +168,7 @@ export function GoalMenu({ goalId, initial }: { goalId: string; initial: GoalInp
       <Dialog open={duplicating} onOpenChange={setDuplicating}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Duplicate goal</DialogTitle>
+            <DialogTitle>{tr("Duplicate goal")}</DialogTitle>
           </DialogHeader>
           {duplicating && (
             <GoalForm
@@ -183,17 +187,17 @@ export function GoalMenu({ goalId, initial }: { goalId: string; initial: GoalInp
       <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle>Delete goal?</DialogTitle>
+            <DialogTitle>{tr("Delete goal?")}</DialogTitle>
             <DialogDescription>
-              &ldquo;{initial.title}&rdquo; will be removed. Your logged immersion sessions won&apos;t be touched.
+              {tr("“{title}” will be removed. Your logged immersion sessions won't be touched.", { title: initial.title })}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => setConfirmDelete(false)} disabled={pending}>
-              Cancel
+              {tr("Cancel")}
             </Button>
             <Button type="button" variant="destructive" onClick={confirmRemove} disabled={pending}>
-              {pending ? "Deleting…" : "Delete goal"}
+              {pending ? tr("Deleting…") : tr("Delete goal")}
             </Button>
           </DialogFooter>
         </DialogContent>

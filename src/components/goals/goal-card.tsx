@@ -1,9 +1,10 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { getT } from "@/lib/i18n/server";
 import type { GoalWithProgress } from "@/lib/queries";
 import { formatNumber } from "@/lib/format";
 import { formatGoalDateRange } from "@/lib/goal-helpers";
-import { GOAL_METRIC_LABELS, MEDIA_TYPE_META } from "@/lib/media";
+import { MEDIA_TYPE_META } from "@/lib/media";
 import { Card, CardContent } from "@/components/ui/card";
 import { GoalMeter } from "./goal-meter";
 
@@ -11,7 +12,7 @@ function fmt(n: number, metric: GoalWithProgress["metric"]) {
   return metric === "time" ? (Math.round(n * 10) / 10).toLocaleString("en") : formatNumber(Math.round(n));
 }
 
-export function GoalCard({
+export async function GoalCard({
   goal,
   actions,
   compact = false,
@@ -26,12 +27,13 @@ export function GoalCard({
   /** Link the goal title to /goals (true on dashboard, false on /goals itself). */
   linkTitle?: boolean;
 }) {
-  const unit = GOAL_METRIC_LABELS[goal.metric];
-  const scope = goal.mediaType ? MEDIA_TYPE_META[goal.mediaType].label : "All media";
+  const t = await getT();
+  const unit = t.unit(goal.metric);
+  const scope = goal.mediaType ? t(MEDIA_TYPE_META[goal.mediaType].label) : t("All media");
   const aheadRounded = Math.round(goal.percent - goal.expectedPercent);
   const done = goal.current >= goal.target;
   const over = goal.current - goal.target;
-  const dateRange = formatGoalDateRange(goal.startDate, goal.endDate);
+  const dateRange = formatGoalDateRange(goal.startDate, goal.endDate, t.locale);
 
   const body = (
     <>
@@ -54,7 +56,7 @@ export function GoalCard({
       <div className="mt-3 flex items-baseline gap-1.5">
         <span className="text-2xl font-semibold tracking-tight">{fmt(goal.current, goal.metric)}</span>
         <span className="text-sm text-muted-foreground">
-          / {fmt(goal.target, goal.metric)} {unit}
+          / {fmt(goal.target, goal.metric)}{t.locale === "ja" ? "" : " "}{unit}
         </span>
         <span className="ml-auto text-sm tabular-nums text-muted-foreground">{Math.round(goal.percent)}%</span>
       </div>
@@ -65,32 +67,31 @@ export function GoalCard({
       <div className="mt-2 text-xs text-muted-foreground">
         {done ? (
           <>
-            <span className="font-medium text-success">Goal reached</span>
+            <span className="font-medium text-success">{t("Goal reached")}</span>
             {over > 0 && (
               <>
-                {" "}
-                · +{fmt(over, goal.metric)} {unit} over
+                {t.locale === "ja" ? "" : " "}
+                {t("· +{x} {unit} over", { x: fmt(over, goal.metric), unit })}
               </>
             )}
           </>
         ) : goal.isPast ? (
           <>
-            Ended · {fmt(goal.remaining, goal.metric)} {unit} short
+            {t("Ended · {x} {unit} short", { x: fmt(goal.remaining, goal.metric), unit })}
           </>
         ) : goal.isActive ? (
           <>
-            {goal.daysLeft} day{goal.daysLeft === 1 ? "" : "s"} left · need {fmt(goal.perDayNeeded, goal.metric)} {unit}/day
-            {" · "}
+            {t("{n} day left · need {x} {unit}/day · |{n} days left · need {x} {unit}/day · ", { n: goal.daysLeft, x: fmt(goal.perDayNeeded, goal.metric), unit })}
             {aheadRounded === 0 ? (
-              <span className="text-[var(--viz-good)]">on pace</span>
+              <span className="text-[var(--viz-good)]">{t("on pace")}</span>
             ) : aheadRounded > 0 ? (
-              <span className="text-[var(--viz-good)]">ahead by {aheadRounded}%</span>
+              <span className="text-[var(--viz-good)]">{t("ahead by {aheadRounded}%", { aheadRounded })}</span>
             ) : (
-              <span>behind by {Math.abs(aheadRounded)}%</span>
+              <span>{t("behind by {aheadRounded}%", { aheadRounded: Math.abs(aheadRounded) })}</span>
             )}
           </>
         ) : (
-          <>Starts {dateRange}</>
+          <>{t("Starts {dateRange}", { dateRange })}</>
         )}
       </div>
     </>

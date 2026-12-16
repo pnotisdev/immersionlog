@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { CalendarRange, ChevronDown, ChevronLeft, ChevronRight, Filter } from "lucide-react";
+import { useT } from "@/lib/i18n/client";
 import { CATEGORY_META, CATEGORY_ORDER, type Category } from "@/lib/categories";
 import type { RangePreset } from "@/lib/dates";
 import { cn } from "@/lib/utils";
@@ -50,6 +51,7 @@ export function RangeBar({
   /** Active category filter (?cat=), applied to everything the range drives. */
   category: Category | null;
 }) {
+  const t = useT();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -70,11 +72,11 @@ export function RangeBar({
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-        <div role="tablist" aria-label="Report" className="flex rounded-md bg-muted p-0.5">
+        <div role="tablist" aria-label={t("Report")} className="flex rounded-md bg-muted p-0.5">
           {(
             [
-              ["summary", "Summary", "/stats"],
-              ["detailed", "Detailed", "/log"],
+              ["summary", t("Summary"), "/stats"],
+              ["detailed", t("Detailed"), "/log"],
             ] as const
           ).map(([v, l, path]) => (
             <Link
@@ -95,12 +97,12 @@ export function RangeBar({
         <div className="flex items-center gap-1">
           {steppable && (
             <>
-              <Link href={href({ offset: String(offset - 1) })} aria-label="Previous period" className={stepBtn}>
+              <Link href={href({ offset: String(offset - 1) })} aria-label={t("Previous period")} className={stepBtn}>
                 <ChevronLeft className="size-4" />
               </Link>
               <Link
                 href={href({ offset: offset + 1 >= 0 ? null : String(offset + 1) })}
-                aria-label="Next period"
+                aria-label={t("Next period")}
                 aria-disabled={offset >= 0}
                 className={cn(stepBtn, offset >= 0 && "pointer-events-none opacity-40")}
               >
@@ -108,10 +110,10 @@ export function RangeBar({
               </Link>
             </>
           )}
-          <h1 className="ml-2 text-lg font-semibold tracking-tight">{label}</h1>
+          <h1 className="ml-2 text-lg font-semibold tracking-tight">{t(label)}</h1>
           {offset < 0 && (
             <Link href={href({ offset: null })} className="ml-2 text-xs text-muted-foreground hover:text-foreground">
-              Back to current
+              {t("Back to current")}
             </Link>
           )}
         </div>
@@ -133,17 +135,17 @@ export function RangeBar({
             ) : (
               <Filter className="size-3.5" />
             )}
-            {category ? CATEGORY_META[category].label : "All categories"}
+            {category ? CATEGORY_META[category].label : t("All categories")}
             <ChevronDown className="size-3.5 opacity-60" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-52">
             <DropdownMenuRadioGroup value={category ?? "all"} onValueChange={(v) => router.push(href({ cat: v === "all" ? null : String(v) }))}>
-              <DropdownMenuRadioItem value="all">All categories</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="all">{t("All categories")}</DropdownMenuRadioItem>
               <DropdownMenuSeparator />
               {CATEGORY_ORDER.map((c) => (
                 <DropdownMenuRadioItem key={c} value={c}>
                   <span className="size-2 rounded-full" style={{ background: CATEGORY_META[c].color }} aria-hidden />
-                  {CATEGORY_META[c].label}
+                  {t(CATEGORY_META[c].label)}
                 </DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>
@@ -161,7 +163,7 @@ export function RangeBar({
                 preset === p.key ? "bg-accent font-medium text-accent-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
               )}
             >
-              {p.label}
+              {t(p.label)}
             </Link>
           ))}
           <button
@@ -173,7 +175,7 @@ export function RangeBar({
               preset === "custom" ? "bg-accent font-medium text-accent-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
             )}
           >
-            <CalendarRange className="size-3.5" /> Custom
+            <CalendarRange className="size-3.5" /> {t("Custom")}
           </button>
         </div>
       </div>
@@ -187,20 +189,20 @@ export function RangeBar({
             name="from"
             defaultValue={from}
             required
-            aria-label="From"
+            aria-label={t("From")}
             className="h-8 min-w-0 flex-1 rounded-md border border-input bg-surface px-2.5 outline-none focus-visible:border-ring sm:flex-none"
           />
-          <span className="text-muted-foreground">to</span>
+          <span className="text-muted-foreground">{t("to")}</span>
           <input
             type="date"
             name="to"
             defaultValue={to}
             required
-            aria-label="To"
+            aria-label={t("To")}
             className="h-8 min-w-0 flex-1 rounded-md border border-input bg-surface px-2.5 outline-none focus-visible:border-ring sm:flex-none"
           />
           <button type="submit" className="h-8 shrink-0 rounded-md bg-primary px-3.5 text-xs font-medium text-primary-foreground hover:bg-accent-hover">
-            Apply
+            {t("Apply")}
           </button>
         </form>
       )}

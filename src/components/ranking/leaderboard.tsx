@@ -1,12 +1,13 @@
 import Link from "next/link";
-import { formatDuration, pluralize } from "@/lib/format";
+import { getT } from "@/lib/i18n/server";
 import type { LeaderboardRow } from "@/lib/ranking-queries";
 import { cn } from "@/lib/utils";
 import { EmptyState } from "@/components/layout/empty-state";
 import { Avatar } from "./avatar";
 
 /** A table, not a card list (redesign.md §5.6) — no medal colors, no value bar. */
-function Row({ row, isViewer }: { row: LeaderboardRow; isViewer: boolean }) {
+async function Row({ row, isViewer }: { row: LeaderboardRow; isViewer: boolean }) {
+  const t = await getT();
   return (
     <li className="relative">
       {/* "Your row": full-width tint plus a left accent border. */}
@@ -18,31 +19,32 @@ function Row({ row, isViewer }: { row: LeaderboardRow; isViewer: boolean }) {
         <Avatar name={row.name} image={row.image} size="xs" />
         <span className="min-w-0 flex-1 truncate text-sm font-medium">
           {row.name}
-          {isViewer && <span className="ml-1.5 text-xs font-normal text-muted-foreground">you</span>}
+          {isViewer && <span className="ml-1.5 text-xs font-normal text-muted-foreground">{t("you")}</span>}
         </span>
         <span className="hidden w-16 shrink-0 text-micro text-dim tabular-nums sm:inline">Lv {row.level.level}</span>
         <span className="hidden w-20 shrink-0 text-right text-xs text-dim tabular-nums md:inline">
-          {pluralize(row.sessions, "session")}
+          {t("{n} session|{n} sessions", { n: row.sessions })}
         </span>
         <span className="w-[88px] shrink-0 text-right text-sm font-semibold text-foreground tabular-nums">
-          {formatDuration(row.seconds)}
+          {t.duration(row.seconds)}
         </span>
       </Link>
     </li>
   );
 }
 
-export function Leaderboard({
+export async function Leaderboard({
   rows,
   currentUserId,
-  emptyText = "Nobody has logged time in this range yet. Be the first.",
+  emptyText,
 }: {
   rows: LeaderboardRow[];
   currentUserId: string;
   emptyText?: string;
 }) {
+  const t = await getT();
   if (rows.length === 0) {
-    return <EmptyState title={emptyText} />;
+    return <EmptyState title={emptyText ?? t("Nobody has logged time in this range yet. Be the first.")} />;
   }
 
   return (

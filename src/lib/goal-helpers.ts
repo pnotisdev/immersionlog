@@ -79,10 +79,15 @@ const MONTH_DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numer
 const MONTH_DAY_YEAR = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 
 /** Concise human-readable range, e.g. "Jan 1 – Dec 31, 2026". */
-export function formatGoalDateRange(startDate: string, endDate: string): string {
+export function formatGoalDateRange(startDate: string, endDate: string, locale: "en" | "ja" = "en"): string {
   const s = parseIsoUtc(startDate);
   const e = parseIsoUtc(endDate);
   if (!s || !e) return `${startDate} → ${endDate}`;
+  if (locale === "ja") {
+    const date = (d: Date, year: boolean) => new Intl.DateTimeFormat("ja", { timeZone: "UTC", month: "short", day: "numeric", ...(year ? { year: "numeric" } : {}) }).format(d);
+    if (startDate === endDate) return date(s, true);
+    return `${date(s, true)}～${date(e, s.getUTCFullYear() !== e.getUTCFullYear())}`;
+  }
   if (startDate === endDate) return MONTH_DAY_YEAR.format(s);
   if (s.getUTCFullYear() === e.getUTCFullYear()) {
     return `${MONTH_DAY.format(s)} – ${MONTH_DAY_YEAR.format(e)}`;

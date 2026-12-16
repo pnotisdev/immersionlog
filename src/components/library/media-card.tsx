@@ -1,6 +1,8 @@
+"use client";
+
 import Link from "next/link";
 import type { EntryStatus, MediaType, Unit } from "@/db/schema";
-import { formatCompact } from "@/lib/format";
+import { useT } from "@/lib/i18n/client";
 import { MEDIA_TYPE_META, unitLabel } from "@/lib/media";
 import { mediaPath } from "@/lib/title-path";
 import { Poster } from "@/components/media/poster";
@@ -27,6 +29,7 @@ export interface MediaCardData {
  * badge on every tile (redesign.md §4.5).
  */
 export function MediaCard({ item }: { item: MediaCardData }) {
+  const t = useT();
   const hasTotal = Boolean(item.totalAmount && item.totalUnit && item.totalUnit === item.progressUnit);
   const pct = hasTotal ? Math.min(100, (item.progress / item.totalAmount!) * 100) : null;
 
@@ -52,12 +55,11 @@ export function MediaCard({ item }: { item: MediaCardData }) {
       <p className="truncate text-meta text-dim">
         {item.progressUnit && (item.progress > 0 || hasTotal) ? (
           <>
-            {formatCompact(item.progress)}
-            {hasTotal && ` / ${formatCompact(item.totalAmount!)}`} {unitLabel(item.progressUnit, hasTotal ? item.totalAmount! : item.progress)}
+            {t.compact(item.progress)}
+            {hasTotal && ` / ${t.compact(item.totalAmount!)}`} {unitLabel(item.progressUnit, hasTotal ? item.totalAmount! : item.progress)}
           </>
         ) : (
-          MEDIA_TYPE_META[item.type].label
-        )}
+          t(MEDIA_TYPE_META[item.type].label))}
       </p>
     </Link>
   );

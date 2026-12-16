@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { RotateCcw } from "lucide-react";
+import { useT } from "@/lib/i18n/client";
 import { scrambled, tilesFromBoundaries, type Tile } from "@/lib/grammar/tiles";
 import type { GrammarSentence } from "@/lib/grammar/types";
 import { cn } from "@/lib/utils";
@@ -51,6 +52,7 @@ export function BuildBoard({
   onSubmit: () => void;
   checking: boolean;
 }) {
+  const tr = useT();
   const tiles = useMemo(() => tilesFromBoundaries(sentence, boundaries), [sentence, boundaries]);
   const pool = useMemo(() => scrambled(tiles, sentence.id), [tiles, sentence.id]);
   const byId = new Map(tiles.map((t) => [t.id, t]));
@@ -61,10 +63,10 @@ export function BuildBoard({
   return (
     <div className="grid w-full max-w-xl gap-4">
       <div
-        aria-label="Your sentence"
+        aria-label={tr("Your sentence")}
         className={cn("flex min-h-16 flex-wrap items-center justify-center gap-2 rounded-lg border-2 border-dashed border-border p-3", placed.length > 0 && "border-solid")}
       >
-        {placed.length === 0 && <span className="text-sm text-dim">Tap the pieces in order</span>}
+        {placed.length === 0 && <span className="text-sm text-dim">{tr("Tap the pieces in order")}</span>}
         {placed.map((id) => (
           <button key={id} type="button" disabled={disabled} onClick={() => onPlaced(placed.filter((p) => p !== id))} className={cn(chip, "hover:border-primary disabled:opacity-100")}>
             <TileText tile={byId.get(id)!} furigana={furigana} />
@@ -81,10 +83,10 @@ export function BuildBoard({
       {!disabled && (
         <div className="flex justify-center gap-2">
           <Button type="button" disabled={!complete || checking} onClick={onSubmit}>
-            {checking ? "Checking…" : "Check"}
+            {checking ? tr("Checking…") : tr("Check")}
           </Button>
           <Button type="button" variant="ghost" disabled={placed.length === 0 || checking} onClick={() => onPlaced([])}>
-            <RotateCcw /> Clear
+            <RotateCcw /> {tr("Clear")}
           </Button>
         </div>
       )}

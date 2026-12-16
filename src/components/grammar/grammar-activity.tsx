@@ -1,5 +1,7 @@
+import { getT } from "@/lib/i18n/server";
+import { rich } from "@/lib/i18n/rich";
 import type { HeatmapActivity } from "@/lib/queries";
-import { formatNumber, pluralize } from "@/lib/format";
+import { formatNumber } from "@/lib/format";
 import { Panel, PanelLink } from "@/components/layout/panel";
 import { StatStrip } from "@/components/stats/stat-strip";
 import { Heatmap, HeatmapLegend, type HeatmapDay } from "@/components/stats/heatmap";
@@ -17,7 +19,7 @@ function shiftKey(key: string, days: number): string {
  * immersion figures above them. Reviews are study, not immersion, so they never add to
  * hours or XP.
  */
-export function GrammarActivity({
+export async function GrammarActivity({
   activity,
   learned,
   burned,
@@ -29,6 +31,7 @@ export function GrammarActivity({
   burned: number;
   className?: string;
 }) {
+  const t = await getT();
   const byKey = new Map(activity.days.map(([k, reviews, correct]) => [k, { reviews, correct }]));
   const days: HeatmapDay[] = [];
   for (let i = DAYS - 1; i >= 0; i--) {
@@ -47,34 +50,33 @@ export function GrammarActivity({
     <section className={className}>
       <StatStrip
         stats={[
-          { label: "Grammar reviews", value: formatNumber(reviews30), hint: "last 30 days" },
-          { label: "Accuracy", value: reviews30 ? `${Math.round((correct30 / reviews30) * 100)}%` : "—", hint: "last 30 days" },
+          { label: t("Grammar reviews"), value: formatNumber(reviews30), hint: t("last 30 days") },
+          { label: t("Accuracy"), value: reviews30 ? `${Math.round((correct30 / reviews30) * 100)}%` : "—", hint: t("last 30 days") },
           {
-            label: "Reviews per day",
+            label: t("Reviews per day"),
             value: active30 ? formatNumber(Math.round(reviews30 / active30)) : "—",
-            hint: `on ${pluralize(active30, "active day")}`,
+            hint: t("on {n} active day|on {n} active days", { n: active30 }),
           },
-          { label: "Points learned", value: formatNumber(learned), hint: `${formatNumber(burned)} burned` },
+          { label: t("Points learned"), value: formatNumber(learned), hint: t("{burned} burned", { burned }) },
         ]}
       />
       {/* A year of empty squares says nothing the zero above doesn't. */}
       {yearTotal > 0 && (
         <Panel
           className="mt-6"
-          title="Grammar reviews"
-          description={
-            <>
-              <span className="font-medium text-foreground tabular-nums">{formatNumber(yearTotal)}</span> in the past 12 months · study time, not
-              immersion
-            </>
-          }
-          action={<PanelLink href="/grammar">Grammar</PanelLink>}
+          title={t("Grammar reviews")}
+          description={<>
+              {rich(t("<s>{yearTotal}</s> in the past 12 months · study time, not immersion", { yearTotal }), {
+                s: (c) => <span className="font-medium text-foreground tabular-nums">{c}</span>,
+              })}
+            </>}
+          action={<PanelLink href="/grammar">{t("Grammar")}</PanelLink>}
         >
           <Heatmap
             days={days}
             highlightKey={activity.today}
             unit={{ one: "review", many: "reviews", detail: "right" }}
-            label="Daily grammar reviews heatmap"
+            label={t("Daily grammar reviews heatmap")}
           />
           <div className="mt-3 flex justify-end">
             <HeatmapLegend />

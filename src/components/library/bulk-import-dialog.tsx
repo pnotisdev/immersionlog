@@ -15,7 +15,8 @@ import {
   importSessionsCsvAction,
   importVndbAction,
 } from "@/actions/bulk-import";
-import { formatDuration } from "@/lib/format";
+import { useT } from "@/lib/i18n/client";
+import { rich } from "@/lib/i18n/rich";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -25,7 +26,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 const MAX_BYTES = 10 * 1024 * 1024;
 
 export function BulkImportDialog({
-  label = "Import",
+  label,
   variant = "outline",
   defaultOpen = false,
 }: {
@@ -33,18 +34,19 @@ export function BulkImportDialog({
   variant?: "default" | "outline" | "ghost";
   defaultOpen?: boolean;
 }) {
+  const t = useT();
   const [open, setOpen] = useState(defaultOpen);
   return (
     <>
       <Button type="button" variant={variant} onClick={() => setOpen(true)}>
-        <Upload /> {label}
+        <Upload /> {label ?? t("Import")}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Import or restore data</DialogTitle>
+            <DialogTitle>{t("Import or restore data")}</DialogTitle>
             <DialogDescription>
-              Restore a JSON backup, or bring in your library and logs from AniList, MyAnimeList, VNDB, LearnNatively, Bookmeter, Toggl Track, or CSV.
+              {t("Restore a JSON backup, or bring in your library and logs from AniList, MyAnimeList, VNDB, LearnNatively, Bookmeter, Toggl Track, or CSV.")}
             </DialogDescription>
           </DialogHeader>
           {open && <BulkImportBody onDone={() => setOpen(false)} />}
@@ -55,6 +57,7 @@ export function BulkImportDialog({
 }
 
 function BulkImportBody({ onDone }: { onDone: () => void }) {
+  const t = useT();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [aniUser, setAniUser] = useState("");
@@ -74,18 +77,18 @@ function BulkImportBody({ onDone }: { onDone: () => void }) {
     startTransition(async () => {
       const res = await action();
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(t(res.error));
         return;
       }
       const { imported, skipped, unmatched, secondsLogged } = res.data;
       const notes = [
-        secondsLogged && secondsLogged > 0 ? `logged ~${formatDuration(secondsLogged)}` : null,
-        skipped ? `${skipped} already in library` : null,
-        unmatched ? `${unmatched} unmatched` : null,
+        secondsLogged && secondsLogged > 0 ? `logged ~${t.duration(secondsLogged)}` : null,
+        skipped ? t("{skipped} already in library", { skipped }) : null,
+        unmatched ? t("{unmatched} unmatched", { unmatched }) : null,
       ]
         .filter(Boolean)
         .join(", ");
-      toast.success(`Imported ${imported} ${imported === 1 ? "title" : "titles"}${notes ? ` (${notes})` : ""}`);
+      toast.success(t("Imported {n} title{x}|Imported {n} titles{x}", { n: imported, x: notes ? ` (${notes})` : "" }));
       router.refresh();
       onDone();
     });
@@ -120,25 +123,25 @@ function BulkImportBody({ onDone }: { onDone: () => void }) {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > MAX_BYTES) {
-      toast.error("File must be under 10 MB.");
+      toast.error(t("File must be under 10 MB."));
       return;
     }
     const text = await file.text();
     startTransition(async () => {
       const res = await importMalXmlAction(text, includePlanning, logEstimatedTime);
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(t(res.error));
         return;
       }
       const { imported, skipped, unmatched, secondsLogged } = res.data;
       const notes = [
-        secondsLogged > 0 ? `logged ~${formatDuration(secondsLogged)}` : null,
-        skipped ? `${skipped} already in library` : null,
-        unmatched ? `${unmatched} unmatched` : null,
+        secondsLogged > 0 ? `logged ~${t.duration(secondsLogged)}` : null,
+        skipped ? t("{skipped} already in library", { skipped }) : null,
+        unmatched ? t("{unmatched} unmatched", { unmatched }) : null,
       ]
         .filter(Boolean)
         .join(", ");
-      toast.success(`Imported ${imported} ${imported === 1 ? "title" : "titles"}${notes ? ` (${notes})` : ""}`);
+      toast.success(t("Imported {n} title{x}|Imported {n} titles{x}", { n: imported, x: notes ? ` (${notes})` : "" }));
       router.refresh();
       onDone();
     });
@@ -148,13 +151,13 @@ function BulkImportBody({ onDone }: { onDone: () => void }) {
     startTransition(async () => {
       const res = await backfillLibraryHoursAction();
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(t(res.error));
         return;
       }
       if (res.data.sessionsLogged === 0) {
-        toast("All your completed and active titles already have time logged.");
+        toast(t("All your completed and active titles already have time logged."));
       } else {
-        toast.success(`Logged ~${formatDuration(res.data.secondsLogged)} across ${res.data.sessionsLogged} ${res.data.sessionsLogged === 1 ? "title" : "titles"}`);
+        toast.success(t("Logged ~{time} across {n} title|Logged ~{time} across {n} titles", { time: t.duration(res.data.secondsLogged), n: res.data.sessionsLogged }));
       }
       router.refresh();
       onDone();
@@ -165,21 +168,21 @@ function BulkImportBody({ onDone }: { onDone: () => void }) {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > MAX_BYTES) {
-      toast.error("File must be under 10 MB.");
+      toast.error(t("File must be under 10 MB."));
       return;
     }
     const text = await file.text();
     startTransition(async () => {
       const res = await importSessionsCsvAction(text);
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(t(res.error));
         return;
       }
       const { imported, duplicates, skipped } = res.data;
-      const notes = [duplicates ? `${duplicates} duplicates skipped` : null, skipped ? `${skipped} invalid rows skipped` : null]
+      const notes = [duplicates ? t("{duplicates} duplicates skipped", { duplicates }) : null, skipped ? t("{skipped} invalid rows skipped", { skipped }) : null]
         .filter(Boolean)
         .join(", ");
-      toast.success(`Imported ${imported} ${imported === 1 ? "session" : "sessions"}${notes ? ` (${notes})` : ""}`);
+      toast.success(t("Imported {n} session{x}|Imported {n} sessions{x}", { n: imported, x: notes ? ` (${notes})` : "" }));
       router.refresh();
       onDone();
     });
@@ -189,26 +192,26 @@ function BulkImportBody({ onDone }: { onDone: () => void }) {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > MAX_BYTES) {
-      toast.error("File must be under 10 MB.");
+      toast.error(t("File must be under 10 MB."));
       return;
     }
     const text = await file.text();
     startTransition(async () => {
       const res = await importJsonBackupAction(text);
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(t(res.error));
         return;
       }
       const { sessions, library, goals, grammar, kanji, duplicates } = res.data;
       const parts = [
-        sessions > 0 ? `${sessions} sessions` : null,
-        library > 0 ? `${library} titles` : null,
-        goals > 0 ? `${goals} goals` : null,
-        grammar > 0 ? `${grammar} grammar points` : null,
-        kanji > 0 ? `${kanji} kanji` : null,
+        sessions > 0 ? t("{sessions} sessions", { sessions }) : null,
+        library > 0 ? t("{library} titles", { library }) : null,
+        goals > 0 ? t("{goals} goals", { goals }) : null,
+        grammar > 0 ? t("{grammar} grammar points", { grammar }) : null,
+        kanji > 0 ? t("{kanji} kanji", { kanji }) : null,
       ].filter(Boolean);
-      const summary = parts.length > 0 ? `Restored ${parts.join(", ")}` : "Nothing new to restore";
-      toast.success(`${summary}${duplicates > 0 ? ` (${duplicates} existing skipped)` : ""}`);
+      const summary = parts.length > 0 ? t("Restored {x}", { x: parts.join(", ") }) : t("Nothing new to restore");
+      toast.success(`${summary}${duplicates > 0 ? t(" ({duplicates} existing skipped)", { duplicates }) : ""}`);
       router.refresh();
       onDone();
     });
@@ -219,10 +222,10 @@ function BulkImportBody({ onDone }: { onDone: () => void }) {
       <Tabs defaultValue="backup" className="mt-1">
       <TabsList className="h-auto w-full flex-wrap gap-1">
         <TabsTrigger value="backup" className="flex-1">
-          Backup
+          {t("Backup")}
         </TabsTrigger>
         <TabsTrigger value="csv" className="flex-1">
-          CSV / Toggl
+          {t("CSV / Toggl")}
         </TabsTrigger>
         <TabsTrigger value="anilist" className="flex-1">
           AniList
@@ -234,22 +237,24 @@ function BulkImportBody({ onDone }: { onDone: () => void }) {
           VNDB
         </TabsTrigger>
         <TabsTrigger value="natively" className="flex-1">
-          Natively
+          {t("Natively")}
         </TabsTrigger>
         <TabsTrigger value="bookmeter" className="flex-1">
-          Bookmeter
+          {t("Bookmeter")}
         </TabsTrigger>
       </TabsList>
 
       <TabsContent value="backup" className="pt-3">
         <div className="grid gap-4">
           <p className="text-sm text-muted-foreground">
-            Upload an <code className="font-mono text-xs">immersionlog-export.json</code> file to restore your sessions, library, goals, and grammar/kanji SRS progress. Existing records are kept untouched.
+            {rich(t("Upload an <c>immersionlog-export.json</c> file to restore your sessions, library, goals, and grammar/kanji SRS progress. Existing records are kept untouched."), {
+              c: (c) => <code className="font-mono text-xs">{c}</code>,
+            })}
           </p>
           <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-line-strong px-4 py-7 text-center transition-colors hover:bg-muted/50">
             {pending ? <Loader2 className="size-5 animate-spin text-primary" /> : <FileUp className="size-5 text-muted-foreground" />}
-            <span className="text-sm font-medium">{pending ? "Restoring backup…" : "Choose .json backup file"}</span>
-            <span className="text-xs text-dim">Max 10 MB · Up to 25,000 sessions</span>
+            <span className="text-sm font-medium">{pending ? t("Restoring backup…") : t("Choose .json backup file")}</span>
+            <span className="text-xs text-dim">{t("Max 10 MB · Up to 25,000 sessions")}</span>
             <input type="file" accept=".json,application/json" onChange={onJsonFile} disabled={pending} className="sr-only" />
           </label>
         </div>
@@ -258,15 +263,18 @@ function BulkImportBody({ onDone }: { onDone: () => void }) {
       <TabsContent value="csv" className="pt-3">
         <div className="grid gap-4">
           <p className="text-sm text-muted-foreground">
-            Supports <span className="font-medium text-foreground">Toggl Track Detailed CSV</span>,{" "}
-            <span className="font-medium text-foreground">immersionlog exports</span>, or spreadsheets with{" "}
-            <code className="font-mono text-xs">date</code> and <code className="font-mono text-xs">duration</code> /{" "}
-            <code className="font-mono text-xs">minutes</code> columns.
+            {rich(t("Supports <s>Toggl Track Detailed CSV</s>, <s2>immersionlog exports</s2>, or spreadsheets with <c>date</c> and <c2>duration</c2> / <c3>minutes</c3> columns."), {
+              s: (c) => <span className="font-medium text-foreground">{c}</span>,
+              s2: (c) => <span className="font-medium text-foreground">{c}</span>,
+              c: (c) => <code className="font-mono text-xs">{c}</code>,
+              c2: (c) => <code className="font-mono text-xs">{c}</code>,
+              c3: (c) => <code className="font-mono text-xs">{c}</code>,
+            })}
           </p>
           <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-line-strong px-4 py-7 text-center transition-colors hover:bg-muted/50">
             {pending ? <Loader2 className="size-5 animate-spin text-primary" /> : <FileUp className="size-5 text-muted-foreground" />}
-            <span className="text-sm font-medium">{pending ? "Importing sessions…" : "Choose .csv file"}</span>
-            <span className="text-xs text-dim">Max 10 MB · Up to 25,000 sessions per upload</span>
+            <span className="text-sm font-medium">{pending ? t("Importing sessions…") : t("Choose .csv file")}</span>
+            <span className="text-xs text-dim">{t("Max 10 MB · Up to 25,000 sessions per upload")}</span>
             <input type="file" accept=".csv,text/csv" onChange={onCsvFile} disabled={pending} className="sr-only" />
           </label>
         </div>
@@ -275,16 +283,16 @@ function BulkImportBody({ onDone }: { onDone: () => void }) {
       <TabsContent value="anilist" className="pt-3">
         <form onSubmit={submitAniList} className="grid gap-4">
           <div className="grid gap-1.5">
-            <Label htmlFor="anilist-username">AniList username</Label>
+            <Label htmlFor="anilist-username">{t("AniList username")}</Label>
             <Input
               id="anilist-username"
               value={aniUser}
               onChange={(e) => setAniUser(e.target.value)}
-              placeholder="e.g. mika"
+              placeholder={t("e.g. mika")}
               required
               disabled={pending}
             />
-            <p className="text-xs text-muted-foreground">Imports up to 1,000 anime, manga, and light novels from your public AniList profile.</p>
+            <p className="text-xs text-muted-foreground">{t("Imports up to 1,000 anime, manga, and light novels from your public AniList profile.")}</p>
           </div>
           <label className="flex items-center gap-2 text-sm text-muted-foreground">
             <input
@@ -294,12 +302,12 @@ function BulkImportBody({ onDone }: { onDone: () => void }) {
               disabled={pending}
               className="size-4 rounded border-input accent-primary"
             />
-            Include &ldquo;Planning&rdquo; entries
+            {t("Include “Planning” entries")}
           </label>
           <EstimatedHoursCheckbox checked={logEstimatedTime} onChange={setLogEstimatedTime} disabled={pending} />
           <Button type="submit" disabled={pending || !aniUser.trim()}>
             {pending ? <Loader2 className="animate-spin" /> : <Upload />}
-            {pending ? "Importing…" : "Import from AniList"}
+            {pending ? t("Importing…") : t("Import from AniList")}
           </Button>
         </form>
       </TabsContent>
@@ -308,16 +316,16 @@ function BulkImportBody({ onDone }: { onDone: () => void }) {
         <div className="grid gap-4">
           <form onSubmit={submitMalUser} className="grid gap-3">
             <div className="grid gap-1.5">
-              <Label htmlFor="mal-username">MyAnimeList username</Label>
+              <Label htmlFor="mal-username">{t("MyAnimeList username")}</Label>
               <Input
                 id="mal-username"
                 value={malUser}
                 onChange={(e) => setMalUser(e.target.value)}
-                placeholder="e.g. mika"
+                placeholder={t("e.g. mika")}
                 required
                 disabled={pending}
               />
-              <p className="text-xs text-muted-foreground">Imports anime and manga directly from your public MAL profile.</p>
+              <p className="text-xs text-muted-foreground">{t("Imports anime and manga directly from your public MAL profile.")}</p>
             </div>
             <label className="flex items-center gap-2 text-sm text-muted-foreground">
               <input
@@ -327,25 +335,25 @@ function BulkImportBody({ onDone }: { onDone: () => void }) {
                 disabled={pending}
                 className="size-4 rounded border-input accent-primary"
               />
-              Include &ldquo;Plan to Watch / Read&rdquo; entries
+              {t("Include “Plan to Watch / Read” entries")}
             </label>
             <EstimatedHoursCheckbox checked={logEstimatedTime} onChange={setLogEstimatedTime} disabled={pending} />
             <Button type="submit" disabled={pending || !malUser.trim()}>
               {pending ? <Loader2 className="animate-spin" /> : <Upload />}
-              {pending ? "Importing…" : "Import by MAL username"}
+              {pending ? t("Importing…") : t("Import by MAL username")}
             </Button>
           </form>
 
           <div className="flex items-center gap-2 text-xs text-dim">
             <span className="h-px flex-1 bg-border" />
-            <span>or upload MAL .xml export</span>
+            <span>{t("or upload MAL .xml export")}</span>
             <span className="h-px flex-1 bg-border" />
           </div>
 
           <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-line-strong px-4 py-6 text-center transition-colors hover:bg-muted/50">
             {pending ? <Loader2 className="size-5 animate-spin text-primary" /> : <FileUp className="size-5 text-muted-foreground" />}
-            <span className="text-sm font-medium">{pending ? "Importing MAL list…" : "Choose MAL .xml file"}</span>
-            <span className="text-xs text-dim">Max 10 MB · Up to 1,000 titles</span>
+            <span className="text-sm font-medium">{pending ? t("Importing MAL list…") : t("Choose MAL .xml file")}</span>
+            <span className="text-xs text-dim">{t("Max 10 MB · Up to 1,000 titles")}</span>
             <input type="file" accept=".xml,text/xml,application/xml" onChange={onMalFile} disabled={pending} className="sr-only" />
           </label>
         </div>
@@ -354,16 +362,16 @@ function BulkImportBody({ onDone }: { onDone: () => void }) {
       <TabsContent value="vndb" className="pt-3">
         <form onSubmit={submitVndb} className="grid gap-4">
           <div className="grid gap-1.5">
-            <Label htmlFor="vndb-username">VNDB username or user ID</Label>
+            <Label htmlFor="vndb-username">{t("VNDB username or user ID")}</Label>
             <Input
               id="vndb-username"
               value={vndbUser}
               onChange={(e) => setVndbUser(e.target.value)}
-              placeholder="e.g. username or u12345"
+              placeholder={t("e.g. username or u12345")}
               required
               disabled={pending}
             />
-            <p className="text-xs text-muted-foreground">Imports up to 1,000 visual novels and votes from your public VNDB list.</p>
+            <p className="text-xs text-muted-foreground">{t("Imports up to 1,000 visual novels and votes from your public VNDB list.")}</p>
           </div>
           <label className="flex items-center gap-2 text-sm text-muted-foreground">
             <input
@@ -373,12 +381,12 @@ function BulkImportBody({ onDone }: { onDone: () => void }) {
               disabled={pending}
               className="size-4 rounded border-input accent-primary"
             />
-            Include &ldquo;Wishlist&rdquo; entries
+            {t("Include “Wishlist” entries")}
           </label>
           <EstimatedHoursCheckbox checked={logEstimatedTime} onChange={setLogEstimatedTime} disabled={pending} />
           <Button type="submit" disabled={pending || !vndbUser.trim()}>
             {pending ? <Loader2 className="animate-spin" /> : <Upload />}
-            {pending ? "Importing…" : "Import from VNDB"}
+            {pending ? t("Importing…") : t("Import from VNDB")}
           </Button>
         </form>
       </TabsContent>
@@ -386,16 +394,16 @@ function BulkImportBody({ onDone }: { onDone: () => void }) {
       <TabsContent value="natively" className="pt-3">
         <form onSubmit={submitLearnNatively} className="grid gap-4">
           <div className="grid gap-1.5">
-            <Label htmlFor="natively-username">LearnNatively username</Label>
+            <Label htmlFor="natively-username">{t("LearnNatively username")}</Label>
             <Input
               id="natively-username"
               value={nativelyUser}
               onChange={(e) => setNativelyUser(e.target.value)}
-              placeholder="e.g. mika"
+              placeholder={t("e.g. mika")}
               required
               disabled={pending}
             />
-            <p className="text-xs text-muted-foreground">Imports Japanese books, manga, and light novels from your public LearnNatively shelves.</p>
+            <p className="text-xs text-muted-foreground">{t("Imports Japanese books, manga, and light novels from your public LearnNatively shelves.")}</p>
           </div>
           <label className="flex items-center gap-2 text-sm text-muted-foreground">
             <input
@@ -405,12 +413,12 @@ function BulkImportBody({ onDone }: { onDone: () => void }) {
               disabled={pending}
               className="size-4 rounded border-input accent-primary"
             />
-            Include &ldquo;Wish list&rdquo; entries
+            {t("Include “Wish list” entries")}
           </label>
           <EstimatedHoursCheckbox checked={logEstimatedTime} onChange={setLogEstimatedTime} disabled={pending} />
           <Button type="submit" disabled={pending || !nativelyUser.trim()}>
             {pending ? <Loader2 className="animate-spin" /> : <Upload />}
-            {pending ? "Importing…" : "Import from LearnNatively"}
+            {pending ? t("Importing…") : t("Import from LearnNatively")}
           </Button>
         </form>
       </TabsContent>
@@ -418,16 +426,16 @@ function BulkImportBody({ onDone }: { onDone: () => void }) {
       <TabsContent value="bookmeter" className="pt-3">
         <form onSubmit={submitBookmeter} className="grid gap-4">
           <div className="grid gap-1.5">
-            <Label htmlFor="bookmeter-user">Bookmeter (読書メーター) user ID or profile URL</Label>
+            <Label htmlFor="bookmeter-user">{t("Bookmeter (読書メーター) user ID or profile URL")}</Label>
             <Input
               id="bookmeter-user"
               value={bookmeterUser}
               onChange={(e) => setBookmeterUser(e.target.value)}
-              placeholder="e.g. 123456 or https://bookmeter.com/users/123456"
+              placeholder={t("e.g. 123456 or https://bookmeter.com/users/123456")}
               required
               disabled={pending}
             />
-            <p className="text-xs text-muted-foreground">Imports reading, finished, and wish-list books from a public Bookmeter profile.</p>
+            <p className="text-xs text-muted-foreground">{t("Imports reading, finished, and wish-list books from a public Bookmeter profile.")}</p>
           </div>
           <label className="flex items-center gap-2 text-sm text-muted-foreground">
             <input
@@ -437,22 +445,22 @@ function BulkImportBody({ onDone }: { onDone: () => void }) {
               disabled={pending}
               className="size-4 rounded border-input accent-primary"
             />
-            Include &ldquo;読みたい本&rdquo; (Planning) shelf
+            {t("Include “読みたい本” (Planning) shelf")}
           </label>
           <EstimatedHoursCheckbox checked={logEstimatedTime} onChange={setLogEstimatedTime} disabled={pending} />
           <Button type="submit" disabled={pending || !bookmeterUser.trim()}>
             {pending ? <Loader2 className="animate-spin" /> : <Upload />}
-            {pending ? "Importing…" : "Import from Bookmeter"}
+            {pending ? t("Importing…") : t("Import from Bookmeter")}
           </Button>
         </form>
       </TabsContent>
     </Tabs>
 
     <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs text-muted-foreground">
-      <span>Already imported your library without hours?</span>
+      <span>{t("Already imported your library without hours?")}</span>
       <Button type="button" variant="outline" size="sm" onClick={backfillHours} disabled={pending}>
         {pending && <Loader2 className="animate-spin" />}
-        Estimate hours for unlogged titles
+        {t("Estimate hours for unlogged titles")}
       </Button>
     </div>
     </>
@@ -468,6 +476,7 @@ function EstimatedHoursCheckbox({
   onChange: (checked: boolean) => void;
   disabled: boolean;
 }) {
+  const t = useT();
   return (
     <label className="flex items-start gap-2 text-sm text-muted-foreground">
       <input
@@ -478,9 +487,9 @@ function EstimatedHoursCheckbox({
         className="mt-0.5 size-4 rounded border-input accent-primary"
       />
       <span className="grid gap-0.5">
-        <span>Log estimated hours for completed &amp; in-progress titles</span>
+        <span>{t("Log estimated hours for completed & in-progress titles")}</span>
         <span className="text-xs text-dim">
-          Adds historical sessions from episodes, VN length, or reading progress without affecting streaks or this month&apos;s ranking.
+          {t("Adds historical sessions from episodes, VN length, or reading progress without affecting streaks or this month's ranking.")}
         </span>
       </span>
     </label>

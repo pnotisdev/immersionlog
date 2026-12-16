@@ -3,6 +3,7 @@
 import { ChevronDown } from "lucide-react";
 import { MEDIA_TYPES, type MediaType } from "@/db/schema";
 import { typeColor } from "@/lib/categories";
+import { useT } from "@/lib/i18n/client";
 import { MEDIA_TYPE_META } from "@/lib/media";
 import { cn } from "@/lib/utils";
 import {
@@ -40,6 +41,7 @@ export function TypeMenu({
   disabled?: boolean;
   className?: string;
 }) {
+  const t = useT();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -47,7 +49,7 @@ export function TypeMenu({
         render={
           <button
             type="button"
-            aria-label={`Type: ${MEDIA_TYPE_META[value].label}`}
+            aria-label={t("Type: {type}", { type: t(MEDIA_TYPE_META[value].label) })}
             className={cn(
               "inline-flex h-9 shrink-0 items-center gap-2 rounded-md px-2.5 text-sm whitespace-nowrap transition-colors hover:bg-muted disabled:pointer-events-none aria-expanded:bg-muted",
               className,
@@ -56,18 +58,18 @@ export function TypeMenu({
         }
       >
         <TypeDot type={value} />
-        <span className="max-w-[9rem] truncate">{MEDIA_TYPE_META[value].label}</span>
+        <span className="max-w-[9rem] truncate">{t(MEDIA_TYPE_META[value].label)}</span>
         {!disabled && <ChevronDown className="size-3.5 text-muted-foreground" />}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
         <DropdownMenuRadioGroup value={value} onValueChange={(v) => onChange(v as MediaType)}>
           {GROUPS.map((g) => (
             <DropdownMenuGroup key={g.label}>
-              <DropdownMenuLabel>{g.label}</DropdownMenuLabel>
-              {g.types.map((t) => (
-                <DropdownMenuRadioItem key={t} value={t}>
-                  <TypeDot type={t} />
-                  {MEDIA_TYPE_META[t].label}
+              <DropdownMenuLabel>{t(g.label)}</DropdownMenuLabel>
+              {g.types.map((type) => (
+                <DropdownMenuRadioItem key={type} value={type}>
+                  <TypeDot type={type} />
+                  {t(MEDIA_TYPE_META[type].label)}
                 </DropdownMenuRadioItem>
               ))}
             </DropdownMenuGroup>

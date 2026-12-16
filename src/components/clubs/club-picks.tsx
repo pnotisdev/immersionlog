@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { proposePick, removePick, setPickStatus, toggleVote } from "@/actions/clubs";
 import { proposeListToClub, searchListsForClub } from "@/actions/lists";
 import type { MediaType, PickStatus } from "@/db/schema";
+import { useT } from "@/lib/i18n/client";
 import { MEDIA_TYPE_META } from "@/lib/media";
 import { mediaPath } from "@/lib/title-path";
 import { cn } from "@/lib/utils";
@@ -41,6 +42,7 @@ export function ClubPicks({
   isOwner: boolean;
   isMember: boolean;
 }) {
+  const tr = useT();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [proposing, setProposing] = useState(false);
@@ -56,7 +58,7 @@ export function ClubPicks({
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>, okMsg?: string) =>
     startTransition(async () => {
       const res = await fn();
-      if (!res.ok) toast.error(res.error ?? "Something went wrong");
+      if (!res.ok) toast.error(tr(res.error ?? "Something went wrong"));
       else {
         if (okMsg) toast.success(okMsg);
         router.refresh();
@@ -67,7 +69,7 @@ export function ClubPicks({
     const res = await proposeListToClub(clubId, listId);
     if (!res.ok) return res;
     setProposing(false);
-    toast.success(res.data.added ? `Proposed ${res.data.added} title${res.data.added === 1 ? "" : "s"}` : "Those were all proposed already");
+    toast.success(res.data.added ? tr("Proposed {n} title|Proposed {n} titles", { n: res.data.added }) : tr("Those were all proposed already"));
     return res;
   }
 
@@ -77,7 +79,7 @@ export function ClubPicks({
         <div className="flex gap-4 rounded-lg border border-[var(--viz-series)]/40 bg-[var(--viz-series-track)]/30 p-3">
           <Cover item={current.mediaItem} size="lg" />
           <div className="min-w-0 flex-1">
-            <div className="section-label">Now reading / watching</div>
+            <div className="section-label">{tr("Now reading / watching")}</div>
             <Link href={mediaPath(current.mediaItem)} className="block truncate text-lg font-semibold hover:underline">
               {current.mediaItem.title}
             </Link>
@@ -87,12 +89,12 @@ export function ClubPicks({
               </div>
             )}
             <div className="mt-1 text-xs text-muted-foreground">
-              {MEDIA_TYPE_META[current.mediaItem.type].label} · {current.votes} vote{current.votes === 1 ? "" : "s"} · proposed by {current.proposer.name}
+              {tr("{label} · {n} vote · proposed by {name}|{label} · {n} votes · proposed by {name}", { label: tr(MEDIA_TYPE_META[current.mediaItem.type].label), n: current.votes, name: current.proposer.name })}
             </div>
             {isOwner && (
               <div className="mt-2">
-                <Button size="xs" variant="outline" disabled={pending} onClick={() => run(() => setPickStatus(current.id, "done"), "Marked as finished")}>
-                  <Check /> Mark finished
+                <Button size="xs" variant="outline" disabled={pending} onClick={() => run(() => setPickStatus(current.id, "done"), tr("Marked as finished"))}>
+                  <Check /> {tr("Mark finished")}
                 </Button>
               </div>
             )}
@@ -100,21 +102,21 @@ export function ClubPicks({
         </div>
       ) : (
         <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-          Nothing chosen yet. {isOwner ? "Promote the most-voted proposal below." : "Vote on a proposal or add one."}
+          {tr("Nothing chosen yet. {x}", { x: isOwner ? tr("Promote the most-voted proposal below.") : tr("Vote on a proposal or add one.") })}
         </p>
       )}
 
       <div>
         <div className="mb-2 flex items-center justify-between">
-          <h3 className="text-sm font-medium">Proposals · vote for what&apos;s next</h3>
+          <h3 className="text-sm font-medium">{tr("Proposals · vote for what's next")}</h3>
           {isMember && (
             <Button size="sm" variant="outline" onClick={() => setProposing(true)}>
-              <Plus /> Propose
+              <Plus /> {tr("Propose")}
             </Button>
           )}
         </div>
         {proposed.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No proposals yet.</p>
+          <p className="text-sm text-muted-foreground">{tr("No proposals yet.")}</p>
         ) : (
           <ul className="grid gap-1.5">
             {proposed.map((p) => (
@@ -128,7 +130,7 @@ export function ClubPicks({
                     p.voted ? "border-[var(--viz-series)] bg-[var(--viz-series-track)]/40 text-foreground" : "hover:bg-muted",
                   )}
                   aria-pressed={p.voted}
-                  title={p.voted ? "Remove your vote" : "Vote"}
+                  title={p.voted ? tr("Remove your vote") : tr("Vote")}
                 >
                   <ChevronUp className="size-4" />
                   {p.votes}
@@ -139,16 +141,16 @@ export function ClubPicks({
                     {p.mediaItem.title}
                   </Link>
                   <div className="truncate text-xs text-muted-foreground">
-                    {MEDIA_TYPE_META[p.mediaItem.type].label} · by {p.proposer.name}
+                    {tr("{label} · by {name}", { label: tr(MEDIA_TYPE_META[p.mediaItem.type].label), name: p.proposer.name })}
                   </div>
                 </div>
                 {isOwner && (
-                  <Button size="xs" variant="outline" disabled={pending} onClick={() => run(() => setPickStatus(p.id, "current"), "Set as current pick")}>
-                    Choose
+                  <Button size="xs" variant="outline" disabled={pending} onClick={() => run(() => setPickStatus(p.id, "current"), tr("Set as current pick"))}>
+                    {tr("Choose")}
                   </Button>
                 )}
                 {(isOwner || p.proposer.id === viewerId) && (
-                  <Button size="icon-xs" variant="ghost" aria-label="Remove proposal" disabled={pending} onClick={() => run(() => removePick(p.id))}>
+                  <Button size="icon-xs" variant="ghost" aria-label={tr("Remove proposal")} disabled={pending} onClick={() => run(() => removePick(p.id))}>
                     <Trash2 />
                   </Button>
                 )}
@@ -160,7 +162,7 @@ export function ClubPicks({
 
       {done.length > 0 && (
         <div>
-          <h3 className="mb-2 text-sm font-medium text-muted-foreground">Finished together</h3>
+          <h3 className="mb-2 text-sm font-medium text-muted-foreground">{tr("Finished together")}</h3>
           <ul className="flex flex-wrap gap-1.5">
             {done.map((p) => (
               <li key={p.id}>
@@ -176,20 +178,20 @@ export function ClubPicks({
       <Dialog open={proposing} onOpenChange={setProposing}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Propose something</DialogTitle>
-            <DialogDescription>{fromList ? "The first ten titles of a list become proposals." : "Pick from your library. Add it there first if it's missing."}</DialogDescription>
+            <DialogTitle>{tr("Propose something")}</DialogTitle>
+            <DialogDescription>{fromList ? tr("The first ten titles of a list become proposals.") : tr("Pick from your library. Add it there first if it's missing.")}</DialogDescription>
           </DialogHeader>
-          <div className="flex gap-4 text-sm" role="group" aria-label="Where to pick from">
+          <div className="flex gap-4 text-sm" role="group" aria-label={tr("Where to pick from")}>
             {[false, true].map((v) => (
               <button key={String(v)} type="button" aria-pressed={fromList === v} onClick={() => setFromList(v)} className={fromList === v ? "font-medium text-foreground" : "text-muted-foreground hover:text-foreground"}>
-                {v ? "From a list" : "My library"}
+                {v ? tr("From a list") : tr("My library")}
               </button>
             ))}
           </div>
           {fromList ? <ListPicker pending={pending} onPick={(listId) => run(() => proposeFromList(listId))} /> : <>
-          <Input autoFocus placeholder="Filter your library…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <Input autoFocus placeholder={tr("Filter your library…")} value={q} onChange={(e) => setQ(e.target.value)} />
           <ul className="grid max-h-80 gap-0.5 overflow-y-auto">
-            {candidates.length === 0 && <li className="p-2 text-sm text-muted-foreground">Nothing matches.</li>}
+            {candidates.length === 0 && <li className="p-2 text-sm text-muted-foreground">{tr("Nothing matches.")}</li>}
             {candidates.map((c) => (
               <li key={c.mediaItemId}>
                 <button
@@ -200,7 +202,7 @@ export function ClubPicks({
                       const r = await proposePick(clubId, c.mediaItemId);
                       if (r.ok) setProposing(false);
                       return r;
-                    }, "Proposed")
+                    }, tr("Proposed"))
                   }
                   className="flex w-full items-center gap-3 rounded-md p-1.5 text-left hover:bg-muted/50 disabled:opacity-50"
                 >
@@ -212,7 +214,7 @@ export function ClubPicks({
                   </div>
                   <div className="min-w-0">
                     <div className="truncate text-sm font-medium">{c.title}</div>
-                    <div className="text-xs text-muted-foreground">{MEDIA_TYPE_META[c.type].label}</div>
+                    <div className="text-xs text-muted-foreground">{tr(MEDIA_TYPE_META[c.type].label)}</div>
                   </div>
                 </button>
               </li>
@@ -226,6 +228,7 @@ export function ClubPicks({
 }
 
 function ListPicker({ pending, onPick }: { pending: boolean; onPick: (listId: string) => void }) {
+  const tr = useT();
   const [q, setQ] = useState("");
   const [lists, setLists] = useState<{ id: string; title: string; owner: string; itemCount: number }[] | null>(null);
   useEffect(() => {
@@ -241,16 +244,16 @@ function ListPicker({ pending, onPick }: { pending: boolean; onPick: (listId: st
   }, [q]);
   return (
     <>
-      <Input autoFocus placeholder="Search lists…" aria-label="Search lists" value={q} onChange={(e) => setQ(e.target.value)} />
+      <Input autoFocus placeholder={tr("Search lists…")} aria-label={tr("Search lists")} value={q} onChange={(e) => setQ(e.target.value)} />
       <ul className="grid max-h-80 gap-0.5 overflow-y-auto">
-        {lists === null && <li className="p-2 text-sm text-muted-foreground">Loading lists…</li>}
-        {lists?.length === 0 && <li className="p-2 text-sm text-muted-foreground">No lists match.</li>}
+        {lists === null && <li className="p-2 text-sm text-muted-foreground">{tr("Loading lists…")}</li>}
+        {lists?.length === 0 && <li className="p-2 text-sm text-muted-foreground">{tr("No lists match.")}</li>}
         {lists?.map((l) => (
           <li key={l.id}>
             <button type="button" disabled={pending} onClick={() => onPick(l.id)} className="w-full rounded-md p-2 text-left hover:bg-muted/50 disabled:opacity-50">
               <span className="block truncate text-sm font-medium">{l.title}</span>
               <span className="block text-xs text-muted-foreground">
-                {l.itemCount} titles · by {l.owner}
+                {tr("{itemCount} titles · by {owner}", { itemCount: l.itemCount, owner: l.owner })}
               </span>
             </button>
           </li>

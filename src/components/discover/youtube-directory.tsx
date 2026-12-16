@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { ExternalLink, Loader2, Search, Tv, Users } from "lucide-react";
-import { formatDuration, formatNumber } from "@/lib/format";
+import { useT } from "@/lib/i18n/client";
 import type { CommunityYouTuber, JitenYouTubeChannel } from "@/lib/youtube-discovery";
 import { cn } from "@/lib/utils";
 import { DiscoverTile, useOpenMedia } from "@/components/discover/discover-tile";
@@ -25,6 +25,7 @@ function CommunityChannelCard({
   ch: CommunityYouTuber;
   ownedSourceKeys: Set<string>;
 }) {
+  const t = useT();
   const opener = useOpenMedia(
     ch.result ?? {
       source: "jiten",
@@ -49,10 +50,10 @@ function CommunityChannelCard({
 
   const metaLine = (
     <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground tabular-nums">
-      <span>{formatDuration(ch.totalSeconds)}</span>
+      <span>{t.duration(ch.totalSeconds)}</span>
       <span>· {ch.learners} {ch.learners === 1 ? "learner" : "learners"}</span>
-      <span>· {ch.videoCount} {ch.videoCount === 1 ? "video" : "videos"}</span>
-      {ch.avgLookupsPerMin != null && <span>· {ch.avgLookupsPerMin}/min lookups</span>}
+      <span>· {t("{n} video|{n} videos", { n: ch.videoCount })}</span>
+      {ch.avgLookupsPerMin != null && <span>{t("· {avgLookupsPerMin}/min lookups", { avgLookupsPerMin: ch.avgLookupsPerMin })}</span>}
     </div>
   );
 
@@ -65,17 +66,17 @@ function CommunityChannelCard({
       )}
       {ch.jitenSpeechSpeed != null && (
         <span className="rounded-sm border border-border bg-background px-2 py-0.5 text-muted-foreground">
-          {ch.jitenSpeechSpeed} mora/min
+          {t("{jitenSpeechSpeed} mora/min", { jitenSpeechSpeed: ch.jitenSpeechSpeed })}
         </span>
       )}
       {ch.avgCommunityDifficulty != null && (
         <span className="rounded-sm border border-border bg-background px-2 py-0.5 text-muted-foreground">
-          Members {ch.avgCommunityDifficulty.toFixed(1)}/5 ({ch.voteCount})
+          {t("Members {value}/5 ({voteCount})", { value: ch.avgCommunityDifficulty.toFixed(1), voteCount: ch.voteCount })}
         </span>
       )}
       {inLib && (
         <span className="rounded-sm border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-medium text-emerald-700 dark:text-emerald-300">
-          In library
+          {t("In library")}
         </span>
       )}
     </div>
@@ -115,7 +116,7 @@ function CommunityChannelCard({
               href={ch.channelUrl}
               target="_blank"
               rel="noreferrer"
-              title="Open on YouTube"
+              title={t("Open on YouTube")}
               className="shrink-0 text-muted-foreground hover:text-foreground"
             >
               <ExternalLink className="size-3.5" />
@@ -138,6 +139,7 @@ export function YouTubeDirectory({
   community: CommunityYouTuber[];
   ownedSourceKeys: string[];
 }) {
+  const t = useT();
   const ownedSet = useMemo(() => new Set(ownedSourceKeys), [ownedSourceKeys]);
   const [query, setQuery] = useState("");
   const [diffFilter, setDiffFilter] = useState<DiffFilter>("all");
@@ -171,11 +173,11 @@ export function YouTubeDirectory({
       {community.length > 0 && (
         <Panel
           plain
-          title="YouTubers Immersionlog members watch"
-          description="Grouped from YouTube videos logged by members, paired with Jiten.moe baseline difficulty and Yomitan lookup pace when available."
+          title={t("YouTubers Immersionlog members watch")}
+          description={t("Grouped from YouTube videos logged by members, paired with Jiten.moe baseline difficulty and Yomitan lookup pace when available.")}
           action={
             <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-              <Users className="size-3.5" /> {community.length} active {community.length === 1 ? "channel" : "channels"}
+              <Users className="size-3.5" />{t(" {n} active channel| {n} active channels", { n: community.length })}
             </span>
           }
         >
@@ -189,8 +191,8 @@ export function YouTubeDirectory({
 
       <Panel
         plain
-        title="Difficulty-rated Japanese YouTubers (Jiten.moe)"
-        description="Scored across thousands of Japanese subtitles for vocabulary difficulty and spoken speech speed (mora/min)."
+        title={t("Difficulty-rated Japanese YouTubers (Jiten.moe)")}
+        description={t("Scored across thousands of Japanese subtitles for vocabulary difficulty and spoken speech speed (mora/min).")}
       >
         <div className="grid gap-4">
           <div className="flex flex-wrap items-center gap-2">
@@ -199,18 +201,18 @@ export function YouTubeDirectory({
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Filter channels…"
-                aria-label="Filter YouTube channels"
+                placeholder={t("Filter channels…")}
+                aria-label={t("Filter YouTube channels")}
                 className="h-8 w-full rounded-md border bg-card pr-3 pl-8 text-xs outline-none focus-visible:border-ring"
               />
             </div>
 
             {(
               [
-                ["all", "All levels"],
-                ["easy", "Approachable (≤2.3)"],
-                ["mid", "Conversational (2.3–3.1)"],
-                ["hard", "Dense / Native (3.1+)"],
+                ["all", t("All levels")],
+                ["easy", t("Approachable (≤2.3)")],
+                ["mid", t("Conversational (2.3–3.1)")],
+                ["hard", t("Dense / Native (3.1+)")],
               ] as const
             ).map(([k, label]) => (
               <button
@@ -224,7 +226,7 @@ export function YouTubeDirectory({
                     : "border-border bg-surface text-muted-foreground hover:text-foreground",
                 )}
               >
-                {label}
+                {t(label)}
               </button>
             ))}
 
@@ -238,28 +240,28 @@ export function YouTubeDirectory({
                   : "border-border bg-surface text-muted-foreground hover:text-foreground",
               )}
             >
-              Clear / slow speech (&lt;300 mora/min)
+              {t("Clear / slow speech (<300 mora/min)")}
             </button>
 
             <select
               value={sort}
               onChange={(e) => setSort(e.target.value as SortMode)}
-              aria-label="Sort YouTube channels"
+              aria-label={t("Sort YouTube channels")}
               className="ml-auto h-8 rounded-md border bg-card px-2.5 text-xs outline-none focus-visible:border-ring"
             >
-              <option value="easy">Sort: Easiest first</option>
-              <option value="slow">Sort: Slowest speech</option>
-              <option value="videos">Sort: Most videos</option>
-              <option value="hard">Sort: Hardest first</option>
+              <option value="easy">{t("Sort: Easiest first")}</option>
+              <option value="slow">{t("Sort: Slowest speech")}</option>
+              <option value="videos">{t("Sort: Most videos")}</option>
+              <option value="hard">{t("Sort: Hardest first")}</option>
             </select>
           </div>
 
           <p className="text-xs text-muted-foreground">
-            Showing {filtered.length} of {channels.length} channels. Click any channel to open its Immersionlog page without auto-adding to your library.
+            {t("Showing {n} of {count} channels. Click any channel to open its Immersionlog page without auto-adding to your library.", { n: filtered.length, count: channels.length })}
           </p>
 
           {filtered.length === 0 ? (
-            <p className="py-6 text-sm text-muted-foreground">No channels match your current filters.</p>
+            <p className="py-6 text-sm text-muted-foreground">{t("No channels match your current filters.")}</p>
           ) : (
             <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-4 lg:grid-cols-6">
               {filtered.map((ch) => {
@@ -268,7 +270,7 @@ export function YouTubeDirectory({
                 const parts = [
                   ch.difficulty != null ? `${ch.difficulty.toFixed(1)}/5` : null,
                   ch.speechSpeed != null ? `${ch.speechSpeed}m/m` : null,
-                  ch.videoCount > 0 ? `${formatNumber(ch.videoCount)} vids` : null,
+                  ch.videoCount > 0 ? t("{n} vids", { n: ch.videoCount }) : null,
                 ].filter(Boolean);
                 return (
                   <div key={ch.deckId} className="grid gap-1">

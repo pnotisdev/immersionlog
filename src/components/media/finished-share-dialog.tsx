@@ -5,8 +5,9 @@ import { useState, useTransition } from "react";
 import { Check, Copy, Download, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { submitDifficultyComparison } from "@/actions/difficulty";
+import { useT } from "@/lib/i18n/client";
+import { rich } from "@/lib/i18n/rich";
 import type { ComparisonCandidate, DifficultyStats } from "@/lib/difficulty-queries";
-import { formatDuration } from "@/lib/format";
 import { titlePath } from "@/lib/title-path";
 import { DifficultyVote } from "@/components/media/difficulty-vote";
 import { Button } from "@/components/ui/button";
@@ -35,6 +36,7 @@ export function FinishedShareDialog({
   onOpenChange: (open: boolean) => void;
   share: FinishedShareProps;
 }) {
+  const t = useT();
   const router = useRouter();
   const [copied, setCopied] = useState(false);
   const [candIndex, setCandIndex] = useState(0);
@@ -46,8 +48,8 @@ export function FinishedShareDialog({
   const shareUrl = `${share.siteUrl}${titlePath({ id: share.mediaItemId, slug: share.slug, title: share.title })}`;
 
   const summaryParts = [
-    `Finished ${share.titleNative ?? share.title} in Japanese`,
-    share.totalSeconds > 0 ? formatDuration(share.totalSeconds) : null,
+    t("Finished {x} in Japanese", { x: share.titleNative ?? share.title }),
+    share.totalSeconds > 0 ? t.duration(share.totalSeconds) : null,
     share.jitenDifficulty != null ? `Jiten ${share.jitenDifficulty.toFixed(1)}/5` : null,
   ].filter(Boolean);
   const shareText = `${summaryParts.join(" · ")} — ${shareUrl}`;
@@ -55,7 +57,7 @@ export function FinishedShareDialog({
   function copyShareText() {
     navigator.clipboard.writeText(shareText).then(() => {
       setCopied(true);
-      toast.success("Copied share text");
+      toast.success(t("Copied share text"));
       setTimeout(() => setCopied(false), 2000);
     });
   }
@@ -65,12 +67,12 @@ export function FinishedShareDialog({
     startTransition(async () => {
       const res = await submitDifficultyComparison(share.mediaItemId, currentCandidate.id, verdict);
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(t(res.error));
         return;
       }
       setEloScale(res.data.scale);
       setCandIndex((i) => i + 1);
-      toast.success("Difficulty ranking updated");
+      toast.success(t("Difficulty ranking updated"));
       router.refresh();
     });
   }
@@ -80,10 +82,10 @@ export function FinishedShareDialog({
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Sparkles className="size-4 text-primary" /> Finished {share.title}!
+            <Sparkles className="size-4 text-primary" /> {t("Finished {title}!", { title: share.title })}
           </DialogTitle>
           <DialogDescription>
-            Save your completion card to share, rate how hard it felt, and place it in the community Elo ranking.
+            {t("Save your completion card to share, rate how hard it felt, and place it in the community Elo ranking.")}
           </DialogDescription>
         </DialogHeader>
 
@@ -91,24 +93,24 @@ export function FinishedShareDialog({
           <div className="grid gap-2.5">
             <div className="overflow-hidden rounded-lg border border-border bg-muted">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={cardSrc} alt={`Finished card for ${share.title}`} className="aspect-[1200/630] w-full object-cover" />
+              <img src={cardSrc} alt={t("Finished card for {title}", { title: share.title })} className="aspect-[1200/630] w-full object-cover" />
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <a
                 href={`${cardSrc}?download=1`}
                 className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
               >
-                <Download className="size-3.5" /> Download PNG
+                <Download className="size-3.5" /> {t("Download PNG")}
               </a>
               <Button type="button" size="sm" variant="outline" onClick={copyShareText}>
                 {copied ? <Check className="size-3.5 text-emerald-500" /> : <Copy className="size-3.5" />}
-                {copied ? "Copied!" : "Copy share text"}
+                {copied ? t("Copied!") : t("Copy share text")}
               </Button>
             </div>
           </div>
 
           <div className="border-t border-border pt-4">
-            <p className="mb-2 text-xs font-medium text-muted-foreground">How hard was this in Japanese?</p>
+            <p className="mb-2 text-xs font-medium text-muted-foreground">{t("How hard was this in Japanese?")}</p>
             <DifficultyVote
               mediaItemId={share.mediaItemId}
               initialAverage={share.difficultyStats.average}
@@ -120,32 +122,34 @@ export function FinishedShareDialog({
           {share.comparisonCandidates.length > 0 && (
             <div className="grid gap-2.5 rounded-lg border border-border bg-surface/60 p-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="font-medium text-foreground">Quick Elo matchup</span>
+                <span className="font-medium text-foreground">{t("Quick Elo matchup")}</span>
                 {eloScale != null && (
-                  <span className="text-muted-foreground tabular-nums">Updated Elo: {eloScale.toFixed(1)} / 5</span>
+                  <span className="text-muted-foreground tabular-nums">{t("Updated Elo: {value} / 5", { value: eloScale.toFixed(1) })}</span>
                 )}
               </div>
 
               {currentCandidate ? (
                 <>
                   <p className="text-xs text-muted-foreground">
-                    Compared to <span className="font-medium text-foreground">{currentCandidate.title}</span>, how hard was{" "}
-                    <span className="font-medium text-foreground">{share.title}</span>?
+                    {rich(t("Compared to <s>{title}</s>, how hard was <s2>{title2}</s2>?", { title: currentCandidate.title, title2: share.title }), {
+                      s: (c) => <span className="font-medium text-foreground">{c}</span>,
+                      s2: (c) => <span className="font-medium text-foreground">{c}</span>,
+                    })}
                   </p>
                   <div className="flex flex-wrap gap-2">
                     <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => compare("other_harder")}>
-                      Easier
+                      {t("Easier")}
                     </Button>
                     <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => compare("same")}>
-                      About the same
+                      {t("About the same")}
                     </Button>
                     <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => compare("target_harder")}>
-                      Harder
+                      {t("Harder")}
                     </Button>
                   </div>
                 </>
               ) : (
-                <p className="text-xs text-muted-foreground">Thanks! That comparison feeds directly into Immersionlog&apos;s Elo ranking.</p>
+                <p className="text-xs text-muted-foreground">{t("Thanks! That comparison feeds directly into Immersionlog's Elo ranking.")}</p>
               )}
             </div>
           )}

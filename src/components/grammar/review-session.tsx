@@ -5,8 +5,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowUpRight, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { relearnPoint, submitReview, undoLastReview, updateGrammarSettings } from "@/actions/grammar";
+import { useT } from "@/lib/i18n/client";
+import { rich } from "@/lib/i18n/rich";
 import type { ReviewCard } from "@/lib/grammar-queries";
-import { formatDueIn } from "@/lib/format";
 import { checkAnswer, checkBuild, displayAnswer } from "@/lib/grammar/check";
 import { pointPath } from "@/lib/grammar/paths";
 import type { GrammarSettingsValues } from "@/lib/grammar/settings";
@@ -88,6 +89,7 @@ export function ReviewSession({
   /** Each point's explanation, rendered on the server, shown after a miss. */
   explanations?: Record<string, ReactNode>;
 }) {
+  const t = useT();
   const [hinted, setHinted] = useState(false);
   const [placed, setPlaced] = useState<number[]>([]);
   const [queue, setQueue] = useState<Item[]>(() => cards.map((c) => ({ key: c.pointId, card: c, sentence: c.sentence, retry: false, build: c.build })));
@@ -197,7 +199,7 @@ export function ReviewSession({
       setPhase({ ...phase, undoing: true });
       const res = await undoLastReview(phase.reviewId);
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(t(res.error));
         setPhase({ ...phase, undoing: false });
         return;
       }
@@ -247,7 +249,7 @@ export function ReviewSession({
         <span className="text-meta text-dim tabular-nums">
           {Math.min(doneFirstPass + (item.retry ? 0 : 1), firstPass)} / {firstPass}
           {practice && `${practice.label} · `}
-          {item.retry && "again, with a new sentence"}
+          {item.retry && t("again, with a new sentence")}
         </span>
         <div className="ml-auto flex items-center gap-1.5">
           <Chip
@@ -258,7 +260,7 @@ export function ReviewSession({
             }}
             className="px-2.5 py-1 text-xs"
           >
-            Furigana
+            {t("Furigana")}
           </Chip>
           <Chip
             on={english}
@@ -268,10 +270,10 @@ export function ReviewSession({
             }}
             className="px-2.5 py-1 text-xs"
           >
-            English
+            {t("English")}
           </Chip>
           <Link href="/grammar" className="ml-1 px-2 text-meta text-dim hover:text-foreground">
-            End
+            {t("End")}
           </Link>
         </div>
       </div>
@@ -294,7 +296,7 @@ export function ReviewSession({
         {item.build && cuts ? (
           <>
             <p className="text-xl font-medium sm:text-2xl">{item.sentence.english}</p>
-            <p className="-mt-3 text-meta text-dim">Build this sentence in Japanese</p>
+            <p className="-mt-3 text-meta text-dim">{t("Build this sentence in Japanese")}</p>
             {hinted && !answered && (
               <p className="-mt-2 rounded-sm bg-accent/40 px-2 py-0.5 text-meta text-muted-foreground">
                 <span lang="ja" className="font-medium text-foreground">
@@ -318,11 +320,11 @@ export function ReviewSession({
               <div className="-mt-2 flex justify-center gap-2">
                 {!hinted && (
                   <Button type="button" variant="ghost" disabled={phase.kind === "checking"} onClick={() => setHinted(true)}>
-                    Hint
+                    {t("Hint")}
                   </Button>
                 )}
                 <Button type="button" variant="ghost" disabled={phase.kind === "checking"} onClick={() => void check("")}>
-                  Show answer
+                  {t("Show answer")}
                 </Button>
               </div>
             )}
@@ -358,7 +360,7 @@ export function ReviewSession({
                 readOnly={phase.kind !== "asking"}
                 state={answered ? (answered.correct ? "correct" : "wrong") : "idle"}
                 shake={shake}
-                label="Your answer"
+                label={t("Your answer")}
               />
               <div aria-live="polite" className="min-h-5 text-sm text-primary">
                 {phase.kind === "asking" && phase.nudge}
@@ -366,15 +368,15 @@ export function ReviewSession({
               {!answered && (
                 <div className="flex justify-center gap-2">
                   <Button type="submit" disabled={!typed.trim() || phase.kind === "checking"}>
-                    {phase.kind === "checking" ? "Checking…" : "Check"}
+                    {phase.kind === "checking" ? t("Checking…") : t("Check")}
                   </Button>
                   {!hinted && (
                     <Button type="button" variant="ghost" disabled={phase.kind === "checking"} onClick={() => setHinted(true)}>
-                      Hint
+                      {t("Hint")}
                     </Button>
                   )}
                   <Button type="button" variant="ghost" disabled={phase.kind === "checking"} onClick={() => void check("")}>
-                    Don&apos;t know
+                    {t("Don't know")}
                   </Button>
                 </div>
               )}
@@ -385,11 +387,11 @@ export function ReviewSession({
         {answered && (
           <div className="grid w-full max-w-md justify-items-center gap-3">
             {answered.error ? (
-              <p className="text-sm text-muted-foreground">{answered.error}. Skipping this one.</p>
+              <p className="text-sm text-muted-foreground">{t("{error}. Skipping this one.", { error: answered.error })}</p>
             ) : (
               <>
                 <div className={cn("text-sm font-medium", answered.correct ? "text-success" : "text-destructive")}>
-                  {answered.correct ? "Right" : answered.typed.trim() ? "Not this time" : "The answer is"}
+                  {answered.correct ? t("Right") : answered.typed.trim() ? t("Not this time") : t("The answer is")}
                   {!answered.correct && !item.build && (
                     <span lang="ja" className="ml-2 text-base text-foreground">
                       {displayAnswer(item.sentence)}
@@ -421,11 +423,11 @@ export function ReviewSession({
             )}
             <div className="flex flex-wrap justify-center gap-2">
               <Button ref={next} type="submit">
-                Next
+                {t("Next")}
               </Button>
               {!answered.correct && !answered.error && (
                 <Button type="button" variant="outline" onClick={() => void undo()} disabled={answered.undoing}>
-                  <Undo2 /> {item.build ? "Undo, my order was fine" : "Undo, it was a typo"}
+                  <Undo2 /> {item.build ? t("Undo, my order was fine") : t("Undo, it was a typo")}
                 </Button>
               )}
               <Button
@@ -433,7 +435,7 @@ export function ReviewSession({
                 nativeButton={false}
                 render={<Link href={pointPath({ deck: item.card.deck, id: item.card.pointId })} target="_blank" />}
               >
-                View point <ArrowUpRight />
+                {t("View point")}{" "}<ArrowUpRight />
               </Button>
             </div>
           </div>
@@ -441,7 +443,7 @@ export function ReviewSession({
       </form>
 
       <p className="hidden text-center text-micro text-dim sm:block">
-        Enter to check and continue{answered && !answered.correct ? " · U to undo a typo" : ""}
+        {t("Enter to check and continue{x}", { x: answered && !answered.correct ? t(" · U to undo a typo") : "" })}
       </p>
     </div>
   );
@@ -463,27 +465,29 @@ function MissPanel({
   leech?: { pointId: string; misses: number };
   showSentence: boolean;
 }) {
+  const t = useT();
   const [relearned, setRelearned] = useState(false);
   async function relearn() {
     if (!leech) return;
     const res = await relearnPoint(leech.pointId);
     if (!res.ok) {
-      toast.error(res.error);
+      toast.error(t(res.error));
       return;
     }
     setRelearned(true);
-    toast.success("Back to stage 1. The next review is in about four hours.");
+    toast.success(t("Back to stage 1. The next review is in about four hours."));
   }
   return (
     <div className="grid w-full gap-3 rounded-lg border border-border bg-background px-4 py-3 text-left">
       {leech && (
         <div className="grid gap-2 rounded-md border border-primary/40 bg-accent/30 px-3 py-2 text-sm">
           <p>
-            <span className="font-medium text-foreground">You&apos;ve missed this one {leech.misses} times.</span> More reviews won&apos;t fix it: reread the
-            explanation below, say the example out loud, then start it over from the beginning.
+            {rich(t("<s>You've missed this one {misses} times.</s> More reviews won't fix it: reread the explanation below, say the example out loud, then start it over from the beginning.", { misses: leech.misses }), {
+              s: (c) => <span className="font-medium text-foreground">{c}</span>,
+            })}
           </p>
           <Button type="button" size="sm" variant="outline" className="w-fit" disabled={relearned} onClick={() => void relearn()}>
-            {relearned ? "Starting over" : "Relearn this point"}
+            {relearned ? t("Starting over") : t("Relearn this point")}
           </Button>
         </div>
       )}
@@ -518,6 +522,7 @@ function Summary({
   tz: string;
   practice?: { label: string; href: string };
 }) {
+  const t = useT();
   const right = results.filter((r) => r.correct).length;
   const dropped = practice ? [] : results.filter((r) => r.stageAfter < r.stageBefore);
   const missed = practice ? results.filter((r) => !r.correct) : [];
@@ -526,32 +531,32 @@ function Summary({
   const soonest = [upcoming, ...results.map((r) => r.nextReviewAt)]
     .filter((d): d is string => !!d)
     .sort()[0];
-  const clock = new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit", weekday: "short", timeZone: tz });
+  const clock = new Intl.DateTimeFormat(t.locale, { hour: "numeric", minute: "2-digit", weekday: "short", timeZone: tz });
 
   return (
     <div className="mx-auto grid max-w-2xl gap-6">
       <div>
-        <h1 className="text-h1 font-semibold">Session done</h1>
+        <h1 className="text-h1 font-semibold">{t("Session done")}</h1>
         <p className="mt-1 text-meta text-dim">
-          {practice ? "Practice doesn't touch your schedule or your stats." : "Grammar reviews don't count as immersion time, so they earn no XP."}
+          {practice ? t("Practice doesn't touch your schedule or your stats.") : t("Grammar reviews don't count as immersion time, so they earn no XP.")}
         </p>
       </div>
       <dl className={cn("grid border-y border-border", practice ? "grid-cols-2" : "grid-cols-3")}>
-        <SummaryStat label="Reviewed" value={String(results.length)} />
-        <SummaryStat label="Accuracy" value={results.length ? `${Math.round((right / results.length) * 100)}%` : "—"} />
+        <SummaryStat label={t("Reviewed")} value={String(results.length)} />
+        <SummaryStat label={t("Accuracy")} value={results.length ? `${Math.round((right / results.length) * 100)}%` : "—"} />
         {!practice && (
         <SummaryStat
-          label="Next review"
-          value={moreDue > 0 ? "now" : soonest ? formatDueIn(soonest) : "—"}
+          label={t("Next review")}
+          value={moreDue > 0 ? "now" : soonest ? t.dueIn(soonest) : "—"}
           hint={moreDue === 0 && soonest ? clock.format(new Date(soonest)) : undefined}
         />
-        )}
+      )}
       </dl>
 
       {dropped.length > 0 && (
         <section>
-          <h2 className="text-h3 font-semibold">Dropped back</h2>
-          <p className="mt-0.5 text-meta text-dim">These come round again sooner. Each one links to its explanation.</p>
+          <h2 className="text-h3 font-semibold">{t("Dropped back")}</h2>
+          <p className="mt-0.5 text-meta text-dim">{t("These come round again sooner. Each one links to its explanation.")}</p>
           <ul className="mt-3 grid gap-2 text-sm">
             {dropped.map((r) => (
               <li key={r.pointId} className="flex items-baseline justify-between gap-4 border-b border-border pb-2">
@@ -568,8 +573,8 @@ function Summary({
       )}
       {missed.length > 0 && (
         <section>
-          <h2 className="text-h3 font-semibold">Still shaky</h2>
-          <p className="mt-0.5 text-meta text-dim">Reread these, then try again.</p>
+          <h2 className="text-h3 font-semibold">{t("Still shaky")}</h2>
+          <p className="mt-0.5 text-meta text-dim">{t("Reread these, then try again.")}</p>
           <ul className="mt-3 grid gap-2 text-sm">
             {missed.map((r) => (
               <li key={r.pointId} className="flex items-baseline justify-between gap-4 border-b border-border pb-2">
@@ -583,24 +588,29 @@ function Summary({
       )}
       {burned.length > 0 && (
         <p className="text-sm text-muted-foreground">
-          Burned: <span lang="ja">{burned.map((r) => r.title).join("、")}</span>. They&apos;ve stuck, and won&apos;t come up again.
+          {rich(t("Burned: <s>{x}</s>. They've stuck, and won't come up again.", { x: burned.map((r) => r.title).join("、") }), {
+            s: (c) => <span lang="ja">{c}</span>,
+          })}
         </p>
       )}
 
       <div className="flex flex-wrap gap-2">
         {practice && (
           <Button nativeButton={false} render={<Link href={practice.href} prefetch={false} />}>
-            Practise again
+            {t("Practise again")}
           </Button>
         )}
         {!practice && moreDue > 0 && (
           // The page keys the session on render time, so this remounts with a fresh queue.
+          // The page keys the session on render time, so this remounts with a fresh queue.
+          // The page keys the session on render time, so this remounts with a fresh queue.
+          // The page keys the session on render time, so this remounts with a fresh queue.
           <Button nativeButton={false} render={<Link href="/grammar/review" prefetch={false} />}>
-            {moreDue} more due: keep going
+            {t("{moreDue} more due: keep going", { moreDue })}
           </Button>
         )}
         <Button variant={moreDue > 0 || practice ? "outline" : "default"} nativeButton={false} render={<Link href="/grammar" />}>
-          Back to Grammar
+          {t("Back to Grammar")}
         </Button>
       </div>
     </div>
@@ -608,11 +618,12 @@ function Summary({
 }
 
 function SummaryStat({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  const t = useT();
   return (
     <div className="min-w-0 border-border py-3 pr-3 not-first:border-l not-first:pl-4">
-      <dt className="section-label truncate">{label}</dt>
+      <dt className="section-label truncate">{t(label)}</dt>
       <dd className="mt-1 truncate text-h1 font-semibold">{value}</dd>
-      {hint && <dd className="mt-0.5 truncate text-micro text-dim">{hint}</dd>}
+      {hint && <dd className="mt-0.5 truncate text-micro text-dim">{t(hint)}</dd>}
     </div>
   );
 }

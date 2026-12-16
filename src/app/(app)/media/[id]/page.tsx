@@ -1,11 +1,13 @@
 import type { CSSProperties } from "react";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
+import { getT } from "@/lib/i18n/server";
+import { rich } from "@/lib/i18n/rich";
 import { canEditItemTotal, isOthersManualItem } from "@/lib/item-access";
 import { ExternalLink, ListPlus } from "lucide-react";
 import { coverTint } from "@/lib/cover-tint";
 import { getComparisonCandidates, getDifficultyContext, getDifficultyStats, getMyDifficultyVote } from "@/lib/difficulty-queries";
-import { formatDuration, formatNumber } from "@/lib/format";
+import { formatNumber } from "@/lib/format";
 import { getKanjiProgress } from "@/lib/kanji-queries";
 import { getLearnerProfile, getTitleComparison, type LearnerPick } from "@/lib/learner-picks";
 import { listsWithTitle } from "@/lib/list-queries";
@@ -63,6 +65,7 @@ export async function generateMetadata(props: PageProps<"/media/[id]">) {
 }
 
 export default async function MediaPage(props: PageProps<"/media/[id]">) {
+  const t = await getT();
   const user = await requireUser();
   const tz = user.timezone ?? "UTC";
   const { id: rawParam } = await props.params;
@@ -179,17 +182,17 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
   const personalFit: string[] = [];
   if (learnerProfile?.level != null && jiten?.difficulty != null) {
     const delta = jiten.difficulty - learnerProfile.level;
-    if (delta <= -0.35) personalFit.push(`Comfort zone (your median ${learnerProfile.level.toFixed(1)})`);
-    else if (delta <= 0.35) personalFit.push(`Right at your level (${learnerProfile.level.toFixed(1)})`);
-    else personalFit.push(`Stretch pick (+${delta.toFixed(1)} above your ${learnerProfile.level.toFixed(1)} median)`);
+    if (delta <= -0.35) personalFit.push(t("Comfort zone (your median {value})", { value: learnerProfile.level.toFixed(1) }));
+    else if (delta <= 0.35) personalFit.push(t("Right at your level ({value})", { value: learnerProfile.level.toFixed(1) }));
+    else personalFit.push(t("Stretch pick (+{value} above your {value2} median)", { value: delta.toFixed(1), value2: learnerProfile.level.toFixed(1) }));
   }
   if (readingMetrics.charsPerHour && jiten?.characterCount && jiten.characterCount > 0) {
     const estSec = Math.round((jiten.characterCount / readingMetrics.charsPerHour) * 3600);
-    personalFit.push(`~${formatDuration(estSec)} at your ${formatNumber(readingMetrics.charsPerHour)} chars/hr pace`);
+    personalFit.push(t("~{x} at your {charsPerHour} chars/hr pace", { x: t.duration(estSec), charsPerHour: readingMetrics.charsPerHour }));
   }
   const kanjiLine = kanjiFit(kanjiRows.length, jiten?.uniqueKanji, jiten?.characterCount);
   const readingTime =
-    readingMetrics.charsPerHour && jiten?.characterCount ? `~${formatDuration(Math.round((jiten.characterCount / readingMetrics.charsPerHour) * 3600))}` : null;
+    readingMetrics.charsPerHour && jiten?.characterCount ? `~${t.duration(Math.round((jiten.characterCount / readingMetrics.charsPerHour) * 3600))}` : null;
   const stones = (picks: LearnerPick[] | undefined) =>
     (picks ?? []).map((p) => (
       <DiscoverTile key={p.deckId} item={p.result} inLibrary={learnerProfile?.owned.has(p.deckId)} sizes="152px" className="w-[152px] shrink-0" />
@@ -220,6 +223,13 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
 
   return (
     // isolate: the cover wash sits at z -10 inside this page, never behind the layout's own background.
+    // isolate: the cover wash sits at z -10 inside this page, never behind the layout's own background.
+    // isolate: the cover wash sits at z -10 inside this page, never behind the layout's own background.
+    // isolate: the cover wash sits at z -10 inside this page, never behind the layout's own background.
+    // isolate: the cover wash sits at z -10 inside this page, never behind the layout's own background.
+    // isolate: the cover wash sits at z -10 inside this page, never behind the layout's own background.
+    // isolate: the cover wash sits at z -10 inside this page, never behind the layout's own background.
+    // isolate: the cover wash sits at z -10 inside this page, never behind the layout's own background.
     <div className="relative isolate grid gap-8" style={tint ? ({ "--tint": tint } as CSSProperties) : undefined}>
       {tint && <div aria-hidden className="cover-wash pointer-events-none absolute inset-x-0 -top-8 -z-10 h-[42rem]" />}
 
@@ -227,9 +237,9 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
       <TitleHeader banner={item.bannerUrl} cover={item.coverUrl} noArt={noArt} title={item.title} type={item.type}>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-dim">
           <span>
-            {meta.label}
+            {t(meta.label)}
             {item.year ? ` · ${item.year}` : ""}
-            {item.totalAmount && item.totalUnit ? ` · ${formatNumber(item.totalAmount)} ${UNIT_LABELS[item.totalUnit]}` : ""}
+            {item.totalAmount && item.totalUnit ? ` · ${t.amount(item.totalAmount, item.totalUnit)}` : ""}
           </span>
           {item.source !== "manual" && item.externalUrl && (
             <a href={item.externalUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:text-foreground">
@@ -241,7 +251,7 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
           {/* The page to share: it works for people without an account. */}
           {item.source !== "manual" && (
             <Link href={titlePath(item)} className="hover:text-foreground">
-              Public page
+              {t("Public page")}
             </Link>
           )}
         </div>
@@ -269,7 +279,7 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
               target={{ mediaItemId: item.id }}
               trigger={
                 <Button variant="outline">
-                  <ListPlus /> Add to list
+                  <ListPlus /> {t("Add to list")}
                 </Button>
               }
             />
@@ -306,19 +316,19 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
 
       {vn && (
         <div className="grid items-start gap-6 lg:grid-cols-2">
-          <Panel plain title="Visual novel details" description="From VNDB">
+          <Panel plain title={t("Visual novel details")} description={t("From VNDB")}>
             <VnSpecs vn={vn} characters={jiten?.characterCount ? formatNumber(jiten.characterCount) : null} readingTime={readingTime} signedIn />
           </Panel>
-          <Panel plain title="Tags">
+          <Panel plain title={t("Tags")}>
             <VnTags tags={vn.tags} linked />
           </Panel>
           {vn.screenshots.length > 0 && (
-            <Panel plain title="Screenshots">
+            <Panel plain title={t("Screenshots")}>
               <VnScreenshots title={item.title} shots={vn.screenshots} />
             </Panel>
           )}
           {vn.relations.length > 0 && (
-            <Panel plain title="Same series">
+            <Panel plain title={t("Same series")}>
               <VnRelations relations={vn.relations} signedIn />
             </Panel>
           )}
@@ -335,12 +345,14 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
             ))}
           </div>
           <p className="text-sm text-muted-foreground">
-            <span className="font-medium text-foreground">{community.learners}</span> member
-            {community.learners === 1 ? "" : "s"} logged {formatDuration(community.seconds)} here
+            {rich(t("<s>{n}</s> member logged {time} here|<s>{n}</s> members logged {time} here", { n: community.learners, time: t.duration(community.seconds) }), {
+              s: (c) => <span className="font-medium text-foreground">{c}</span>,
+            })}
             {community.avgRating != null && (
               <>
-                {" · "}
-                <span className="font-medium text-foreground">{community.avgRating.toFixed(1)}</span>/10 average rating
+                {rich(t("· <s>{value}</s>/10 average rating", { value: community.avgRating.toFixed(1) }), {
+                  s: (c) => <span className="font-medium text-foreground">{c}</span>,
+                })}
               </>
             )}
           </p>
@@ -351,14 +363,14 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
 
       <StatStrip
         stats={[
-          { label: "Your time", value: formatDuration(totalSeconds), hero: totalSeconds > 0 },
+          { label: t("Your time"), value: t.duration(totalSeconds), hero: totalSeconds > 0 },
           {
-            label: "Sessions",
+            label: t("Sessions"),
             value: sessions.length,
-            hint: sessions.length ? `${formatDuration(totalSeconds / sessions.length)} average` : undefined,
+            hint: sessions.length ? t("{time} average", { time: t.duration(totalSeconds / sessions.length) }) : undefined,
           },
           ...[...amountByUnit.entries()].slice(0, 2).map(([u, n]) => ({
-            label: `${UNIT_LABELS[u as keyof typeof UNIT_LABELS]} logged`,
+            label: t("{x} logged", { x: t(UNIT_LABELS[u as keyof typeof UNIT_LABELS]) }),
             value: formatNumber(n),
           })),
         ]}
@@ -367,7 +379,7 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
       <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <Card>
           <CardHeader>
-            <CardTitle>{entry ? "In your library" : "Not in your library"}</CardTitle>
+            <CardTitle>{entry ? t("In your library") : t("Not in your library")}</CardTitle>
           </CardHeader>
           <CardContent>
             {entry ? (
@@ -405,34 +417,38 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
                 }}
               />
             ) : (
-              <p className="text-sm text-muted-foreground">Add it to track status and progress.</p>
+              <p className="text-sm text-muted-foreground">{t("Add it to track status and progress.")}</p>
             )}
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
-            <CardTitle>Your sessions</CardTitle>
+            <CardTitle>{t("Your sessions")}</CardTitle>
           </CardHeader>
           <CardContent>
-            <SessionList sessions={sessionViews} entries={picks} tz={tz} emptyText="No time logged on this yet." />
+            <SessionList sessions={sessionViews} entries={picks} tz={tz} emptyText={t("No time logged on this yet.")} />
           </CardContent>
         </Card>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <Panel plain title="Difficulty">
+        <Panel plain title={t("Difficulty")}>
           <div className="grid gap-4">
             <DifficultyVote mediaItemId={item.id} initialAverage={difficulty.average} initialCount={difficulty.count} initialVote={myVote} />
             {/* Jiten's own estimate, labelled as such and kept apart from the community vote. */}
             {jiten?.difficulty != null && (
               <p className="text-xs text-muted-foreground">
-                Jiten.moe estimate: <span className="font-medium text-foreground tabular-nums">{jiten.difficulty.toFixed(2)} / 5</span>
+                {rich(t("Jiten.moe estimate: <s>{value} / 5</s>", { value: jiten.difficulty.toFixed(2) }), {
+                  s: (c) => <span className="font-medium text-foreground tabular-nums">{c}</span>,
+                })}
               </p>
             )}
             {personalFit.length > 0 && (
               <p className="text-xs text-muted-foreground">
-                For you: <span className="text-foreground">{personalFit.join(" · ")}</span>
+                {rich(t("For you: <s>{x}</s>", { x: personalFit.join(" · ") }), {
+                  s: (c) => <span className="text-foreground">{c}</span>,
+                })}
               </p>
             )}
             {kanjiLine && <p className="text-xs text-muted-foreground">{kanjiLine}</p>}
@@ -449,7 +465,7 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
         </Panel>
 
         {entry && (
-          <Panel plain title="Milestones">
+          <Panel plain title={t("Milestones")}>
             <Milestones libraryEntryId={entry.id} mediaItemId={item.id} items={milestones} />
           </Panel>
         )}
@@ -460,7 +476,7 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
       {comparison && <SteppingStones groups={{ easier: stones(comparison.easier), similar: stones(comparison.similar), harder: stones(comparison.harder) }} />}
 
       {onLists.lists.length > 0 && (
-        <Rail title={`On ${onLists.total} community list${onLists.total === 1 ? "" : "s"}`}>
+        <Rail title={t("On {n} community list|On {n} community lists", { n: onLists.total })}>
           {onLists.lists.map((l) => (
             <ListCard key={l.id} list={l} className="w-72 shrink-0" />
           ))}

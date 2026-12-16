@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { useT } from "@/lib/i18n/client";
 import { CATEGORY_META, CATEGORY_ORDER, type Category } from "@/lib/categories";
-import { formatDuration } from "@/lib/format";
 import type { ReportBucket } from "@/lib/report";
 import { hourScale, tickLabel, useWidth } from "./use-width";
 
@@ -22,6 +22,7 @@ function topRounded(x: number, y: number, w: number, h: number) {
  * above, and every figure is also in the breakdown table below the chart.
  */
 export function StackedBars({ buckets, height = 240 }: { buckets: ReportBucket[]; height?: number }) {
+  const tr = useT();
   const [ref, width] = useWidth<HTMLDivElement>(720);
   const [hover, setHover] = useState<number | null>(null);
   const { max, ticks } = hourScale(Math.max(0, ...buckets.map((b) => b.total)));
@@ -44,12 +45,12 @@ export function StackedBars({ buckets, height = 240 }: { buckets: ReportBucket[]
 
   return (
     <div ref={ref} className="relative w-full min-w-0" style={{ height }} onMouseLeave={() => setHover(null)}>
-      <svg width={width} height={height} className="absolute top-0 left-0 block overflow-visible text-[11px]" role="img" aria-label="Time per period, by category">
+      <svg width={width} height={height} className="absolute top-0 left-0 block overflow-visible text-[11px]" role="img" aria-label={tr("Time per period, by category")}>
         {ticks.map((t) => (
           <g key={t}>
             <line x1={LEFT} x2={width} y1={y(t * 3600)} y2={y(t * 3600)} stroke={t === 0 ? "var(--viz-axis)" : "var(--viz-grid)"} strokeWidth={1} />
             <text x={LEFT - 8} y={y(t * 3600) + 4} textAnchor="end" fill="var(--viz-muted)" className="tabular-nums">
-              {tickLabel(t)}
+              {tr.locale === "ja" ? tickLabel(t).replace(/h$/, "時間") : tickLabel(t)}
             </text>
           </g>
         ))}
@@ -82,7 +83,7 @@ export function StackedBars({ buckets, height = 240 }: { buckets: ReportBucket[]
                 height={plotH}
                 fill="transparent"
                 tabIndex={b.future ? -1 : 0}
-                aria-label={`${b.title}: ${formatDuration(b.total)}`}
+                aria-label={`${b.title}: ${tr.duration(b.total)}`}
                 onMouseEnter={() => setHover(i)}
                 onFocus={() => setHover(i)}
                 onBlur={() => setHover(null)}
@@ -120,16 +121,16 @@ export function StackedBars({ buckets, height = 240 }: { buckets: ReportBucket[]
         >
           <p className="font-medium">{hovered.title}</p>
           <p className="mt-0.5 flex items-baseline justify-between gap-6">
-            <span className="text-muted-foreground">Total</span>
-            <span className="font-semibold tabular-nums">{formatDuration(hovered.total)}</span>
+            <span className="text-muted-foreground">{tr("Total")}</span>
+            <span className="font-semibold tabular-nums">{tr.duration(hovered.total)}</span>
           </p>
           {CATEGORY_ORDER.filter((c) => (hovered.byCategory[c] ?? 0) > 0)
             .reverse()
             .map((c: Category) => (
               <p key={c} className="mt-1 flex items-center gap-2">
                 <span className="h-0.5 w-3 shrink-0 rounded-full" style={{ background: CATEGORY_META[c].color }} aria-hidden />
-                <span className="flex-1 text-muted-foreground">{CATEGORY_META[c].label}</span>
-                <span className="font-semibold tabular-nums">{formatDuration(hovered.byCategory[c]!)}</span>
+                <span className="flex-1 text-muted-foreground">{tr(CATEGORY_META[c].label)}</span>
+                <span className="font-semibold tabular-nums">{tr.duration(hovered.byCategory[c]!)}</span>
               </p>
             ))}
         </div>
@@ -140,6 +141,7 @@ export function StackedBars({ buckets, height = 240 }: { buckets: ReportBucket[]
 
 /** Legend for the stacked chart: every category present, in stack order (top first). */
 export function CategoryLegend({ categories }: { categories: Category[] }) {
+  const tr = useT();
   return (
     <ul className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
       {CATEGORY_ORDER.filter((c) => categories.includes(c))
@@ -147,7 +149,7 @@ export function CategoryLegend({ categories }: { categories: Category[] }) {
         .map((c) => (
           <li key={c} className="flex items-center gap-1.5">
             <span className="size-2.5 rounded-[3px]" style={{ background: CATEGORY_META[c].color }} aria-hidden />
-            {CATEGORY_META[c].label}
+            {tr(CATEGORY_META[c].label)}
           </li>
         ))}
     </ul>

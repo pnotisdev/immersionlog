@@ -2,6 +2,7 @@
 
 import { Children, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
 
 /**
@@ -162,7 +163,7 @@ export function Rail({
         <Fade side="left" visible={!atStart} />
         <Fade side="right" visible={!atEnd} />
       </div>
-      )}
+    )}
     </section>
   );
 }
@@ -191,6 +192,7 @@ function ArrowButton({
   onClick: () => void;
   disabled: boolean;
 }) {
+  const t = useT();
   const Icon = side === "left" ? ChevronLeft : ChevronRight;
   return (
     <button
@@ -198,7 +200,7 @@ function ArrowButton({
       onClick={onClick}
       disabled={disabled}
       tabIndex={-1}
-      aria-label={side === "left" ? "Scroll left" : "Scroll right"}
+      aria-label={side === "left" ? t("Scroll left") : t("Scroll right")}
       className="flex size-7 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
     >
       <Icon className="size-4" />

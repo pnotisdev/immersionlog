@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, type Ref, type RefObject } from "react";
+import { useT } from "@/lib/i18n/client";
 import { toHiragana } from "@/lib/romaji";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
@@ -30,6 +31,7 @@ export function AnswerInput({
   inputRef: RefObject<HTMLInputElement | null>;
   label: string;
 }) {
+  const t = useT();
   useEffect(() => {
     const el = inputRef.current;
     if (!shake || !el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -68,7 +70,7 @@ export function AnswerInput({
       autoCorrect="off"
       spellCheck={false}
       enterKeyHint="send"
-      placeholder="type in romaji or kana"
+      placeholder={t("type in romaji or kana")}
       className={cn(
         "h-12 text-center text-xl md:text-xl",
         state === "correct" && "border-success text-success",

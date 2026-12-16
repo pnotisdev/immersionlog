@@ -1,10 +1,18 @@
 /**
  * Read a duration the way people type one into a single box: "45", "45m", "1h",
- * "1h30", "1h 30m", "1:30", "1.5h", "90 min". A bare number is minutes (nobody logs
+ * "1h30", "1h 30m", "1:30", "1.5h", "90 min", "1時間30分". A bare number is minutes (nobody logs
  * "2" meaning two seconds). Returns seconds, or null when it can't be read.
  */
 export function parseDurationInput(raw: string): number | null {
-  const s = raw.trim().toLowerCase().replace(/,/g, ".");
+  const s = raw
+    .normalize("NFKC") // full-width digits and colons from a Japanese keyboard
+    .trim()
+    .toLowerCase()
+    .replace(/,/g, ".")
+    .replace(/時間半/g, "h30m")
+    .replace(/時間/g, "h")
+    .replace(/分/g, "m")
+    .replace(/秒/g, "s");
   if (!s) return null;
 
   // h:mm or h:mm:ss
@@ -46,11 +54,12 @@ export function parseDurationInput(raw: string): number | null {
   return sawUnit ? Math.round(total) : null;
 }
 
-/** Seconds back into the compact form the duration box shows: "45m", "1h", "1h 30m". */
-export function formatDurationInput(seconds: number): string {
+/** Seconds back into the compact form the duration box shows: "45m", "1h", "1h 30m" (or "1時間30分"). */
+export function formatDurationInput(seconds: number, locale: "en" | "ja" = "en"): string {
   const total = Math.max(0, Math.round(seconds / 60));
   const h = Math.floor(total / 60);
   const m = total % 60;
+  if (locale === "ja") return h === 0 ? `${m}分` : `${h}時間${m === 0 ? "" : `${m}分`}`;
   if (h === 0) return `${m}m`;
   return m === 0 ? `${h}h` : `${h}h ${m}m`;
 }

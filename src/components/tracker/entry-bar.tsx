@@ -9,7 +9,8 @@ import { createSession, discardTimer, pauseTimer, resumeTimer, startTimer } from
 import type { MediaType, Unit } from "@/db/schema";
 import { dayKey, fromLocalInputValue, toLocalInputValue } from "@/lib/dates";
 import { formatDurationInput, parseDurationInput } from "@/lib/duration-parse";
-import { formatClock, formatDuration } from "@/lib/format";
+import { formatClock } from "@/lib/format";
+import { useT } from "@/lib/i18n/client";
 import { MEDIA_TYPE_META, UNIT_LABELS } from "@/lib/media";
 import type { TranscriptAnalysis } from "@/lib/sources/types";
 import { cn } from "@/lib/utils";
@@ -59,7 +60,7 @@ function useRememberedMode(fallback: EntryMode): [EntryMode, (m: EntryMode) => v
   return [mode, writeMode];
 }
 
-const DURATION_PRESETS = ["15m", "30m", "45m", "1h", "1h 30m", "2h"];
+const DURATION_PRESETS = [15, 30, 45, 60, 90, 120];
 
 /** Placeholder for the bar's narrow amount box. */
 const UNIT_SHORT: Record<Unit, string> = {
@@ -130,6 +131,7 @@ function IdleBar({
   onDone?: () => void;
 }) {
   const router = useRouter();
+  const t = useT();
   const { tz } = data;
   const [rememberedMode, setMode] = useRememberedMode(forceMode ?? "timer");
   const [localMode, setLocalMode] = useState<EntryMode | null>(forceMode ?? null);
@@ -145,7 +147,7 @@ function IdleBar({
   const now = useNow(30_000);
   const [date, setDate] = useState<string | null>(null);
   const [time, setTime] = useState<string | null>(null);
-  const [durationText, setDurationText] = useState("30m");
+  const [durationText, setDurationText] = useState(() => formatDurationInput(1800, t.locale));
   const [amount, setAmount] = useState("");
   const seconds = parseDurationInput(durationText);
 
@@ -202,13 +204,13 @@ function IdleBar({
         setLinkPreview(preview);
         setType(preview.mediaType);
         if (preview.durationSeconds != null && preview.durationSeconds >= 60 && !userEditedDurationRef.current) {
-          setDurationText(formatDurationInput(preview.durationSeconds));
+          setDurationText(formatDurationInput(preview.durationSeconds, t.locale));
         }
       });
     }, 250);
 
     return () => clearTimeout(timerId);
-  }, [query, item]);
+  }, [query, item, t.locale]);
   const todayKey = now ? dayKey(now, tz) : "";
   // Left alone, the entry ends right now: both fields follow (now − duration), so just
   // after midnight they show yesterday's date with the late start, not today's.
@@ -230,7 +232,7 @@ function IdleBar({
   }
 
   function whatLabel() {
-    return item?.title ?? linkPreview?.title ?? (query.trim() || MEDIA_TYPE_META[type].label);
+    return item?.title ?? linkPreview?.title ?? (query.trim() || t(MEDIA_TYPE_META[type].label));
   }
 
   function reset() {
@@ -261,11 +263,11 @@ function IdleBar({
 
   function add() {
     if (!seconds || seconds < 60) {
-      toast.error("How long? Try 45m, 1h 30m or 1:30.");
+      toast.error(t("How long? Try 45m, 1h 30m or 1:30."));
       return;
     }
     if (seconds > 24 * 3600) {
-      toast.error("A session can't be longer than a day.");
+      toast.error(t("A session can't be longer than a day."));
       return;
     }
     const startNow = new Date(Date.now() - seconds * 1000);
@@ -290,7 +292,7 @@ function IdleBar({
         toast.error(res.error);
         return;
       }
-      toast.success(`Logged ${formatDuration(seconds)} · ${what}`);
+      toast.success(t("Logged {time} · {what}", { time: t.duration(seconds), what }));
       reset();
       setTime(null);
       router.refresh();
@@ -330,11 +332,11 @@ function IdleBar({
   const typeMenu = <TypeMenu value={effectiveType} onChange={setType} disabled={item !== null} />;
 
   const modeToggle = lockMode ? null : (
-    <div role="radiogroup" aria-label="Entry mode" className="flex shrink-0 rounded-md bg-muted p-0.5">
+    <div role="radiogroup" aria-label={t("Entry mode")} className="flex shrink-0 rounded-md bg-muted p-0.5">
       {(
         [
-          ["timer", Timer, "Timer"],
-          ["manual", CalendarPlus, "Manual"],
+          ["timer", Timer, t("Timer")],
+          ["manual", CalendarPlus, t("Manual")],
         ] as const
       ).map(([m, Icon, label]) => (
         <button
@@ -342,7 +344,8 @@ function IdleBar({
           type="button"
           role="radio"
           aria-checked={mode === m}
-          title={m === "timer" ? "Timer mode: time it live" : "Manual mode: add time you already spent"}
+          data-entry-mode={m}
+          title={m === "timer" ? t("Timer mode: time it live") : t("Manual mode: add time you already spent")}
           onClick={() => chooseMode(m)}
           className={cn(
             "inline-flex h-7 items-center gap-1.5 rounded-[5px] px-2 text-xs font-medium transition-colors",
@@ -358,57 +361,57 @@ function IdleBar({
 
   const manualFields = (
     <div className={cn("flex min-w-0 items-center gap-1.5", variant === "stacked" && "grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,0.9fr)]")}>
-      <FieldBox label="Date" stacked={variant === "stacked"}>
+      <FieldBox label={t("Date")} stacked={variant === "stacked"}>
         <input
           type="date"
-          aria-label="Date"
+          aria-label={t("Date")}
           value={dateValue}
           max={todayKey || undefined}
           onChange={(e) => setDate(e.target.value || null)}
           className="h-9 w-full min-w-0 bg-transparent px-2 text-sm tabular-nums outline-none"
         />
       </FieldBox>
-      <FieldBox label="Start" stacked={variant === "stacked"}>
+      <FieldBox label={t("Start")} stacked={variant === "stacked"}>
         <input
           type="time"
-          aria-label="Start time"
+          aria-label={t("Start time")}
           value={timeValue}
           onChange={(e) => setTime(e.target.value || null)}
           className="h-9 w-full min-w-0 bg-transparent px-2 text-sm tabular-nums outline-none"
         />
       </FieldBox>
-      <FieldBox label="Duration" stacked={variant === "stacked"}>
+      <FieldBox label={t("Duration")} stacked={variant === "stacked"}>
         <input
-          aria-label="Duration"
+          aria-label={t("Duration")}
           list="entry-duration-presets"
           value={durationText}
           onChange={(e) => {
             userEditedDurationRef.current = true;
             setDurationText(e.target.value);
           }}
-          onBlur={() => seconds && setDurationText(formatDurationInput(seconds))}
+          onBlur={() => seconds && setDurationText(formatDurationInput(seconds, t.locale))}
           onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), add())}
-          placeholder="45m"
+          placeholder={formatDurationInput(2700, t.locale)}
           aria-invalid={durationText !== "" && seconds == null}
           className={cn(
             "h-9 w-full min-w-0 bg-transparent px-2 text-sm font-medium tabular-nums outline-none",
-            variant === "bar" && "w-[4.75rem]",
+            variant === "bar" && (t.locale === "ja" ? "w-[6.5rem]" : "w-[4.75rem]"),
           )}
         />
         <datalist id="entry-duration-presets">
           {DURATION_PRESETS.map((p) => (
-            <option key={p} value={p} />
+            <option key={p} value={formatDurationInput(p * 60, t.locale)} />
           ))}
         </datalist>
       </FieldBox>
       {unit && (
-        <FieldBox label={UNIT_LABELS[unit]} stacked={variant === "stacked"}>
+        <FieldBox label={t(UNIT_LABELS[unit])} stacked={variant === "stacked"}>
           <input
             type="number"
             inputMode="numeric"
             min={0}
-            aria-label={`Amount (${UNIT_LABELS[unit]})`}
-            placeholder={variant === "bar" ? UNIT_SHORT[unit] : "optional"}
+            aria-label={t("Amount ({unit})", { unit: t(UNIT_LABELS[unit]) })}
+            placeholder={variant === "bar" ? t(UNIT_SHORT[unit]) : t("optional")}
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), add())}
@@ -435,13 +438,13 @@ function IdleBar({
       }
       onUseDuration={(sec) => {
         userEditedDurationRef.current = true;
-        setDurationText(formatDurationInput(Math.max(60, sec)));
+        setDurationText(formatDurationInput(Math.max(60, sec), t.locale));
       }}
       onTranscriptAnalyzed={(raw, analysis) => {
         setPendingTranscriptRaw(raw);
         setInlineAnalysis(analysis);
         if (analysis.speechSeconds && analysis.speechSeconds >= 60 && !linkPreview?.durationSeconds && !userEditedDurationRef.current) {
-          setDurationText(formatDurationInput(analysis.speechSeconds));
+          setDurationText(formatDurationInput(analysis.speechSeconds, t.locale));
         }
       }}
     />
@@ -461,11 +464,11 @@ function IdleBar({
         {mode === "manual" ? (
           manualFields
         ) : (
-          <p className="text-sm text-muted-foreground">The timer keeps running while you browse. Stop it from the timer page or the sidebar.</p>
+          <p className="text-sm text-muted-foreground">{t("The timer keeps running while you browse. Stop it from the timer page or the sidebar.")}</p>
         )}
         <Button size="lg" onClick={submit} disabled={pending} className="w-full">
           {mode === "timer" ? <Play /> : <Plus />}
-          {mode === "timer" ? (pending ? "Starting…" : "Start timer") : pending ? "Adding…" : "Add entry"}
+          {mode === "timer" ? (pending ? t("Starting…") : t("Start timer")) : pending ? t("Adding…") : t("Add entry")}
         </Button>
       </div>
     );
@@ -478,7 +481,7 @@ function IdleBar({
   return (
     <div className="@container">
     <section
-      aria-label="Track immersion"
+      aria-label={t("Track immersion")}
       className={cn(
         "flex flex-col gap-2 rounded-lg border border-line-strong/80 bg-surface p-2 shadow-xs dark:shadow-none",
         manual
@@ -508,15 +511,15 @@ function IdleBar({
               type="button"
               onClick={start}
               disabled={pending}
-              aria-label="Start timer"
-              title="Start timer (Enter)"
+              aria-label={t("Start timer")}
+              title={t("Start timer (Enter)")}
               className="flex size-11 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm transition-transform hover:bg-accent-hover active:scale-95 disabled:opacity-60"
             >
               <Play className="size-5 translate-x-px fill-current" />
             </button>
           ) : (
             <Button size="lg" onClick={add} disabled={pending} className="h-11 rounded-full px-5">
-              <Plus /> {pending ? "Adding…" : "Add"}
+              <Plus /> {pending ? t("Adding…") : t("Add")}
             </Button>
           )}
           {modeToggle}
@@ -549,12 +552,13 @@ function FieldBox({ label, stacked, children }: { label: string; stacked: boolea
 /** The bar while a timer runs: what, how long so far, pause, stop. */
 function RunningBar({ timer, variant, data }: { timer: ActiveTimerView; variant: "bar" | "stacked"; data: TrackerData }) {
   const router = useRouter();
+  const t = useT();
   const elapsed = useElapsed(timer);
   const paused = timer.pausedAt !== null;
   const [stopOpen, setStopOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [pending, startTransition] = useTransition();
-  const what = timer.title ?? timer.label ?? MEDIA_TYPE_META[timer.mediaType].label;
+  const what = timer.title ?? timer.label ?? t(MEDIA_TYPE_META[timer.mediaType].label);
 
   function togglePause() {
     startTransition(async () => {
@@ -565,12 +569,12 @@ function RunningBar({ timer, variant, data }: { timer: ActiveTimerView; variant:
   }
 
   function discard() {
-    if (!confirm("Discard this timer? Nothing will be saved.")) return;
+    if (!confirm(t("Discard this timer? Nothing will be saved."))) return;
     startTransition(async () => {
       const res = await discardTimer();
       if (!res.ok) toast.error(res.error);
       else {
-        toast("Timer discarded");
+        toast(t("Timer discarded"));
         router.refresh();
       }
     });
@@ -579,7 +583,7 @@ function RunningBar({ timer, variant, data }: { timer: ActiveTimerView; variant:
   return (
     <div className="@container">
     <section
-      aria-label="Running timer"
+      aria-label={t("Running timer")}
       className={cn(
         "flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg border bg-surface p-3 shadow-xs @2xl:flex-nowrap @2xl:py-2 @2xl:pr-2 @2xl:pl-5 dark:shadow-none",
         paused ? "border-line-strong/80" : "border-primary/60",
@@ -591,12 +595,12 @@ function RunningBar({ timer, variant, data }: { timer: ActiveTimerView; variant:
           {!paused && <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-60" />}
           <span className={cn("relative inline-flex size-2.5 rounded-full", paused ? "bg-muted-foreground" : "bg-primary")} />
         </span>
-        <button type="button" onClick={() => setEditOpen(true)} title="Edit what you're timing or when it started" className="min-w-0 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <button type="button" onClick={() => setEditOpen(true)} title={t("Edit what you're timing or when it started")} className="min-w-0 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <p className="truncate text-[15px] font-semibold decoration-muted-foreground/50 underline-offset-4 hover:underline">{what}</p>
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <TypeDot type={timer.mediaType} />
-            {MEDIA_TYPE_META[timer.mediaType].label}
-            {paused && <span className="font-medium text-foreground">· Paused</span>}
+            {t(MEDIA_TYPE_META[timer.mediaType].label)}
+            {paused && <span className="font-medium text-foreground">· {t("timer::Paused")}</span>}
           </p>
         </button>
       </div>
@@ -604,7 +608,7 @@ function RunningBar({ timer, variant, data }: { timer: ActiveTimerView; variant:
         <button
           type="button"
           onClick={() => setEditOpen(true)}
-          title="Change when the timer started"
+          title={t("Change when the timer started")}
           className={cn(
             "mr-auto rounded-md px-1 font-mono text-2xl font-medium tabular-nums transition-colors hover:bg-muted @2xl:mr-2",
             paused && "text-muted-foreground",
@@ -612,33 +616,33 @@ function RunningBar({ timer, variant, data }: { timer: ActiveTimerView; variant:
         >
           {formatClock(elapsed)}
         </button>
-        <Button variant="outline" size="icon-lg" onClick={togglePause} disabled={pending} aria-label={paused ? "Resume" : "Pause"} className="rounded-full">
+        <Button variant="outline" size="icon-lg" onClick={togglePause} disabled={pending} aria-label={paused ? t("Resume") : t("Pause")} className="rounded-full">
           {paused ? <Play /> : <Pause />}
         </Button>
         <button
           type="button"
           onClick={() => setStopOpen(true)}
-          aria-label="Stop and save"
-          title="Stop and save"
+          aria-label={t("Stop and save")}
+          title={t("Stop and save")}
           className="flex size-11 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm transition-transform hover:bg-accent-hover active:scale-95"
         >
           <Square className="size-4 fill-current" />
         </button>
         <DropdownMenu>
           <DropdownMenuTrigger
-            render={<Button variant="ghost" size="icon" aria-label="More timer actions" className="rounded-full" />}
+            render={<Button variant="ghost" size="icon" aria-label={t("More timer actions")} className="rounded-full" />}
           >
             <MoreHorizontal />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-48">
             <DropdownMenuItem onClick={() => setEditOpen(true)}>
-              <Pencil /> Edit timer
+              <Pencil /> {t("Edit timer")}
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => openQuickAdd()}>
-              <CalendarPlus /> Add a past entry
+              <CalendarPlus /> {t("Add a past entry")}
             </DropdownMenuItem>
             <DropdownMenuItem variant="destructive" onClick={discard}>
-              <Trash2 /> Discard timer
+              <Trash2 /> {t("Discard timer")}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

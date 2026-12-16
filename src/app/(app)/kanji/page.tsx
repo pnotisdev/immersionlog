@@ -1,5 +1,7 @@
+import type { Metadata } from "next";
 import Link from "next/link";
-import { formatDueIn, pluralize } from "@/lib/format";
+import { getT } from "@/lib/i18n/server";
+import { rich } from "@/lib/i18n/rich";
 import { KANJI_GROUPS } from "@/lib/kanji";
 import { getKanjiOverview } from "@/lib/kanji-queries";
 import { requireUser } from "@/lib/session";
@@ -11,36 +13,39 @@ import { KanjiCard } from "@/components/kanji/kanji-card";
 import { KanjiSettingsDialog } from "@/components/kanji/kanji-settings";
 import { Button } from "@/components/ui/button";
 
-export const metadata = { title: "Kanji" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT())("Kanji") };
+}
 
 export default async function KanjiPage() {
+  const t = await getT();
   const user = await requireUser();
   const tz = user.timezone ?? "UTC";
   const now = new Date();
   const o = await getKanjiOverview(user.id, tz, now);
   const next24 = o.hours.reduce((a, h) => a + h.count, 0);
-  const clock = new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit", timeZone: tz });
+  const clock = new Intl.DateTimeFormat(t.locale, { hour: "numeric", minute: "2-digit", timeZone: tz });
 
   return (
     <div className="grid gap-6">
       <PageHeader
-        title="Kanji"
-        description="All 2,136 jōyō kanji on a review schedule: meaning, on'yomi and kun'yomi"
+        title={t("Kanji")}
+        description={t("All 2,136 jōyō kanji on a review schedule: meaning, on'yomi and kun'yomi")}
         actions={
           <>
             <KanjiSettingsDialog initial={o.settings} />
             {o.newAvailable > 0 && (
               <Button variant={o.dueNow > 0 ? "outline" : "default"} size="lg" nativeButton={false} render={<Link href="/kanji/learn" />}>
-                Learn new ({o.newAvailable})
+                {t("Learn new ({newAvailable})", { newAvailable: o.newAvailable })}
               </Button>
             )}
             {o.dueNow > 0 ? (
               <Button size="lg" nativeButton={false} render={<Link href="/kanji/review" />}>
-                Start reviews ({o.dueNow})
+                {t("Start reviews ({dueNow})", { dueNow: o.dueNow })}
               </Button>
             ) : (
               <Button size="lg" variant="outline" disabled>
-                No reviews due
+                {t("No reviews due")}
               </Button>
             )}
           </>
@@ -49,16 +54,16 @@ export default async function KanjiPage() {
 
       {o.learnedCount === 0 && (
         <p className="text-meta text-muted-foreground">
-          Learn a few kanji a day: each review asks its meaning, then its on&apos;yomi and kun&apos;yomi. Start from any grade below.
+          {t("Learn a few kanji a day: each review asks its meaning, then its on'yomi and kun'yomi. Start from any grade below.")}
         </p>
       )}
 
       <StatStrip
         stats={[
-          { label: "Due now", value: o.dueNow, hero: true, hint: o.dueNow === 0 && o.nextDueAt ? `next ${formatDueIn(o.nextDueAt, now)}` : undefined },
-          { label: "Due today", value: o.dueToday, hint: o.days[1] ? `${o.days[1].count} tomorrow` : undefined },
-          { label: "New today", value: o.newAvailable, hint: `${o.unlockedToday} of ${o.settings.dailyNewLimit} learned` },
-          { label: "Learned", value: o.learnedCount, hint: `of ${o.total}` },
+          { label: t("Due now"), value: o.dueNow, hero: true, hint: o.dueNow === 0 && o.nextDueAt ? t("next {x}", { x: t.dueIn(o.nextDueAt, now) }) : undefined },
+          { label: t("Due today"), value: o.dueToday, hint: o.days[1] ? t("{count} tomorrow", { count: o.days[1].count }) : undefined },
+          { label: t("New today"), value: o.newAvailable, hint: t("{unlockedToday} of {dailyNewLimit} learned", { unlockedToday: o.unlockedToday, dailyNewLimit: o.settings.dailyNewLimit }) },
+          { label: t("Learned"), value: o.learnedCount, hint: t("of {total}", { total: o.total }) },
         ]}
       />
 
@@ -70,27 +75,21 @@ export default async function KanjiPage() {
       </div>
 
       <Panel
-        title="Next 24 hours"
-        description={
-          next24 > 0 ? (
+        title={t("Next 24 hours")}
+        description={next24 > 0 ? (
             <>
-              {pluralize(next24, "review")} coming up
-              {o.nextDueAt && <> · next at {clock.format(o.nextDueAt)}</>}
+              {t("{n} review coming up|{n} reviews coming up", { n: next24 })}
+              {o.nextDueAt && <>{" "}{t("· next at {date}", { date: clock.format(o.nextDueAt) })}</>}
             </>
-          ) : (
-            "Nothing new comes due in the next day"
-          )
-        }
+          ) : (t("Nothing new comes due in the next day"))}
       >
         <ForecastBars hours={o.hours} />
       </Panel>
 
       <p className="text-micro text-dim">
-        Kanji reviews are study, not immersion: they don&apos;t log time or earn XP. Kanji data from KANJIDIC2 (EDRDG), used under{" "}
-        <a href="https://creativecommons.org/licenses/by-sa/4.0/" className="underline" rel="noreferrer">
-          CC BY-SA 4.0
-        </a>
-        , via kanjiapi.dev.
+        {rich(t("Kanji reviews are study, not immersion: they don't log time or earn XP. Kanji data from KANJIDIC2 (EDRDG), used under <a>CC BY-SA 4.0</a>, via kanjiapi.dev."), {
+          a: (c) => <a href="https://creativecommons.org/licenses/by-sa/4.0/" className="underline" rel="noreferrer">{c}</a>,
+        })}
       </p>
     </div>
   );

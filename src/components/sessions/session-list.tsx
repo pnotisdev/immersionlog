@@ -6,7 +6,8 @@ import { useMemo, useState, useTransition } from "react";
 import { Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { deleteSession } from "@/actions/sessions";
-import { formatDuration, formatNumber } from "@/lib/format";
+import { useT } from "@/lib/i18n/client";
+import { formatNumber } from "@/lib/format";
 import { MEDIA_TYPE_META, unitLabel } from "@/lib/media";
 import { mediaPath } from "@/lib/title-path";
 import { cn } from "@/lib/utils";
@@ -31,7 +32,7 @@ export function SessionList({
   entries,
   tz,
   groupByDay = true,
-  emptyText = "No sessions yet.",
+  emptyText,
   framed = true,
 }: {
   sessions: SessionView[];
@@ -42,6 +43,7 @@ export function SessionList({
   /** false inside a flush Panel: the panel is the frame, rows run edge to edge. */
   framed?: boolean;
 }) {
+  const t = useT();
   const router = useRouter();
   const [editing, setEditing] = useState<SessionView | null>(null);
   const [pending, startTransition] = useTransition();
@@ -63,19 +65,19 @@ export function SessionList({
   }, [sessions, groupByDay, fmt]);
 
   function remove(id: string) {
-    if (!confirm("Delete this session?")) return;
+    if (!confirm(t("Delete this session?"))) return;
     startTransition(async () => {
       const res = await deleteSession(id);
-      if (!res.ok) toast.error(res.error);
+      if (!res.ok) toast.error(t(res.error));
       else {
-        toast("Session deleted");
+        toast(t("Session deleted"));
         router.refresh();
       }
     });
   }
 
   if (sessions.length === 0) {
-    return <p className={cn("text-sm text-muted-foreground", !framed && "px-4 py-6 sm:px-5")}>{emptyText}</p>;
+    return <p className={cn("text-sm text-muted-foreground", !framed && "px-4 py-6 sm:px-5")}>{emptyText ?? t("No sessions yet.")}</p>;
   }
 
   return (
@@ -85,12 +87,12 @@ export function SessionList({
           {groupByDay && (
             <div className="mb-2 flex items-baseline justify-between text-sm">
               <h3 className="font-medium">{g.label}</h3>
-              <span className="tabular-nums text-muted-foreground">{formatDuration(g.seconds)}</span>
+              <span className="tabular-nums text-muted-foreground">{t.duration(g.seconds)}</span>
             </div>
           )}
           <ul className={framed ? "divide-y rounded-md border" : "divide-y divide-border/70"}>
             {g.items.map((s) => {
-              const what = s.title ?? s.label ?? MEDIA_TYPE_META[s.mediaType].label;
+              const what = s.title ?? s.label ?? t(MEDIA_TYPE_META[s.mediaType].label);
               return (
                 <li key={s.id} className={cn("group flex min-h-16 items-center gap-4 py-3", framed ? "px-4" : "px-4 sm:px-5")}>
                   <Thumb src={s.coverUrl} title={what} size="sm" />
@@ -103,7 +105,7 @@ export function SessionList({
                       <span className="block truncate text-h3 font-semibold">{what}</span>
                     )}
                     <div className="truncate text-meta text-dim">
-                      {MEDIA_TYPE_META[s.mediaType].label} · {fmt.time.format(new Date(s.startedAt))}
+                      {t(MEDIA_TYPE_META[s.mediaType].label)} · {fmt.time.format(new Date(s.startedAt))}
                       {s.amount != null && s.amount > 0 && s.amountUnit && (
                         <>
                           {" · "}
@@ -113,13 +115,13 @@ export function SessionList({
                       {s.notes && <> · {s.notes}</>}
                     </div>
                   </div>
-                  <div className="shrink-0 text-sm tabular-nums">{formatDuration(s.durationSeconds)}</div>
+                  <div className="shrink-0 text-sm tabular-nums">{t.duration(s.durationSeconds)}</div>
                   {/* Row actions stay out of the way until the row is hovered or focused. */}
                   <div className="flex shrink-0 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
-                    <Button variant="ghost" size="icon-sm" aria-label="Edit session" onClick={() => setEditing(s)}>
+                    <Button variant="ghost" size="icon-sm" aria-label={t("Edit session")} onClick={() => setEditing(s)}>
                       <Pencil />
                     </Button>
-                    <Button variant="ghost" size="icon-sm" aria-label="Delete session" onClick={() => remove(s.id)} disabled={pending}>
+                    <Button variant="ghost" size="icon-sm" aria-label={t("Delete session")} onClick={() => remove(s.id)} disabled={pending}>
                       <Trash2 />
                     </Button>
                   </div>
@@ -133,7 +135,7 @@ export function SessionList({
       <SessionDialog
         open={editing !== null}
         onOpenChange={(o) => !o && setEditing(null)}
-        title="Edit session"
+        title={t("Edit session")}
         formKey={editing?.id}
         entries={entries}
         tz={tz}

@@ -5,7 +5,8 @@ import { useState, useTransition, type FormEvent } from "react";
 import { toast } from "sonner";
 import { stopTimer } from "@/actions/sessions";
 import type { MediaType, Unit } from "@/db/schema";
-import { formatClock, formatDuration } from "@/lib/format";
+import { formatClock } from "@/lib/format";
+import { useT } from "@/lib/i18n/client";
 import { MEDIA_TYPE_META } from "@/lib/media";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -52,6 +53,7 @@ export function StopTimerDialog({
 
 function StopForm({ timer, elapsed, onClose }: { timer: StoppableTimer; elapsed: number; onClose: () => void }) {
   const router = useRouter();
+  const t = useT();
   const [pending, startTransition] = useTransition();
   const [amount, setAmount] = useState("");
   const [unit, setUnit] = useState<Unit | null>(timer.progressUnit ?? MEDIA_TYPE_META[timer.mediaType].defaultUnit);
@@ -72,11 +74,11 @@ function StopForm({ timer, elapsed, onClose }: { timer: StoppableTimer; elapsed:
         notes,
       });
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(t(res.error));
         return;
       }
       // The server's count, not this tab's clock, which may lag a just-edited start.
-      toast.success(res.data.id ? `Saved ${formatDuration(res.data.durationSeconds)} · ${timer.what}` : "Under 30 seconds, nothing saved");
+      toast.success(res.data.id ? t("Saved {time} · {what}", { time: t.duration(res.data.durationSeconds), what: timer.what }) : t("Under 30 seconds, nothing saved"));
       onClose();
       router.refresh();
     });
@@ -85,18 +87,17 @@ function StopForm({ timer, elapsed, onClose }: { timer: StoppableTimer; elapsed:
   return (
     <form onSubmit={save} className="grid gap-4">
       <DialogHeader>
-        <DialogTitle>Save session</DialogTitle>
+        <DialogTitle>{t("Save session")}</DialogTitle>
         <DialogDescription>
           {timer.what} · <span className="tabular-nums">{formatClock(elapsed)}</span>
         </DialogDescription>
       </DialogHeader>
       {long && !trim && (
         <p className="rounded-md border border-primary/40 bg-accent/50 p-3 text-sm">
-          The timer has been running for {formatDuration(elapsed)}. If you stopped earlier and forgot about it, set how long
-          you actually went for below.
+          {t("The timer has been running for {time}. If you stopped earlier and forgot about it, set how long you actually went for below.", { time: t.duration(elapsed) })}
         </p>
       )}
-      <DurationInput label="Time to save" showPresets={false} hours={shown.hours} minutes={shown.minutes} onChange={setTrim} />
+      <DurationInput label={t("Time to save")} showPresets={false} hours={shown.hours} minutes={shown.minutes} onChange={setTrim} />
       <AmountInput
         amount={amount}
         unit={unit}
@@ -107,15 +108,15 @@ function StopForm({ timer, elapsed, onClose }: { timer: StoppableTimer; elapsed:
         idPrefix="stop-amount"
       />
       <div className="grid gap-1.5">
-        <Label htmlFor="stop-notes">Notes (optional)</Label>
+        <Label htmlFor="stop-notes">{t("Notes (optional)")}</Label>
         <Textarea id="stop-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
       </div>
       <DialogFooter>
         <Button type="button" variant="ghost" onClick={onClose} disabled={pending}>
-          Keep going
+          {t("Keep going")}
         </Button>
         <Button type="submit" disabled={pending}>
-          {pending ? "Saving…" : "Save session"}
+          {pending ? t("Saving…") : t("Save session")}
         </Button>
       </DialogFooter>
     </form>

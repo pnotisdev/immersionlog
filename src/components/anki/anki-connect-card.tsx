@@ -6,6 +6,8 @@ import { useCallback, useEffect, useState, useSyncExternalStore, useTransition }
 import { Check, ChevronDown, Copy, RefreshCw, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { createSession } from "@/actions/sessions";
+import { useT } from "@/lib/i18n/client";
+import { rich } from "@/lib/i18n/rich";
 import {
   ANKI_PREFS_KEY,
   type AnkiPrefs,
@@ -13,7 +15,7 @@ import {
   DEFAULT_ANKI_URL,
   fetchAnkiSnapshot,
 } from "@/lib/ankiconnect";
-import { formatDuration, formatNumber } from "@/lib/format";
+import { formatNumber } from "@/lib/format";
 import { Panel } from "@/components/layout/panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -70,6 +72,7 @@ function writePrefs(next: AnkiPrefs) {
 const emptySubscribe = () => () => {};
 
 export function AnkiConnectCard({ variant = "full" }: { variant?: "full" | "compact" }) {
+  const t = useT();
   const router = useRouter();
   const hydrated = useSyncExternalStore(emptySubscribe, () => true, () => false);
   const [prefs, setPrefs] = useState<AnkiPrefs>(readPrefs);
@@ -93,11 +96,11 @@ export function AnkiConnectCard({ variant = "full" }: { variant?: "full" | "comp
       }
     } catch (err) {
       setSnapshot(null);
-      setError(err instanceof Error ? err.message : "Could not connect to AnkiConnect.");
+      setError(err instanceof Error ? err.message : t("Could not connect to AnkiConnect."));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     const saved = readPrefs();
@@ -112,7 +115,7 @@ export function AnkiConnectCard({ variant = "full" }: { variant?: "full" | "comp
       .catch((err) => {
         if (cancelled) return;
         setSnapshot(null);
-        setError(err instanceof Error ? err.message : "Could not connect to AnkiConnect.");
+        setError(err instanceof Error ? err.message : t("Could not connect to AnkiConnect."));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -120,7 +123,7 @@ export function AnkiConnectCard({ variant = "full" }: { variant?: "full" | "comp
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [t]);
 
   function updatePref<K extends keyof AnkiPrefs>(key: K, value: AnkiPrefs[K]) {
     const next = { ...prefs, [key]: value };
@@ -151,17 +154,17 @@ export function AnkiConnectCard({ variant = "full" }: { variant?: "full" | "comp
     startLogging(async () => {
       const res = await createSession({
         mediaType: "other_reading",
-        label: prefs.deck ? `Anki (${prefs.deck})` : "Anki reviews",
+        label: prefs.deck ? t("Anki ({deck})", { deck: prefs.deck }) : t("Anki reviews"),
         durationSeconds: secondsToLog,
         amount: alreadySyncedSeconds === 0 ? snapshot.reviewedToday : undefined,
         amountUnit: alreadySyncedSeconds === 0 ? "items" : undefined,
         startedAt: new Date(Date.now() - secondsToLog * 1000).toISOString(),
         notes: prefs.deck
-          ? `Synced via local AnkiConnect (${prefs.deck}: ${snapshot.reviewedToday} reviews today)`
-          : `Synced via local AnkiConnect (${snapshot.reviewedToday} reviews today)`,
+          ? t("Synced via local AnkiConnect ({deck}: {reviewedToday} reviews today)", { deck: prefs.deck, reviewedToday: snapshot.reviewedToday })
+          : t("Synced via local AnkiConnect ({reviewedToday} reviews today)", { reviewedToday: snapshot.reviewedToday }),
       });
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(t(res.error));
         return;
       }
       const next: AnkiPrefs = {
@@ -171,7 +174,7 @@ export function AnkiConnectCard({ variant = "full" }: { variant?: "full" | "comp
       };
       setPrefs(next);
       writePrefs(next);
-      toast.success(`Logged ${formatDuration(secondsToLog)} of Anki reviews`);
+      toast.success(t("Logged {time} of Anki reviews", { time: t.duration(secondsToLog) }));
       router.refresh();
     });
   }
@@ -179,13 +182,13 @@ export function AnkiConnectCard({ variant = "full" }: { variant?: "full" | "comp
   if (!hydrated) {
     return (
       <Panel className="text-sm text-muted-foreground">
-        Checking local AnkiConnect preferences…
+        {t("Checking local AnkiConnect preferences…")}
       </Panel>
     );
   }
 
   const deckItems: Record<string, string> = {
-    [ALL_DECKS]: "All decks",
+    [ALL_DECKS]: t("All decks"),
     ...Object.fromEntries((snapshot?.decks ?? []).map((d) => [d, d])),
   };
 
@@ -193,17 +196,17 @@ export function AnkiConnectCard({ variant = "full" }: { variant?: "full" | "comp
     return (
       <Panel bodyClassName="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-sm font-medium">Local AnkiConnect</p>
+          <p className="text-sm font-medium">{t("Local AnkiConnect")}</p>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            {error ? error : "Pull today’s card reviews, due count, mature cards, and study time straight from Anki Desktop."}
+            {error ? error : t("Pull today’s card reviews, due count, mature cards, and study time straight from Anki Desktop.")}
           </p>
         </div>
         <div className="flex items-center gap-2">
           <Button type="button" size="sm" variant="outline" onClick={() => void refresh(prefs)}>
-            Connect to Anki
+            {t("Connect to Anki")}
           </Button>
           <Link href="/settings#anki" className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground">
-            Setup
+            {t("Setup")}
           </Link>
         </div>
       </Panel>
@@ -220,10 +223,10 @@ export function AnkiConnectCard({ variant = "full" }: { variant?: "full" | "comp
           />
           <div>
             <p className="text-sm font-medium">
-              {snapshot ? `Connected to AnkiConnect (v${snapshot.version})` : "Local AnkiConnect"}
+              {snapshot ? t("Connected to AnkiConnect (v{version})", { version: snapshot.version }) : t("Local AnkiConnect")}
             </p>
             <p className="text-xs text-muted-foreground">
-              Connects directly from your browser to Anki on this machine — your Anki data stays local until you log a session.
+              {t("Connects directly from your browser to Anki on this machine — your Anki data stays local until you log a session.")}
             </p>
           </div>
         </div>
@@ -231,16 +234,12 @@ export function AnkiConnectCard({ variant = "full" }: { variant?: "full" | "comp
           {snapshot && snapshot.studySecondsToday >= 30 && (
             <Button type="button" size="sm" onClick={logToday} disabled={logging}>
               <Sparkles className="size-3.5" />
-              {unsyncedSeconds > 0 && alreadySyncedSeconds > 0
-                ? `Log +${formatDuration(secondsToLog)}`
-                : alreadySyncedSeconds > 0
-                  ? `Already logged (${formatDuration(alreadySyncedSeconds)})`
-                  : `Log ${formatDuration(secondsToLog)} today`}
+              {unsyncedSeconds > 0 && alreadySyncedSeconds > 0 ? t("Log +{time}", { time: t.duration(secondsToLog) }) : alreadySyncedSeconds > 0 ? t("Already logged ({time})", { time: t.duration(alreadySyncedSeconds) }) : t("Log {time} today", { time: t.duration(secondsToLog) })}
             </Button>
           )}
           <Button type="button" size="sm" variant="outline" onClick={() => void refresh(prefs)} disabled={loading}>
             <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
-            {snapshot ? "Refresh" : "Test connection"}
+            {snapshot ? t("Refresh") : t("Test connection")}
           </Button>
         </div>
       </div>
@@ -248,7 +247,7 @@ export function AnkiConnectCard({ variant = "full" }: { variant?: "full" | "comp
       {variant === "full" && (
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="grid gap-1.5">
-            <Label htmlFor="anki-url">AnkiConnect URL</Label>
+            <Label htmlFor="anki-url">{t("AnkiConnect URL")}</Label>
             <Input
               id="anki-url"
               type="url"
@@ -258,7 +257,7 @@ export function AnkiConnectCard({ variant = "full" }: { variant?: "full" | "comp
             />
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor="anki-deck">Deck filter</Label>
+            <Label htmlFor="anki-deck">{t("Deck filter")}</Label>
             <Select
               items={deckItems}
               value={prefs.deck || ALL_DECKS}
@@ -272,7 +271,7 @@ export function AnkiConnectCard({ variant = "full" }: { variant?: "full" | "comp
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={ALL_DECKS}>All decks</SelectItem>
+                <SelectItem value={ALL_DECKS}>{t("All decks")}</SelectItem>
                 {(snapshot?.decks ?? []).map((d) => (
                   <SelectItem key={d} value={d}>
                     {d}
@@ -291,15 +290,15 @@ export function AnkiConnectCard({ variant = "full" }: { variant?: "full" | "comp
       {snapshot && (
         <div className="grid gap-5">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <Metric label="Reviewed today" value={formatNumber(snapshot.reviewedToday)} />
-            <Metric label="Study time today" value={formatDuration(snapshot.studySecondsToday)} />
-            <Metric label="Due now" value={formatNumber(snapshot.dueCards)} />
-            <Metric label="Mature (21d+)" value={formatNumber(snapshot.matureCards)} />
+            <Metric label={t("Reviewed today")} value={formatNumber(snapshot.reviewedToday)} />
+            <Metric label={t("Study time today")} value={t.duration(snapshot.studySecondsToday)} />
+            <Metric label={t("Due now")} value={formatNumber(snapshot.dueCards)} />
+            <Metric label={t("Mature (21d+)")} value={formatNumber(snapshot.matureCards)} />
           </div>
 
           {snapshot.recentDays.length > 0 && (
             <div className="grid gap-2">
-              <p className="text-xs text-muted-foreground">Reviews over the last {snapshot.recentDays.length} days</p>
+              <p className="text-xs text-muted-foreground">{t("Reviews over the last {n} days", { n: snapshot.recentDays.length })}</p>
               <div className="grid grid-cols-7 gap-2">
                 {(() => {
                   const max = Math.max(1, ...snapshot.recentDays.map((d) => d.count));
@@ -308,7 +307,7 @@ export function AnkiConnectCard({ variant = "full" }: { variant?: "full" | "comp
                     const barHeightPx = Math.max(d.count > 0 ? 6 : 2, Math.round((d.count / max) * 56));
                     const isLatest = idx === lastIdx;
                     return (
-                      <div key={d.date} className="flex flex-col items-center gap-1" title={`${d.date}: ${d.count} reviews`}>
+                      <div key={d.date} className="flex flex-col items-center gap-1" title={t("{date}: {count} reviews", { date: d.date, count: d.count })}>
                         <span className="text-[10px] text-muted-foreground tabular-nums">
                           {d.count > 0 ? formatNumber(d.count) : "0"}
                         </span>
@@ -339,18 +338,22 @@ export function AnkiConnectCard({ variant = "full" }: { variant?: "full" | "comp
             className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
           >
             <ChevronDown className={`size-3.5 transition-transform ${showSetup ? "rotate-180" : ""}`} />
-            Setup AnkiConnect (2 steps)
+            {t("Setup AnkiConnect (2 steps)")}
           </button>
           {showSetup && (
             <div className="mt-3 grid gap-2 text-xs leading-relaxed text-muted-foreground">
               <p>
-                1. In Anki Desktop, open <strong>Tools → Add-ons → Get Add-ons…</strong> and enter code{" "}
-                <code className="rounded bg-muted px-1 py-0.5 text-foreground">2055492159</code>.
+                {rich(t("1. In Anki Desktop, open <b>Tools → Add-ons → Get Add-ons…</b> and enter code <c>2055492159</c>."), {
+                  b: (c) => <strong>{c}</strong>,
+                  c: (c) => <code className="rounded bg-muted px-1 py-0.5 text-foreground">{c}</code>,
+                })}
               </p>
               <p>
-                2. Open <strong>Tools → Add-ons → AnkiConnect → Config</strong>, add{" "}
-                <code className="rounded bg-muted px-1 py-0.5 text-foreground">&quot;https://immersionlog.com&quot;</code> to{" "}
-                <code className="rounded bg-muted px-1 py-0.5 text-foreground">webCorsOriginList</code>, then restart Anki:
+                {rich(t("2. Open <b>Tools → Add-ons → AnkiConnect → Config</b>, add <c>\"https://immersionlog.com\"</c> to <c2>webCorsOriginList</c2>, then restart Anki:"), {
+                  b: (c) => <strong>{c}</strong>,
+                  c: (c) => <code className="rounded bg-muted px-1 py-0.5 text-foreground">{c}</code>,
+                  c2: (c) => <code className="rounded bg-muted px-1 py-0.5 text-foreground">{c}</code>,
+                })}
               </p>
               <div className="relative rounded-md border bg-background p-2.5 font-mono text-[11px] text-foreground">
                 <pre className="overflow-x-auto">{CORS_CONFIG_SNIPPET}</pre>
@@ -362,7 +365,7 @@ export function AnkiConnectCard({ variant = "full" }: { variant?: "full" | "comp
                   onClick={copySnippet}
                 >
                   {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-                  {copied ? "Copied" : "Copy"}
+                  {copied ? t("Copied") : t("Copy")}
                 </Button>
               </div>
             </div>
@@ -374,9 +377,10 @@ export function AnkiConnectCard({ variant = "full" }: { variant?: "full" | "comp
 }
 
 function Metric({ label, value }: { label: string; value: string }) {
+  const t = useT();
   return (
     <div className="rounded-md border border-border bg-background/60 px-3 py-2">
-      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className="text-xs text-muted-foreground">{t(label)}</p>
       <p className="mt-0.5 text-base font-semibold tabular-nums">{value}</p>
     </div>
   );

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { ENTRY_STATUSES, MEDIA_TYPES, type EntryStatus, type MediaType } from "@/db/schema";
+import { getT } from "@/lib/i18n/server";
 import { MEDIA_TYPE_META, STATUS_LABELS } from "@/lib/media";
 import { getLibrary } from "@/lib/queries";
 import { EmptyState } from "@/components/layout/empty-state";
@@ -30,6 +31,7 @@ export async function LibraryBrowser({
   /** Pass only when this is the viewer's own library — adds a one-click "log" button per tile. */
   quickLog?: { entries: LibraryPick[]; tz: string };
 }) {
+  const tr = await getT();
   const [entries, allEntries] = await Promise.all([
     getLibrary(userId, status, type),
     status || type ? getLibrary(userId) : null,
@@ -46,10 +48,10 @@ export async function LibraryBrowser({
   };
 
   const statusTabs = [
-    { href: q("all", type), label: "All", count: everything.length },
+    { href: q("all", type), label: tr("All"), count: everything.length },
     ...ENTRY_STATUSES.map((s) => ({
       href: q(s, type),
-      label: STATUS_LABELS[s],
+      label: tr(STATUS_LABELS[s]),
       count: everything.filter((e) => e.status === s).length,
     })).filter((t) => t.count > 0),
   ];
@@ -61,8 +63,8 @@ export async function LibraryBrowser({
       {typesInLibrary.length > 1 && (
         <TabLinks
           tabs={[
-            { href: q(status), label: "All types" },
-            ...typesInLibrary.map((t) => ({ href: q(status, t), label: MEDIA_TYPE_META[t].label })),
+            { href: q(status), label: tr("All types") },
+            ...typesInLibrary.map((t) => ({ href: q(status, t), label: tr(MEDIA_TYPE_META[t].label) })),
           ]}
           active={q(status, type)}
           variant="pill"
@@ -72,11 +74,8 @@ export async function LibraryBrowser({
 
       {entries.length === 0 ? (
         everything.length === 0 ? (
-          emptyState
-        ) : (
-          <EmptyState title="Nothing matches this filter." />
-        )
-      ) : quickLog ? (
+          emptyState) : (
+          <EmptyState title={tr("Nothing matches this filter.")} />)) : quickLog ? (
         <LibraryQuickLogGrid
           items={entries.map((e) => ({ id: e.id, item: toMediaCardData(e) }))}
           entries={quickLog.entries}

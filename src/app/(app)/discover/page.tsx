@@ -1,6 +1,8 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { ChevronRight } from "lucide-react";
+import { getT } from "@/lib/i18n/server";
 import { publicCover } from "@/lib/adult-cover";
 import { coverTint } from "@/lib/cover-tint";
 import { presetRange } from "@/lib/dates";
@@ -9,7 +11,6 @@ import { searchCatalog } from "@/lib/discover-catalog";
 import { type CatalogFilters, type CatalogMedium, discoverHref } from "@/lib/discover-filters";
 import { getSavedFilters } from "@/lib/discover-queries";
 import { withBadges } from "@/lib/external-badges";
-import { formatDuration } from "@/lib/format";
 import {
   challengePicks,
   getCatalogViewer,
@@ -41,7 +42,9 @@ import { MediaRail } from "@/components/media/media-rail";
 import { Rail } from "@/components/media/scroll-rail";
 import { Skeleton } from "@/components/ui/skeleton";
 
-export const metadata = { title: "Discover" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT())("Discover") };
+}
 
 /** The browse-by-source shelves, after the learner ones. */
 const SOURCE_SHELVES = ["anime", "manga", "light_novel", "visual_novel"] as const satisfies readonly ShelfKey[];
@@ -56,6 +59,7 @@ interface ShelfProps {
 }
 
 export default async function DiscoverPage(props: PageProps<"/discover">) {
+  const tr = await getT();
   const user = await requireUser();
   const hideOwned = (await props.searchParams).hideOwned === "1";
   const tz = user.timezone ?? "UTC";
@@ -81,12 +85,12 @@ export default async function DiscoverPage(props: PageProps<"/discover">) {
           </div>
           <div className="flex items-center gap-3 text-xs text-muted-foreground">
             {allowAdult && (
-              <Link href="/settings#adult-content" className="rounded-sm border border-border px-2 py-1 hover:text-foreground" title="Change this in Settings">
-                18+ titles on
+              <Link href="/settings#adult-content" className="rounded-sm border border-border px-2 py-1 hover:text-foreground" title={tr("Change this in Settings")}>
+                {tr("18+ titles on")}
               </Link>
             )}
             <Link href={hideOwned ? "/discover" : "/discover?hideOwned=1"} scroll={false} role="switch" aria-checked={hideOwned} className="hover:text-foreground">
-              {hideOwned ? "Show titles in my library" : "Hide titles in my library"}
+              {hideOwned ? tr("Show titles in my library") : tr("Hide titles in my library")}
             </Link>
           </div>
         </div>
@@ -115,7 +119,7 @@ export default async function DiscoverPage(props: PageProps<"/discover">) {
 
       {popular.length > 0 && (
         <MediaRail
-          title="Popular with members this month"
+          title={tr("Popular with members this month")}
           items={popular.map((c) => {
             const d = difficulty.get(c.mediaItemId);
             return {
@@ -125,7 +129,7 @@ export default async function DiscoverPage(props: PageProps<"/discover">) {
               coverUrl: c.coverUrl,
               type: c.type,
               inLibrary: owned.mediaItemIds.has(c.mediaItemId),
-              meta: `${formatDuration(c.seconds)} · ${c.learners} learner${c.learners === 1 ? "" : "s"}${d?.average != null ? ` · Difficulty ${d.average.toFixed(1)}/5` : ""}`,
+              meta: `${tr("{time} · {n} learner|{time} · {n} learners", { time: tr.duration(c.seconds), n: c.learners })}${d?.average != null ? ` · ${tr("Difficulty {value}/5", { value: d.average.toFixed(1) })}` : ""}`,
             };
           })}
         />
@@ -146,6 +150,7 @@ export default async function DiscoverPage(props: PageProps<"/discover">) {
 
 /** Shelves picked from the Jiten mirror for this learner, as far as their library allows, then for any beginner. */
 async function LearnerShelves({ viewer, owned }: ShelfProps) {
+  const tr = await getT();
   const { profile } = viewer;
   const opts = { mode: viewer.mode, mutedTags: viewer.mutedTags };
   const shelves = await Promise.all([
@@ -176,27 +181,27 @@ async function LearnerShelves({ viewer, owned }: ShelfProps) {
 
   return (
     <>
-      <PickRail title="Next in series" description="Sequels to titles you finished." picks={next} owned={owned} min={1} />
+      <PickRail title={tr("Next in series")} description={tr("Sequels to titles you finished.")} picks={next} owned={owned} min={1} />
       <PickRail
-        title={liked.length ? `Because you liked ${new Intl.ListFormat("en").format(liked)}` : "Because of what you liked"}
-        description="Near your level, sharing the most with your top-rated and latest finished titles."
+        title={liked.length ? tr("Because you liked {titles}", { titles: new Intl.ListFormat(tr.locale).format(liked) }) : tr("Because of what you liked")}
+        description={tr("Near your level, sharing the most with your top-rated and latest finished titles.")}
         picks={taste}
         spotlight={spot(taste)}
         owned={owned}
-        meta={(p) => (because.has(p.deckId) ? `Like ${because.get(p.deckId)}` : undefined)}
+        meta={(p) => (because.has(p.deckId) ? tr("Like {title}", { title: because.get(p.deckId) ?? "" }) : undefined)}
       />
       {profile.level != null && (
         <PickRail
-          title="Challenge yourself"
-          description={`Titles slightly above your current estimated level (Jiten ${profile.level.toFixed(1)}, from ${profile.levelBasis} titles).`}
+          title={tr("Challenge yourself")}
+          description={tr("Titles slightly above your current estimated level (Jiten {value}, from {levelBasis} titles).", { value: profile.level.toFixed(1), levelBasis: profile.levelBasis })}
           picks={challenge}
           spotlight={spot(challenge)}
           owned={owned}
         />
       )}
       <PickRail
-        title="Good first anime for immersion"
-        description="Everyday language, relatively straightforward dialogue and approachable speech."
+        title={tr("Good first anime for immersion")}
+        description={tr("Everyday language, relatively straightforward dialogue and approachable speech.")}
         picks={firstAnime}
         spotlight={spot(firstAnime)}
         owned={owned}
@@ -228,6 +233,7 @@ const CATALOG_SHELVES: { title: string; description: string; medium: CatalogMedi
 ];
 
 async function CatalogShelves({ viewer, owned }: ShelfProps) {
+  const tr = await getT();
   const { profile } = viewer;
   // These always leave out what's in the library or was dismissed: they're suggestions.
   const suggesting = { ...viewer, excludedDecks: profile.dismissed, excludedKeys: profile.dismissedKeys };
@@ -249,11 +255,11 @@ async function CatalogShelves({ viewer, owned }: ShelfProps) {
     <>
       {rails[0]}
       <PickRail
-        title="Short reads under 50,000 characters"
-        description="Manga, novels and visual novels you could finish in a weekend."
+        title={tr("Short reads under 50,000 characters")}
+        description={tr("Manga, novels and visual novels you could finish in a weekend.")}
         picks={short}
         owned={owned}
-        meta={(p) => (p.characterCount != null ? `${Math.round(p.characterCount / 1000)}k chars` : undefined)}
+        meta={(p) => (p.characterCount != null ? tr("{count} chars", { count: tr.locale === "ja" ? tr.compact(p.characterCount) : `${Math.round(p.characterCount / 1000)}k` }) : undefined)}
       />
       {rails.slice(1)}
     </>
@@ -261,6 +267,7 @@ async function CatalogShelves({ viewer, owned }: ShelfProps) {
 }
 
 async function SeasonShelf({ viewer, owned, hideOwned }: ShelfProps) {
+  const tr = await getT();
   const { season, year } = animeSeasonOf(new Date());
   const items = await withBadges(visible(await getSeasonAnime(season, year), viewer, owned, hideOwned));
   if (items.length < 3) return null;
@@ -268,8 +275,8 @@ async function SeasonShelf({ viewer, owned, hideOwned }: ShelfProps) {
   const scored = items.filter((i) => i.badges?.difficulty != null);
   return (
     <Rail
-      title={`${season.charAt(0)}${season.slice(1).toLowerCase()} ${year} anime`}
-      description="Airing this season, with Jiten difficulty and speech speed where episodes have been parsed."
+      title={tr(`${season.charAt(0)}${season.slice(1).toLowerCase()} {year} anime`, { year: String(year) })}
+      description={tr("Airing this season, with Jiten difficulty and speech speed where episodes have been parsed.")}
       action={<ViewAll href={discoverHref("anime", { season: `${year}-${season}`, includeSequels: true })} />}
     >
       {[...scored, ...items.filter((i) => !scored.includes(i))].map((item) => (
@@ -280,10 +287,11 @@ async function SeasonShelf({ viewer, owned, hideOwned }: ShelfProps) {
 }
 
 async function ListsShelf({ userId, viewer }: { userId: string; viewer: Viewer }) {
+  const tr = await getT();
   const { lists } = await exploreLists({ id: userId, mode: viewer.mode }, { limit: 12, minItems: 3 });
   if (!lists.length) return null;
   return (
-    <Rail title="Community lists" action={<ViewAll href="/lists" />}>
+    <Rail title={tr("Community lists")} action={<ViewAll href="/lists" />}>
       {lists.map((l) => (
         <ListCard key={l.id} list={l} className="w-72 shrink-0" />
       ))}
@@ -301,10 +309,11 @@ function visible(items: SearchResult[], viewer: Viewer, owned: OwnedMediaKeys, h
   );
 }
 
-function ViewAll({ href, children = "View all" }: { href: string; children?: string }) {
+async function ViewAll({ href, children }: { href: string; children?: string }) {
+  const tr = await getT();
   return (
     <Link href={href} className="inline-flex items-center gap-0.5 text-xs text-muted-foreground transition-colors hover:text-foreground">
-      {children} <ChevronRight className="size-3.5" />
+      {children ?? tr("View all")} <ChevronRight className="size-3.5" />
     </Link>
   );
 }
@@ -358,6 +367,7 @@ function PickRail({
 }
 
 async function YouTubeShelf({ owned, hideOwned }: { owned: OwnedMediaKeys; hideOwned: boolean }) {
+  const tr = await getT();
   const all = await getYouTubeLearnerPicks(undefined, undefined, 16);
   const picks = hideOwned
     ? all.filter((p) => !owned.sourceKeys.has(`${p.result.source}:${p.result.sourceId}`) && !owned.sourceKeys.has(`jiten:${p.deckId}`))
@@ -365,10 +375,10 @@ async function YouTubeShelf({ owned, hideOwned }: { owned: OwnedMediaKeys; hideO
   if (picks.length < 3) return null;
   return (
     <Rail
-      title="Japanese YouTubers by difficulty"
-      description="Channels scored for linguistic difficulty and spoken speed (mora/min)."
+      title={tr("Japanese YouTubers by difficulty")}
+      description={tr("Channels scored for linguistic difficulty and spoken speed (mora/min).")}
       action={
-        <ViewAll href="/discover/youtube">View all YouTubers</ViewAll>
+        <ViewAll href="/discover/youtube">{tr("View all YouTubers")}</ViewAll>
       }
     >
       {picks.map((p) => (
@@ -376,7 +386,7 @@ async function YouTubeShelf({ owned, hideOwned }: { owned: OwnedMediaKeys; hideO
           key={p.deckId}
           item={p.result}
           meta={[
-            p.difficulty != null ? `Difficulty ${p.difficulty.toFixed(1)}/5` : null,
+            p.difficulty != null ? tr("Difficulty {value}/5", { value: p.difficulty.toFixed(1) }) : null,
             p.speechSpeed != null ? `${Math.round(p.speechSpeed)} mora/min` : null,
           ]
             .filter(Boolean)
@@ -392,11 +402,12 @@ async function YouTubeShelf({ owned, hideOwned }: { owned: OwnedMediaKeys; hideO
 }
 
 async function CommunityFinished({ owned, hideOwned }: { owned: OwnedMediaKeys; hideOwned: boolean }) {
+  const tr = await getT();
   const items = (await recentlyFinishedByCommunity()).filter((i) => !(hideOwned && owned.mediaItemIds.has(i.mediaItemId)));
   if (items.length < 3) return null;
   return (
     <MediaRail
-      title="Recently completed by the community"
+      title={tr("Recently completed by the community")}
       items={items.map((i) => ({
         mediaItemId: i.mediaItemId,
         slug: i.slug,
@@ -404,18 +415,19 @@ async function CommunityFinished({ owned, hideOwned }: { owned: OwnedMediaKeys; 
         coverUrl: i.coverUrl,
         type: i.type,
         inLibrary: owned.mediaItemIds.has(i.mediaItemId),
-        meta: `Finished by ${i.by}`,
+        meta: tr("Finished by {by}", { by: i.by }),
       }))}
     />
   );
 }
 
 async function ExternalShelf({ shelfKey, viewer, owned, hideOwned }: ShelfProps & { shelfKey: (typeof SOURCE_SHELVES)[number] }) {
+  const tr = await getT();
   const shelf = await getShelf(shelfKey);
   const items = await withBadges(visible(shelf.items, viewer, owned, hideOwned));
   if (items.length === 0) return null;
   return (
-    <Rail title={shelf.title} action={<ViewAll href={discoverHref(shelfKey, { sort: "popular" })} />}>
+    <Rail title={tr(shelf.title)} action={<ViewAll href={discoverHref(shelfKey, { sort: "popular" })} />}>
       {items.map((item) => (
         <DiscoverTile
           key={`${item.source}:${item.sourceId}`}

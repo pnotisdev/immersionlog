@@ -6,7 +6,8 @@ import { useState, useTransition } from "react";
 import { Play } from "lucide-react";
 import { toast } from "sonner";
 import { startTimer } from "@/actions/sessions";
-import { formatCompact } from "@/lib/format";
+import { useT } from "@/lib/i18n/client";
+import { JA_COUNTERS } from "@/lib/i18n";
 import { MEDIA_TYPE_META, unitLabel } from "@/lib/media";
 import { mediaPath } from "@/lib/title-path";
 import { cn } from "@/lib/utils";
@@ -27,6 +28,7 @@ function isRunning(pick: RecentPick, timer: ActiveTimerView | null) {
  */
 export function ContinueShelf({ picks, timer }: { picks: RecentPick[]; timer: ActiveTimerView | null }) {
   const router = useRouter();
+  const t = useT();
   const [pending, startTransition] = useTransition();
   const [startingKey, setStartingKey] = useState<string | null>(null);
   if (picks.length === 0) return null;
@@ -38,10 +40,10 @@ export function ContinueShelf({ picks, timer }: { picks: RecentPick[]; timer: Ac
     setStartingKey(pick.key);
     startTransition(async () => {
       const res = await startTimer({ mediaItemId: pick.mediaItemId, mediaType: pick.mediaType, label: pick.mediaItemId ? null : pick.label });
-      if (!res.ok) toast.error(res.error);
+      if (!res.ok) toast.error(t(res.error));
       else {
-        if (res.data.savedPrevious) toast("Saved the timer that was running");
-        toast.success(`Timer started · ${pick.title}`);
+        if (res.data.savedPrevious) toast(t("Saved the timer that was running"));
+        toast.success(t("Timer started · {what}", { what: pick.title }));
       }
       router.refresh();
       setStartingKey(null);
@@ -53,14 +55,14 @@ export function ContinueShelf({ picks, timer }: { picks: RecentPick[]; timer: Ac
       <div className="flex items-baseline justify-between gap-2">
         <div className="flex items-baseline gap-2.5">
           <h2 id="continue-shelf" className="text-xl font-semibold tracking-tight text-foreground">
-            Currently immersing
+            {t("Currently immersing")}
           </h2>
           {mediaPicks.length > 0 && (
             <span className="font-mono text-xs text-muted-foreground tabular-nums">{Math.min(mediaPicks.length, 10)}</span>
           )}
         </div>
         <Link href="/library?status=active" className="text-xs font-medium text-primary hover:underline hover:underline-offset-4">
-          Full library →
+          {t("Full library →")}
         </Link>
       </div>
 
@@ -72,8 +74,8 @@ export function ContinueShelf({ picks, timer }: { picks: RecentPick[]; timer: Ac
             const pct = hasTotal && p.progress != null ? Math.min(100, (p.progress / p.totalAmount!) * 100) : null;
             const progressLine =
               p.progressUnit && ((p.progress ?? 0) > 0 || hasTotal)
-                ? `${formatCompact(p.progress ?? 0)}${hasTotal ? ` / ${formatCompact(p.totalAmount!)}` : ""} ${unitLabel(p.progressUnit, hasTotal ? p.totalAmount! : (p.progress ?? 0))}`
-                : MEDIA_TYPE_META[p.mediaType].label;
+                ? `${t.compact(p.progress ?? 0)}${hasTotal ? ` / ${t.compact(p.totalAmount!)}` : ""}${t.locale === "ja" ? JA_COUNTERS[p.progressUnit] : ` ${unitLabel(p.progressUnit, hasTotal ? p.totalAmount! : (p.progress ?? 0))}`}`
+                : t(MEDIA_TYPE_META[p.mediaType].label);
 
             return (
               <div key={p.key} className="group relative w-[130px] shrink-0 sm:w-[142px]">
@@ -90,8 +92,8 @@ export function ContinueShelf({ picks, timer }: { picks: RecentPick[]; timer: Ac
                     type="button"
                     onClick={() => start(p)}
                     disabled={pending || running}
-                    aria-label={running ? `${p.title} is running` : `Start timer for ${p.title}`}
-                    title={running ? "Timer running" : "Start timer"}
+                    aria-label={running ? t("{title} is running", { title: p.title }) : t("Start timer for {title}", { title: p.title })}
+                    title={running ? t("Timer running") : t("Start timer")}
                     className={cn(
                       "absolute right-1.5 bottom-2 flex size-8 items-center justify-center rounded-full shadow-md transition-all",
                       running
@@ -111,7 +113,7 @@ export function ContinueShelf({ picks, timer }: { picks: RecentPick[]; timer: Ac
                   {p.title}
                 </Link>
                 <p className={cn("truncate text-xs", running ? "font-medium text-primary" : "text-muted-foreground")}>
-                  {running ? "Running now" : progressLine}
+                  {running ? t("Running now") : progressLine}
                 </p>
               </div>
             );
