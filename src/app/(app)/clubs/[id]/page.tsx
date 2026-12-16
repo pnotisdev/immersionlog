@@ -48,9 +48,9 @@ export default async function ClubPage(props: PageProps<"/clubs/[id]">) {
   const todayKey = dayKey(new Date(), tz);
   const [board, picks, library, schedule] = await Promise.all([
     getClubLeaderboard(id, range.from, range.to),
-    isMember ? getClubPicks(id, user.id) : [],
-    isMember ? getLibraryPicks(user.id) : [],
-    getClubSchedule(id, user.id, isMember),
+    isMember ? getClubPicks(id, user.id).then(tr.titles) : [],
+    isMember ? getLibraryPicks(user.id).then(tr.titles) : [],
+    getClubSchedule(id, user.id, isMember).then(tr.titles),
   ]);
 
   return (

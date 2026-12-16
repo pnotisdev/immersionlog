@@ -29,7 +29,7 @@ export default async function LibraryPage(props: PageProps<"/library">) {
 
   const [total, entries] = await Promise.all([
     getLibrary(user.id).then((rows) => rows.length),
-    getLibraryPicks(user.id),
+    getLibraryPicks(user.id).then(t.titles),
   ]);
   const tz = user.timezone ?? "UTC";
 

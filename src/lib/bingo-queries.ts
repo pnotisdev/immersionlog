@@ -32,6 +32,7 @@ export async function getSeasonalBingo(
     database
       .select({
         title: mediaItems.title,
+        titleNative: mediaItems.titleNative,
         type: mediaItems.type,
       })
       .from(libraryEntries)

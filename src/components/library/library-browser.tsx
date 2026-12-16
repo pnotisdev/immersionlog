@@ -33,7 +33,7 @@ export async function LibraryBrowser({
 }) {
   const tr = await getT();
   const [entries, allEntries] = await Promise.all([
-    getLibrary(userId, status, type),
+    getLibrary(userId, status, type).then(tr.titles),
     status || type ? getLibrary(userId) : null,
   ]);
   const everything = allEntries ?? entries;

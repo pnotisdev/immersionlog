@@ -10,6 +10,7 @@ import { isOthersManualItem } from "@/lib/item-access";
 import { findJitenMatch, findJitenYouTubeChannelFallback } from "@/lib/jiten-catalog";
 import { MEDIA_TYPE_META } from "@/lib/media";
 import { applyJitenLink, ensureEntry, removeJitenLink, upsertExternalItem } from "@/lib/media-upsert";
+import { getT } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/session";
 import { findImporter, ImportError, importFromUrl } from "@/lib/sources";
 import { getJitenDeck, type JitenCandidate, jitenCandidates, jitenDeckUrl, jitenStats, jitenSubDecks } from "@/lib/sources/jiten";
@@ -181,7 +182,7 @@ export async function inspectTrackerLink(rawUrl: string, hintType?: MediaType): 
 
   return {
     ok: true,
-    data: {
+    data: (await getT()).titles({
       url: parsed.canonicalUrl,
       source,
       sourceId,
@@ -200,7 +201,7 @@ export async function inspectTrackerLink(rawUrl: string, hintType?: MediaType): 
       existingMediaPath: existing ? mediaPath(existing) : null,
       hasTranscriptAnalysis: Boolean(transcript),
       isYouTubeVideo: source === "youtube" && !sourceId.startsWith("channel:") && !sourceId.startsWith("playlist:"),
-    },
+    }),
   };
 }
 
@@ -308,7 +309,7 @@ export async function searchJitenForItem(mediaItemId: string, query?: string): P
 
   const q = (query?.trim() || item.titleNative || item.title).slice(0, 200);
   try {
-    return { ok: true, data: await jitenCandidates(q, item.type) };
+    return { ok: true, data: (await getT()).titles(await jitenCandidates(q, item.type)) };
   } catch (err) {
     console.warn("[jiten] search failed:", q, describeError(err));
     return { ok: false, error: "Jiten.moe didn't respond. Try again in a moment." };
@@ -324,7 +325,7 @@ export async function listJitenSubDecks(deckId: number, offset = 0): Promise<Act
   const tooMany = limited(user.id, jitenRateLimit);
   if (tooMany) return { ok: false, error: tooMany };
   try {
-    return { ok: true, data: await jitenSubDecks(d.data, off.data) };
+    return { ok: true, data: (await getT()).titles(await jitenSubDecks(d.data, off.data)) };
   } catch (err) {
     console.warn("[jiten] sub-decks failed:", d.data, off.data, describeError(err));
     return { ok: false, error: "Jiten.moe didn't respond. Try again in a moment." };

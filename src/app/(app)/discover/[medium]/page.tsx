@@ -57,7 +57,7 @@ export default async function MediumPage(props: PageProps<"/discover/[medium]">)
     nsfw: allowAdult ? parsed.nsfw : "safe",
     aroundLevel: parsed.aroundLevel && viewer.level != null,
   };
-  const { items, total, page, pages } = await searchCatalog(medium, filters, viewer);
+  const { items, total, page, pages } = t.titles(await searchCatalog(medium, filters, viewer));
 
   return (
     <div>

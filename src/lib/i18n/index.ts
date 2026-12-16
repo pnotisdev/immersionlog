@@ -15,6 +15,7 @@
 import type { Unit } from "@/db/schema";
 import { formatCompact, formatDate, formatDueIn, formatDuration, formatMonthYear, formatNumber, relativeTime } from "@/lib/format";
 import { GOAL_METRIC_LABELS, unitLabel } from "@/lib/media";
+import { localTitles } from "./titles";
 
 export const LOCALES = ["en", "ja"] as const;
 export type Locale = (typeof LOCALES)[number];
@@ -31,6 +32,8 @@ export function localeOf(user: { language?: string | null } | null | undefined):
 export interface Translate {
   (text: string, vars?: Vars): string;
   locale: Locale;
+  /** Query results with works under their Japanese titles, in Japanese (./titles.ts). */
+  titles<D>(data: D): D;
   /** A label mid-sentence: "visual novel" in English, as is in Japanese. */
   inline(label: string): string;
   /** "1h 30m" / "1時間30分" */
@@ -122,6 +125,7 @@ export function createTranslator(locale: Locale, messages: Messages = {}): Trans
     });
   }) as Translate;
   t.locale = locale;
+  t.titles = (data) => localTitles(locale, data);
   t.inline = (label) => (locale === "en" ? label.toLowerCase() : t(label));
   t.duration = (seconds) => formatDuration(seconds, locale);
   t.relative = (date, now) => relativeTime(date, now, locale);

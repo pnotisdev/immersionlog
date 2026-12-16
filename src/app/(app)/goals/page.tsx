@@ -21,7 +21,7 @@ export default async function GoalsPage() {
   const tz = user.timezone ?? "UTC";
   const [goals, bingo] = await Promise.all([
     getGoalsWithProgress(user.id, tz),
-    getSeasonalBingo(user.id, tz),
+    getSeasonalBingo(user.id, tz).then(t.titles),
   ]);
 
   const active = goals

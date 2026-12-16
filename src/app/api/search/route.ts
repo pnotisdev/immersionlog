@@ -3,6 +3,7 @@ import { MEDIA_TYPES, type MediaType } from "@/db/schema";
 import { extractTitleTags } from "@/lib/titles-filters";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { allowsAdult, mutedTagsOf, nsfwModeOf } from "@/lib/nsfw";
+import { createTranslator, localeOf } from "@/lib/i18n";
 import { getSession } from "@/lib/session";
 import { withBadges } from "@/lib/external-badges";
 import { searchExternal } from "@/lib/sources";
@@ -37,7 +38,7 @@ export async function GET(request: NextRequest) {
     const data = await searchExternal(type as MediaType, q, { allowAdult: allowsAdult(nsfwModeOf(session.user)) });
     const muted = new Set(mutedTagsOf(session.user).map((t) => t.toLowerCase()));
     const kept = muted.size ? data.results.filter((r) => !extractTitleTags(r.metadata ?? null).some((t) => muted.has(t.toLowerCase()))) : data.results;
-    return NextResponse.json({ ...data, results: await withBadges(kept) });
+    return NextResponse.json({ ...data, results: createTranslator(localeOf(session.user)).titles(await withBadges(kept)) });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Search failed";
     return NextResponse.json({ results: [], warning: message }, { status: 502 });

@@ -30,7 +30,7 @@ export function DetailedList({
     () =>
       q
         ? sessions.filter((s) =>
-            [s.title, s.label, s.notes, t(MEDIA_TYPE_META[s.mediaType].label)].some((v) => v?.toLowerCase().includes(q)),
+            [s.title, s.titleNative, s.label, s.notes, t(MEDIA_TYPE_META[s.mediaType].label)].some((v) => v?.toLowerCase().includes(q)),
           )
         : sessions,
     [sessions, q, t],

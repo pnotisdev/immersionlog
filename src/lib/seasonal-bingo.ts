@@ -24,6 +24,7 @@ export interface BingoSessionInput {
 
 export interface BingoFinishedInput {
   title: string;
+  titleNative?: string | null;
   type: MediaType;
 }
 
@@ -35,6 +36,8 @@ export interface BingoCell {
   progressText: string;
   percent: number;
   detail: string | null;
+  /** `detail` under its Japanese title, when it names a work. */
+  detailNative?: string | null;
 }
 
 export interface SeasonalBingoData {
@@ -155,6 +158,7 @@ export function evaluateSeasonalBingo(
       progressText: animeHit ? "1 / 1 done" : "0 / 1",
       percent: animeHit ? 100 : 0,
       detail: animeHit?.title ?? null,
+      detailNative: animeHit?.titleNative ?? null,
     },
     {
       id: "listen_10h",
@@ -173,6 +177,7 @@ export function evaluateSeasonalBingo(
       progressText: mangaHit ? "1 / 1 done" : "0 / 1",
       percent: mangaHit ? 100 : 0,
       detail: mangaHit?.title ?? null,
+      detailNative: mangaHit?.titleNative ?? null,
     },
     {
       id: "chars_100k",
@@ -209,6 +214,7 @@ export function evaluateSeasonalBingo(
       progressText: vnGameHit ? "1 / 1 done" : "0 / 1",
       percent: vnGameHit ? 100 : 0,
       detail: vnGameHit?.title ?? null,
+      detailNative: vnGameHit?.titleNative ?? null,
     },
     {
       id: "days_20",
@@ -227,6 +233,7 @@ export function evaluateSeasonalBingo(
       progressText: bookLnHit ? "1 / 1 done" : "0 / 1",
       percent: bookLnHit ? 100 : 0,
       detail: bookLnHit?.title ?? null,
+      detailNative: bookLnHit?.titleNative ?? null,
     },
   ];
 

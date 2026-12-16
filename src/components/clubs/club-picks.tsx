@@ -53,7 +53,7 @@ export function ClubPicks({
   const proposed = picks.filter((p) => p.status === "proposed");
   const done = picks.filter((p) => p.status === "done");
   const alreadyPicked = new Set(picks.map((p) => p.mediaItem.id));
-  const candidates = library.filter((l) => !alreadyPicked.has(l.mediaItemId) && (!q || l.title.toLowerCase().includes(q.toLowerCase()))).slice(0, 12);
+  const candidates = library.filter((l) => !alreadyPicked.has(l.mediaItemId) && (!q || [l.title, l.titleNative].some((x) => x?.toLowerCase().includes(q.toLowerCase())))).slice(0, 12);
 
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>, okMsg?: string) =>
     startTransition(async () => {
@@ -84,7 +84,7 @@ export function ClubPicks({
               {current.mediaItem.title}
             </Link>
             {current.mediaItem.titleNative && (
-              <div className="truncate text-sm text-muted-foreground" lang="ja">
+              <div className="truncate text-sm text-muted-foreground" lang={tr.locale === "ja" ? "en" : "ja"}>
                 {current.mediaItem.titleNative}
               </div>
             )}

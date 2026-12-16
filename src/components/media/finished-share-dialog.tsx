@@ -48,7 +48,7 @@ export function FinishedShareDialog({
   const shareUrl = `${share.siteUrl}${titlePath({ id: share.mediaItemId, slug: share.slug, title: share.title })}`;
 
   const summaryParts = [
-    t("Finished {x} in Japanese", { x: share.titleNative ?? share.title }),
+    t("Finished {x} in Japanese", { x: t.locale === "ja" ? share.title : (share.titleNative ?? share.title) }),
     share.totalSeconds > 0 ? t.duration(share.totalSeconds) : null,
     share.jitenDifficulty != null ? `Jiten ${share.jitenDifficulty.toFixed(1)}/5` : null,
   ].filter(Boolean);

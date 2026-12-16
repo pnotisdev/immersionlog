@@ -25,6 +25,7 @@ export interface ActiveTimerView {
   pausedAt: string | null; // ISO, set while paused
   pausedSeconds: number;
   title: string | null;
+  titleNative?: string | null;
   progressUnit: Unit | null;
 }
 

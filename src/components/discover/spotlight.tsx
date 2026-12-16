@@ -77,7 +77,7 @@ export function Spotlight({
             </button>
           </h3>
           {item.titleNative && (
-            <p className="mt-0.5 text-muted-foreground sm:text-lg" lang="ja">
+            <p className="mt-0.5 text-muted-foreground sm:text-lg" lang={t.locale === "ja" ? "en" : "ja"}>
               {item.titleNative}
             </p>
           )}

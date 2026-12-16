@@ -93,7 +93,7 @@ export default async function ReportsPage(props: PageProps<"/stats">) {
     libraryRows,
     kanji,
   ] = await Promise.all([
-    getSessionsInRange(user.id, range.from, range.to),
+    getSessionsInRange(user.id, range.from, range.to).then(t.titles),
     prev
       ? category
         ? sumDurationForTypes(user.id, prev.from, prev.to, typesInCategory(category))

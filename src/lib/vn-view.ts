@@ -65,7 +65,7 @@ export async function buildVnView(vn: VnRecord, mode: NsfwMode, database: Db = d
     allowsAdult(mode) ? null : getVnRecords(ids, database),
     ids.length
       ? database
-          .select({ id: mediaItems.id, slug: mediaItems.slug, title: mediaItems.title, sourceId: mediaItems.sourceId, metadata: mediaItems.metadata })
+          .select({ id: mediaItems.id, slug: mediaItems.slug, title: mediaItems.title, titleNative: mediaItems.titleNative, sourceId: mediaItems.sourceId, metadata: mediaItems.metadata })
           .from(mediaItems)
           .where(and(eq(mediaItems.source, "vndb"), inArray(mediaItems.sourceId, ids)))
       : [],

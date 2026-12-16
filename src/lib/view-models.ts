@@ -42,6 +42,7 @@ export async function getActiveTimerView(userId: string, picks?: LibraryPick[]):
     pausedAt: t.pausedAt?.toISOString() ?? null,
     pausedSeconds: t.pausedSeconds,
     title: t.mediaItem?.title ?? null,
+    titleNative: t.mediaItem?.titleNative ?? null,
     progressUnit: pick?.progressUnit ?? t.mediaItem?.totalUnit ?? null,
   };
 }

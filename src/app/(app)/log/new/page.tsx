@@ -13,7 +13,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function NewLogPage() {
   const user = await requireUser();
   const t = await getT();
-  const [data, timer] = await Promise.all([getTrackerData(user.id, user.timezone ?? "UTC"), getActiveTimer(user.id)]);
+  const [data, timer] = await Promise.all([getTrackerData(user.id, user.timezone ?? "UTC").then(t.titles), getActiveTimer(user.id)]);
   return (
     <div className="mx-auto grid max-w-lg gap-6">
       <div>

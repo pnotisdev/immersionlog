@@ -12,7 +12,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function TexthookerPage() {
   const t = await getT();
   const user = await requireUser();
-  const picks = await getLibraryPicks(user.id);
+  const picks = t.titles(await getLibraryPicks(user.id));
   return (
     <div>
       <PageHeader

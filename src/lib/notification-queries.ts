@@ -48,6 +48,8 @@ export interface NotificationItem {
   actorUsername: string | null;
   actorImage: string | null;
   text: string;
+  /** The same with the work under its Japanese title (src/lib/i18n/titles.ts). */
+  textNative?: string | null;
   href: string;
   createdAt: string;
   unread: boolean;
@@ -118,6 +120,7 @@ export async function getNotifications(
         durationSeconds: immersionSessions.durationSeconds,
         label: immersionSessions.label,
         mediaTitle: mediaItems.title,
+        mediaTitleNative: mediaItems.titleNative,
         actorId: user.id,
         actorName: user.name,
         actorUsername: user.username,
@@ -170,6 +173,7 @@ export async function getNotifications(
         durationSeconds: immersionSessions.durationSeconds,
         label: immersionSessions.label,
         mediaTitle: mediaItems.title,
+        mediaTitleNative: mediaItems.titleNative,
         actorName: user.name,
         actorUsername: user.username,
         actorImage: user.image,
@@ -190,6 +194,7 @@ export async function getNotifications(
             clubName: clubs.name,
             status: clubPicks.status,
             mediaTitle: mediaItems.title,
+            mediaTitleNative: mediaItems.titleNative,
             actorName: user.name,
             actorUsername: user.username,
             actorImage: user.image,
@@ -257,6 +262,7 @@ export async function getNotifications(
             mediaItemId: mediaItems.id,
             mediaSlug: mediaItems.slug,
             mediaTitle: mediaItems.title,
+            mediaTitleNative: mediaItems.titleNative,
             actorId: user.id,
             actorName: user.name,
             actorUsername: user.username,
@@ -278,6 +284,7 @@ export async function getNotifications(
             mediaItemId: mediaItems.id,
             mediaSlug: mediaItems.slug,
             mediaTitle: mediaItems.title,
+            mediaTitleNative: mediaItems.titleNative,
             actorName: user.name,
             actorUsername: user.username,
             actorImage: user.image,
@@ -329,6 +336,7 @@ export async function getNotifications(
         actorUsername: r.actorUsername,
         actorImage: r.actorImage,
         text: `liked your ${what} session`,
+        textNative: r.mediaTitleNative ? `liked your ${r.mediaTitleNative} session` : null,
         href: myUsername ? `/u/${myUsername}` : "/community",
         createdAt: r.createdAt.toISOString(),
         unread: r.createdAt > cutoff,
@@ -365,6 +373,7 @@ export async function getNotifications(
         actorUsername: r.actorUsername,
         actorImage: r.actorImage,
         text: `commented on your ${what} session`,
+        textNative: r.mediaTitleNative ? `commented on your ${r.mediaTitleNative} session` : null,
         href: myUsername ? `/u/${myUsername}` : "/community",
         createdAt: r.createdAt.toISOString(),
         unread: r.createdAt > cutoff,
@@ -377,6 +386,7 @@ export async function getNotifications(
       actorUsername: r.actorUsername,
       actorImage: r.actorImage,
       text: r.status === "current" ? `selected ${r.mediaTitle} in ${r.clubName}` : `proposed ${r.mediaTitle} in ${r.clubName}`,
+      textNative: r.mediaTitleNative ? (r.status === "current" ? `selected ${r.mediaTitleNative} in ${r.clubName}` : `proposed ${r.mediaTitleNative} in ${r.clubName}`) : null,
       href: `/clubs/${r.clubId}`,
       createdAt: r.createdAt.toISOString(),
       unread: r.createdAt > cutoff,
@@ -413,6 +423,7 @@ export async function getNotifications(
       actorUsername: r.actorUsername,
       actorImage: r.actorImage,
       text: `rated ${r.mediaTitle} difficulty ${r.value}/5`,
+      textNative: r.mediaTitleNative ? `rated ${r.mediaTitleNative} difficulty ${r.value}/5` : null,
       href: mediaPath({ id: r.mediaItemId, slug: r.mediaSlug }),
       createdAt: r.updatedAt.toISOString(),
       unread: r.updatedAt > cutoff,
@@ -424,6 +435,7 @@ export async function getNotifications(
       actorUsername: r.actorUsername,
       actorImage: r.actorImage,
       text: `reviewed ${r.mediaTitle}`,
+      textNative: r.mediaTitleNative ? `reviewed ${r.mediaTitleNative}` : null,
       href: mediaPath({ id: r.mediaItemId, slug: r.mediaSlug }),
       createdAt: r.updatedAt.toISOString(),
       unread: r.updatedAt > cutoff,

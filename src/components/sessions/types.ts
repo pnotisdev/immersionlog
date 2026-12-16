@@ -14,6 +14,7 @@ export interface SessionView {
   amountUnit: Unit | null;
   notes: string | null;
   title: string | null;
+  titleNative?: string | null;
   coverUrl: string | null;
 }
 
@@ -30,6 +31,7 @@ export function toSessionView(s: SessionWithItem): SessionView {
     amountUnit: s.amountUnit,
     notes: s.notes,
     title: s.mediaItem?.title ?? null,
+    titleNative: s.mediaItem?.titleNative ?? null,
     coverUrl: s.mediaItem?.coverUrl ?? null,
   };
 }

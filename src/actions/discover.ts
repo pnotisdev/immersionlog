@@ -15,6 +15,7 @@ import { upsertExternalItem } from "@/lib/media-upsert";
 import { allowsAdult, nsfwModeOf } from "@/lib/nsfw";
 import { getReadingMetrics } from "@/lib/progression-queries";
 import { createRateLimiter } from "@/lib/rate-limit";
+import { getT } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/session";
 import { ImportError, importFromUrl } from "@/lib/sources";
 import type { SearchResult } from "@/lib/sources/types";
@@ -133,7 +134,7 @@ export async function compareTitles(medium: string, keys: string[]): Promise<Act
   return {
     ok: true,
     data: {
-      rows: items.map((i) => ({ ...i, hours: cph && i.characterCount ? i.characterCount / cph : null })),
+      rows: (await getT()).titles(items.map((i) => ({ ...i, hours: cph && i.characterCount ? i.characterCount / cph : null }))),
       kanjiKnown: kanji.length,
       sharedTags: shared.slice(0, 12),
     },
@@ -152,7 +153,7 @@ export async function makeLadder(input: z.input<typeof ladderSchema>): Promise<A
   if (!heavyLimiter(me.id).allowed) return SLOW_DOWN;
   const o = ladderSchema.safeParse(input);
   if (!o.success) return { ok: false, error: "Invalid ladder" };
-  return { ok: true, data: await buildLadder(o.data, await getCatalogViewer(me)) };
+  return { ok: true, data: (await getT()).titles(await buildLadder(o.data, await getCatalogViewer(me))) };
 }
 
 /** Turns a generated ladder into a ranked list, easiest first. */

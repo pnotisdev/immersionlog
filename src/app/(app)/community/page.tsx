@@ -32,7 +32,7 @@ export default async function CommunityPage(props: PageProps<"/community">) {
   const month = presetRange("month", tz, now);
 
   const [feed, pulse, suggestions, top] = await Promise.all([
-    getFeed(user.id, { scope, limit: PAGE_SIZE, before }),
+    getFeed(user.id, { scope, limit: PAGE_SIZE, before }).then(t.titles),
     getCommunityPulse(week.from),
     getSuggestedMembers(user.id, month.from, 5),
     getLeaderboard({ from: month.from, to: month.to, limit: 5 }),

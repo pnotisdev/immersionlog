@@ -279,6 +279,7 @@ export interface LearnerProfile {
 
 interface Anchor {
   title: string;
+  titleNative: string | null;
   row: DeckRow;
 }
 
@@ -298,6 +299,7 @@ export async function getLearnerProfile(userId: string, database: Db = defaultDb
       finishedAt: libraryEntries.finishedAt,
       updatedAt: libraryEntries.updatedAt,
       title: mediaItems.title,
+      titleNative: mediaItems.titleNative,
       type: mediaItems.type,
       source: mediaItems.source,
       sourceId: mediaItems.sourceId,
@@ -374,7 +376,7 @@ export async function getLearnerProfile(userId: string, database: Db = defaultDb
   const byId = new Map(rows.filter((r) => r.difficultyRaw != null).map((r) => [r.deckId, r]));
   const toAnchor = (e: (typeof entries)[number]): Anchor | null => {
     const row = byId.get(seriesOf(e));
-    return row ? { title: e.title, row } : null;
+    return row ? { title: e.title, titleNative: e.titleNative, row } : null;
   };
   const anchor = done.slice(0, 5).map(toAnchor).find(Boolean) ?? null;
   const anchors = [...new Map([...loved, ...done].map(toAnchor).filter((a): a is Anchor => a != null).map((a) => [a.row.deckId, a])).values()].slice(0, MAX_ANCHORS);
@@ -613,6 +615,7 @@ export interface CommunityFinish {
   mediaItemId: string;
   slug: string | null;
   title: string;
+  titleNative?: string | null;
   coverUrl: string | null;
   type: MediaType;
   by: string;
@@ -629,6 +632,7 @@ export async function recentlyFinishedByCommunity(limit = 16, database: Db = def
       mediaItemId: mediaItems.id,
       slug: mediaItems.slug,
       title: mediaItems.title,
+      titleNative: mediaItems.titleNative,
       coverUrl: mediaItems.coverUrl,
       type: mediaItems.type,
       metadata: mediaItems.metadata,

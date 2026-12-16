@@ -13,7 +13,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function DiscoverYouTubePage() {
   const t = await getT();
   const user = await requireUser();
-  const { channels, community, owned, totalVideos } = await getYouTubeDiscoveryData(user.id);
+  const { channels, community, owned, totalVideos } = t.titles(await getYouTubeDiscoveryData(user.id));
 
   return (
     <div className="grid gap-6">

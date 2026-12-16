@@ -29,7 +29,7 @@ export default async function DetailedReportPage(props: PageProps<"/log">) {
   const now = new Date();
   const range = resolveRange({ range: str(sp.range), from: str(sp.from), to: str(sp.to), offset: str(sp.offset) }, tz, "week", now, t.locale);
 
-  const [picks, sessions] = await Promise.all([getLibraryPicks(user.id), getSessionsInRange(user.id, range.from, range.to)]);
+  const [picks, sessions] = t.titles(await Promise.all([getLibraryPicks(user.id), getSessionsInRange(user.id, range.from, range.to)]));
   const category = parseCategory(str(sp.cat));
   const filtered = category ? sessions.filter((s) => categoryOf(s.mediaType) === category) : sessions;
 

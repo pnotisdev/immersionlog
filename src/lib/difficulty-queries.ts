@@ -55,6 +55,7 @@ export interface ComparisonAnchor {
   id: string;
   slug: string | null;
   title: string;
+  titleNative?: string | null;
   type: MediaType;
   coverUrl: string | null;
 }
@@ -71,6 +72,7 @@ export interface ComparisonCandidate {
   id: string;
   slug: string | null;
   title: string;
+  titleNative?: string | null;
   type: MediaType;
   coverUrl: string | null;
   jitenDifficulty: number | null;
@@ -112,6 +114,7 @@ export async function getDifficultyContext(mediaItemId: string, database: Db = d
         id: mediaItems.id,
         slug: mediaItems.slug,
         title: mediaItems.title,
+        titleNative: mediaItems.titleNative,
         type: mediaItems.type,
         coverUrl: mediaItems.coverUrl,
         source: mediaItems.source,
@@ -121,7 +124,7 @@ export async function getDifficultyContext(mediaItemId: string, database: Db = d
       .where(inArray(mediaItems.id, fetchIds));
     for (const it of items) {
       if (it.source === "manual" || it.metadata?.adult === true) continue;
-      anchorsMap.set(it.id, { id: it.id, slug: it.slug, title: it.title, type: it.type, coverUrl: it.coverUrl });
+      anchorsMap.set(it.id, { id: it.id, slug: it.slug, title: it.title, titleNative: it.titleNative, type: it.type, coverUrl: it.coverUrl });
     }
   }
 
@@ -150,6 +153,7 @@ export async function getComparisonCandidates(
         id: mediaItems.id,
         slug: mediaItems.slug,
         title: mediaItems.title,
+        titleNative: mediaItems.titleNative,
         type: mediaItems.type,
         coverUrl: mediaItems.coverUrl,
         status: libraryEntries.status,
@@ -200,6 +204,7 @@ export async function getComparisonCandidates(
       id: e.id,
       slug: e.slug,
       title: e.title,
+      titleNative: e.titleNative,
       type: e.type,
       coverUrl: e.coverUrl,
       jitenDifficulty: typeof j?.difficulty === "number" ? j.difficulty : null,

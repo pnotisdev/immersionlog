@@ -36,7 +36,7 @@ export default async function SettingsPage() {
       columns: { bio: true, profileLinks: true },
     }),
     getBannerChoice(user.id),
-    listBannerOptions(user.id),
+    listBannerOptions(user.id).then(t.titles),
     getTopItems(user.id, new Date(0), new Date(), 5),
     db.query.account.findFirst({
       where: and(eq(accountTable.userId, user.id), eq(accountTable.providerId, "credential")),

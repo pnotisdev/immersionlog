@@ -140,7 +140,7 @@ export function WhatPicker({
       .map<Option>((r) => ({ kind: "label", key: `r-${r.key}`, mediaType: r.mediaType, label: r.label ?? r.title }));
     if (lib.length || labels.length) out.push({ heading: t("Your library"), options: [...lib, ...labels] });
 
-    const known = new Set(entries.map((e) => e.title.toLowerCase()));
+    const known = new Set(entries.flatMap((e) => [e.title, e.titleNative ?? ""]).map((x) => x.toLowerCase()));
     const fresh = results
       .filter((r) => !known.has(r.title.toLowerCase()))
       .slice(0, 5)

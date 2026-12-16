@@ -60,8 +60,9 @@ import { TimerCard } from "@/components/timer/timer-card";
 
 export async function generateMetadata(props: PageProps<"/media/[id]">) {
   const { id } = await props.params;
-  const item = await resolveMediaItem(id);
-  return { title: item?.title ?? "Media" };
+  const t = await getT();
+  const item = t.titles(await resolveMediaItem(id));
+  return { title: item?.title ?? t("Media") };
 }
 
 export default async function MediaPage(props: PageProps<"/media/[id]">) {
@@ -70,7 +71,7 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
   const tz = user.timezone ?? "UTC";
   const { id: rawParam } = await props.params;
 
-  const item = await resolveMediaItem(rawParam);
+  const item = t.titles(await resolveMediaItem(rawParam));
   if (!item) notFound();
 
   const decodedParam = (() => {
@@ -117,24 +118,24 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
     vn,
   ] = await Promise.all([
     getLibraryEntry(user.id, id),
-    getSessionsForItem(user.id, id),
-    getLibraryPicks(user.id),
+    getSessionsForItem(user.id, id).then(t.titles),
+    getLibraryPicks(user.id).then(t.titles),
     getMediaCommunity(id),
     getDifficultyStats(id),
     getMyDifficultyVote(user.id, id),
-    getActiveTimerView(user.id),
+    getActiveTimerView(user.id).then(t.titles),
     noArt ? null : coverTint(item.coverUrl),
     getLinguisticProfile(jiten, item.type).catch(() => null),
-    getDifficultyContext(id),
-    getComparisonCandidates(user.id, id, item.type),
+    getDifficultyContext(id).then(t.titles),
+    getComparisonCandidates(user.id, id, item.type).then(t.titles),
     getLearnerProfile(user.id).catch(() => null),
     getReadingMetrics(user.id, new Date(0), new Date()),
     getKanjiProgress(user.id),
     getMediaReviews(id, user.id),
-    jiten ? getTitleComparison(jiten, item.type, undefined, { mode, mutedTags: mutedTagsOf(user) }).catch(() => null) : null,
+    jiten ? getTitleComparison(jiten, item.type, undefined, { mode, mutedTags: mutedTagsOf(user) }).then(t.titles).catch(() => null) : null,
     item.source === "manual" ? { lists: [], total: 0 } : listsWithTitle(id, { id: user.id, mode }),
     getVnForItem(item)
-      .then((record) => (record ? buildVnView(record, mode) : null))
+      .then((record) => (record ? buildVnView(record, mode).then(t.titles) : null))
       .catch(() => null),
   ]);
   const timer =
@@ -257,7 +258,7 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
         </div>
         <h1 className="mt-1 text-2xl font-semibold sm:text-4xl">{item.title}</h1>
         {item.titleNative && (
-          <p className="mt-1 text-base text-muted-foreground sm:text-lg" lang="ja">
+          <p className="mt-1 text-base text-muted-foreground sm:text-lg" lang={t.locale === "ja" ? "en" : "ja"}>
             {item.titleNative}
           </p>
         )}
@@ -310,7 +311,7 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
         )}
 
         <Panel plain title="Jiten.moe">
-          <JitenCard mediaItemId={item.id} stats={jiten} deckUrl={jitenUrl} defaultQuery={item.titleNative ?? item.title} readOnly={isOthersManualItem(item, user.id)} />
+          <JitenCard mediaItemId={item.id} stats={jiten} deckUrl={jitenUrl} defaultQuery={t.locale === "ja" ? item.title : (item.titleNative ?? item.title)} readOnly={isOthersManualItem(item, user.id)} />
         </Panel>
       </div>
 

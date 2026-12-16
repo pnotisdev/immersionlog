@@ -66,7 +66,7 @@ export default async function DiscoverPage(props: PageProps<"/discover">) {
   const month = presetRange("month", tz, new Date());
   const [viewer, community, owned, saved] = await Promise.all([
     getCatalogViewer(user),
-    getCommunityTopItems(month.from, month.to, 24),
+    getCommunityTopItems(month.from, month.to, 24).then(tr.titles),
     getUserOwnedMediaKeys(user.id),
     getSavedFilters(user.id),
   ]);
@@ -151,14 +151,16 @@ export default async function DiscoverPage(props: PageProps<"/discover">) {
 /** Shelves picked from the Jiten mirror for this learner, as far as their library allows, then for any beginner. */
 async function LearnerShelves({ viewer, owned }: ShelfProps) {
   const tr = await getT();
-  const { profile } = viewer;
+  const profile = { ...viewer.profile, anchors: tr.titles(viewer.profile.anchors) };
   const opts = { mode: viewer.mode, mutedTags: viewer.mutedTags };
-  const shelves = await Promise.all([
+  const shelves = tr.titles(
+    await Promise.all([
     nextInSeries(profile, undefined, opts),
     tastePicks(profile, undefined, opts),
     challengePicks(profile, undefined, opts),
     goodFirstAnime(new Set([...profile.owned, ...profile.dismissed]), undefined, opts),
-  ]);
+    ]),
+  );
   // A title shows once on the page, in the first shelf that has it.
   const shown = new Set<number>();
   const unique = <T extends LearnerPick>(picks: T[]) =>
@@ -238,10 +240,12 @@ async function CatalogShelves({ viewer, owned }: ShelfProps) {
   // These always leave out what's in the library or was dismissed: they're suggestions.
   const suggesting = { ...viewer, excludedDecks: profile.dismissed, excludedKeys: profile.dismissedKeys };
   const nsfw = allowsAdult(viewer.mode) ? ("all" as const) : ("safe" as const);
-  const [short, ...pages] = await Promise.all([
+  const [short, ...pages] = tr.titles(
+    await Promise.all([
     shortReads(new Set([...profile.owned, ...profile.dismissed]), undefined, { mode: viewer.mode, mutedTags: viewer.mutedTags }),
     ...CATALOG_SHELVES.map((s) => searchCatalog(s.medium, { ...s.filters, nsfw, hideOwned: true }, suggesting, { pageSize: 20, withTotal: false })),
-  ]);
+    ]),
+  );
   const rails = CATALOG_SHELVES.map((s, i) =>
     pages[i].items.length < 3 ? null : (
       <Rail key={s.title} title={s.title} description={s.description} action={<ViewAll href={discoverHref(s.medium, { ...s.filters, nsfw })} />}>
@@ -269,7 +273,7 @@ async function CatalogShelves({ viewer, owned }: ShelfProps) {
 async function SeasonShelf({ viewer, owned, hideOwned }: ShelfProps) {
   const tr = await getT();
   const { season, year } = animeSeasonOf(new Date());
-  const items = await withBadges(visible(await getSeasonAnime(season, year), viewer, owned, hideOwned));
+  const items = tr.titles(await withBadges(visible(await getSeasonAnime(season, year), viewer, owned, hideOwned)));
   if (items.length < 3) return null;
   // Titles Jiten already has numbers for come first.
   const scored = items.filter((i) => i.badges?.difficulty != null);
@@ -368,7 +372,7 @@ function PickRail({
 
 async function YouTubeShelf({ owned, hideOwned }: { owned: OwnedMediaKeys; hideOwned: boolean }) {
   const tr = await getT();
-  const all = await getYouTubeLearnerPicks(undefined, undefined, 16);
+  const all = tr.titles(await getYouTubeLearnerPicks(undefined, undefined, 16));
   const picks = hideOwned
     ? all.filter((p) => !owned.sourceKeys.has(`${p.result.source}:${p.result.sourceId}`) && !owned.sourceKeys.has(`jiten:${p.deckId}`))
     : all;
@@ -403,7 +407,7 @@ async function YouTubeShelf({ owned, hideOwned }: { owned: OwnedMediaKeys; hideO
 
 async function CommunityFinished({ owned, hideOwned }: { owned: OwnedMediaKeys; hideOwned: boolean }) {
   const tr = await getT();
-  const items = (await recentlyFinishedByCommunity()).filter((i) => !(hideOwned && owned.mediaItemIds.has(i.mediaItemId)));
+  const items = tr.titles(await recentlyFinishedByCommunity()).filter((i) => !(hideOwned && owned.mediaItemIds.has(i.mediaItemId)));
   if (items.length < 3) return null;
   return (
     <MediaRail
@@ -424,7 +428,7 @@ async function CommunityFinished({ owned, hideOwned }: { owned: OwnedMediaKeys; 
 async function ExternalShelf({ shelfKey, viewer, owned, hideOwned }: ShelfProps & { shelfKey: (typeof SOURCE_SHELVES)[number] }) {
   const tr = await getT();
   const shelf = await getShelf(shelfKey);
-  const items = await withBadges(visible(shelf.items, viewer, owned, hideOwned));
+  const items = tr.titles(await withBadges(visible(shelf.items, viewer, owned, hideOwned)));
   if (items.length === 0) return null;
   return (
     <Rail title={tr(shelf.title)} action={<ViewAll href={discoverHref(shelfKey, { sort: "popular" })} />}>

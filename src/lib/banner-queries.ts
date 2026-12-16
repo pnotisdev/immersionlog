@@ -65,6 +65,7 @@ export async function listBannerOptions(userId: string) {
     .select({
       mediaItemId: mediaItems.id,
       title: mediaItems.title,
+      titleNative: mediaItems.titleNative,
       bannerUrl: mediaItems.bannerUrl,
       coverUrl: mediaItems.coverUrl,
     })

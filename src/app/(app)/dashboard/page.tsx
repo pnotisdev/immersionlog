@@ -102,7 +102,7 @@ export default async function TimerPage(props: PageProps<"/dashboard">) {
   const rangeTo = view === "calendar" ? dayStart(shiftKey(calWeek, 7), tz) : dayStart(shiftKey(todayKey, 1), tz);
   const monthRange = presetRange("month", tz, now);
 
-  const [tracker, sessions, weekDaily, progression, goals, grammarDue, kanjiDue, rawTimer, lastWeekSec, monthRank, followingFeed, nextUp] =
+  const [tracker, sessions, weekDaily, progression, goals, grammarDue, kanjiDue, rawTimer, lastWeekSec, monthRank, followingFeed, nextUp] = t.titles(
     await Promise.all([
       getTrackerData(user.id, tz),
       getSessionsInRange(user.id, rangeFrom, rangeTo),
@@ -116,10 +116,11 @@ export default async function TimerPage(props: PageProps<"/dashboard">) {
       getUserRank(user.id, { from: monthRange.from, to: monthRange.to }),
       getFeed(user.id, { scope: "following", limit: 4 }),
       pickNextUp(user.id),
-    ]);
+    ]),
+  );
 
   const pulseFeed =
-    followingFeed.items.length >= 2 ? followingFeed : await getFeed(user.id, { scope: "global", limit: 4 });
+    followingFeed.items.length >= 2 ? followingFeed : t.titles(await getFeed(user.id, { scope: "global", limit: 4 }));
 
   const timerEntry = rawTimer?.mediaItemId ? tracker.entries.find((e) => e.mediaItemId === rawTimer.mediaItemId) : undefined;
   const timer =

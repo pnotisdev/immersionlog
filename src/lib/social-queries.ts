@@ -28,6 +28,7 @@ export interface FeedItem {
   mediaItemId: string | null;
   mediaSlug?: string | null;
   title: string | null;
+  titleNative?: string | null;
   coverUrl: string | null;
   mediaType: MediaType;
   label: string | null;
@@ -95,6 +96,7 @@ export async function getFeed(
       mediaItemId: immersionSessions.mediaItemId,
       mediaSlug: mediaItems.slug,
       title: mediaItems.title,
+      titleNative: mediaItems.titleNative,
       coverUrl: mediaItems.coverUrl,
       mediaType: immersionSessions.mediaType,
       label: immersionSessions.label,

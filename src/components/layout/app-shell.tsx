@@ -17,11 +17,8 @@ import { QuickAddHost } from "@/components/tracker/quick-add";
  * and stop it.
  */
 export async function AppShell({ user, nsfwMode, children }: { user: NavUser; nsfwMode: NsfwMode; children: ReactNode }) {
-  const [t, timer, notifications] = await Promise.all([
-    getT(),
-    getActiveTimerView(user.id),
-    getNotifications(user.id),
-  ]);
+  const t = await getT();
+  const [timer, notifications] = t.titles(await Promise.all([getActiveTimerView(user.id), getNotifications(user.id)]));
   return (
     <I18nProvider locale={t.locale}>
     <div className="flex flex-1" data-ui-locale={t.locale}>

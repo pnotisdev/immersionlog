@@ -10,6 +10,7 @@ export interface RecentPick {
   /** Free-text label for sessions that aren't a library item. */
   label: string | null;
   title: string;
+  titleNative?: string | null;
   coverUrl: string | null;
   progressUnit: Unit | null;
   progress?: number;
