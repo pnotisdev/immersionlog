@@ -11,6 +11,7 @@ import { CATEGORY_META, categoryOf, parseCategory, typeColor, typesInCategory } 
 import { getGroupTotals, getProgression, sumDurationForTypes } from "@/lib/progression-queries";
 import { getHeatmapActivity, getLibrary, getLifetimeStats, getSessionsInRange, sumDuration } from "@/lib/queries";
 import { formatKeyRange, previousRange, resolveRange } from "@/lib/range-params";
+import { buildPeriodTitles } from "@/lib/period-titles";
 import { buildReport, percentDelta } from "@/lib/report";
 import {
   buildCompletionSummary,
@@ -28,6 +29,7 @@ import { MonthCompare } from "@/components/progression/month-compare";
 import { Breakdown } from "@/components/reports/breakdown";
 import { DifficultyProfile } from "@/components/reports/difficulty-profile";
 import { Distribution } from "@/components/reports/distribution";
+import { PeriodTitles } from "@/components/reports/period-titles";
 import { RangeBar } from "@/components/reports/range-bar";
 import { ReadingSpeedChart } from "@/components/reports/reading-speed-chart";
 import { SessionDepth } from "@/components/reports/session-depth";
@@ -127,6 +129,24 @@ export default async function ReportsPage(props: PageProps<"/stats">) {
     tz,
     now,
   });
+
+  const [fromKey, lastKey] = [dayKey(range.from, tz), dayKey(new Date(range.to.getTime() - 1), tz)];
+  const periodTitles = buildPeriodTitles(
+    sessions.map((s) => ({
+      durationSeconds: s.durationSeconds,
+      mediaType: s.mediaType,
+      mediaItemId: s.mediaItemId,
+      slug: s.mediaItem?.slug ?? null,
+      title: s.mediaItem?.title ?? null,
+      label: s.label,
+      coverUrl: s.mediaItem?.coverUrl ?? null,
+      amount: s.amount,
+      amountUnit: s.amountUnit,
+      bannerUrl: s.mediaItem?.bannerUrl ?? null,
+      metadata: s.mediaItem?.metadata ?? null,
+    })),
+    new Set(libraryRows.filter((r) => r.status === "finished" && r.finishedAt && r.finishedAt >= fromKey && r.finishedAt <= lastKey).map((r) => r.mediaItemId)),
+  );
 
   const insightSessions: InsightSession[] = sessions.map((s) => {
     const j = s.mediaItem ? jitenOf(s.mediaItem) : null;
@@ -283,6 +303,11 @@ export default async function ReportsPage(props: PageProps<"/stats">) {
           <Panel title="Where the time went">
             <Breakdown total={report.total} categories={report.categories} types={report.types} titles={report.titles} />
           </Panel>
+
+          <section className="grid gap-3">
+            <h2 className="section-title">What you watched and read</h2>
+            <PeriodTitles sections={periodTitles} />
+          </section>
 
           {/* Side by side, the same height, so neither leaves a hole beside the other. */}
           <div className={report.elapsedDays >= 7 ? "grid gap-6 lg:grid-cols-2" : "grid gap-6"}>
