@@ -14,6 +14,7 @@ import {
 } from "@/db/schema";
 import { isRestrictedCover } from "./adult-cover";
 import { getSessionCommentsMap, type CommentView } from "./comment-queries";
+import { feedNote } from "./ext-webhook";
 import { sanitizeProfileConfig } from "./profile-config";
 import { levelFromSeconds, type LevelInfo } from "./progression";
 
@@ -47,6 +48,22 @@ export interface FeedPage {
 }
 
 export type FeedScope = "global" | "following";
+
+const videoText = sql`concat_ws(' ', ${mediaItems.title}, ${mediaItems.titleNative}, ${immersionSessions.label}, ${mediaItems.metadata}->>'channel')`;
+
+/**
+ * A YouTube video the browser extension logged by itself with nothing to say it's Japanese.
+ * Before v2.2 the extension logged every video it saw, so these are mostly everyday browsing.
+ * Any one sign clears it: Japanese captions or speech, or a title or channel that is in
+ * Japanese or mentions it.
+ */
+const doubtfulAutoTracked = sql`(
+  ${immersionSessions.mediaType} = 'youtube'
+  and coalesce(${immersionSessions.notes}, '') like '%Auto-tracked via Browser Extension%'
+  and coalesce(${mediaItems.metadata}->'japaneseAudio', ${mediaItems.metadata}->'transcriptAnalysis') is null
+  and ${videoText} !~ '[ぁ-ヿ㐀-䶿一-鿿]'
+  and ${videoText} !~* 'japanese|nihongo|jlpt'
+)`;
 
 /** The activity feed: sessions from public profiles, newest first. */
 export async function getFeed(
@@ -98,6 +115,7 @@ export async function getFeed(
         // still sees their own (ofUser / ownerId === viewerId case) so they know
         // it was hidden rather than silently vanishing.
         or(eq(immersionSessions.hidden, false), eq(user.id, viewerId)),
+        or(sql`not ${doubtfulAutoTracked}`, eq(user.id, viewerId)),
         followScope,
         before ? lt(immersionSessions.startedAt, new Date(before)) : undefined,
       ),
@@ -116,6 +134,7 @@ export async function getFeed(
   return {
     items: page.map((r) => ({
       ...r,
+      notes: feedNote(r.notes),
       kudos: counts.get(r.sessionId) ?? 0,
       kudosByViewer: mine.has(r.sessionId),
       comments: commentsMap.get(r.sessionId) ?? [],

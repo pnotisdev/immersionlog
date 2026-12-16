@@ -23,6 +23,9 @@ const DEFAULT_SETTINGS = {
 
 const MAX_SESSION_CHUNK_SEC = 15 * 60; // flush checkpoints every 15 min of active time
 const ALARM_NAME = "immersionlog-auto-flush";
+const MAX_SKIPPED = 10;
+const SKIPPED_TTL_MS = 24 * 60 * 60 * 1000;
+const MAX_CONFIRMED = 200;
 
 let lock = Promise.resolve();
 function serialized(fn) {
@@ -55,6 +58,56 @@ async function queryIdle(thresholdSec) {
   } catch {
     return "active";
   }
+}
+
+/** Videos the user said to log even though they didn't look Japanese, by session key. */
+async function getConfirmed() {
+  const { confirmedJapanese } = await ext.storage.local.get("confirmedJapanese");
+  return Array.isArray(confirmedJapanese) ? confirmedJapanese : [];
+}
+
+/** YouTube time is logged only when the video is in Japanese; other sites are always logged. */
+function isLoggable(session, confirmed) {
+  return session.site !== "youtube" || session.language === "japanese" || confirmed.includes(session.key);
+}
+
+async function getSkipped() {
+  const { skippedVideos } = await ext.storage.local.get("skippedVideos");
+  if (!Array.isArray(skippedVideos)) return [];
+  return skippedVideos.filter((s) => Date.now() - s.skippedAt < SKIPPED_TTL_MS);
+}
+
+/** Keep a skipped video for a day, so the popup can still log it. Newest first, one per video. */
+async function rememberSkipped(key, payload) {
+  const skipped = await getSkipped();
+  const before = skipped.find((s) => s.key === key);
+  const entry = {
+    key,
+    skippedAt: Date.now(),
+    payload: before
+      ? {
+          ...payload,
+          startedAt: before.payload.startedAt,
+          durationSeconds: Math.min(86400, before.payload.durationSeconds + payload.durationSeconds),
+          lookups: (before.payload.lookups || 0) + (payload.lookups || 0) || undefined,
+          transcript: payload.transcript || before.payload.transcript,
+        }
+      : payload,
+  };
+  await ext.storage.local.set({ skippedVideos: [entry, ...skipped.filter((s) => s.key !== key)].slice(0, MAX_SKIPPED) });
+}
+
+/** Post now, or queue it when the server can't be reached. False only when it was refused. */
+async function sendOrQueue(payload) {
+  const res = await postWebhook(payload);
+  if (res.ok) {
+    await flushQueue();
+    return true;
+  }
+  if (!res.transient) return false;
+  const { pendingQueue } = await ext.storage.local.get("pendingQueue");
+  await ext.storage.local.set({ pendingQueue: [...(Array.isArray(pendingQueue) ? pendingQueue : []), payload].slice(-50) });
+  return true;
 }
 
 async function updateBadge(session) {
@@ -120,6 +173,8 @@ async function flushCurrentSession(settings) {
     return { flushed: false };
   }
 
+  const confirmed = await getConfirmed();
+  const isConfirmed = confirmed.includes(autoSession.key);
   const payload = {
     tool: autoSession.tool || "extension",
     mediaType: autoSession.mediaType,
@@ -131,16 +186,14 @@ async function flushCurrentSession(settings) {
     lookups: autoSession.lookups > 0 ? Math.round(autoSession.lookups) : undefined,
     transcript: autoSession.pendingTranscript || undefined,
     startedAt: autoSession.startedAt,
+    japanese: autoSession.site !== "youtube" ? undefined : isConfirmed ? "confirmed" : "detected",
   };
 
-  const res = await postWebhook(payload);
-  if (!res.ok && res.transient) {
-    const { pendingQueue } = await ext.storage.local.get("pendingQueue");
-    const next = Array.isArray(pendingQueue) ? [...pendingQueue, payload].slice(-50) : [payload];
-    await ext.storage.local.set({ pendingQueue: next });
-  } else {
-    await flushQueue();
+  if (!isLoggable(autoSession, confirmed)) {
+    await rememberSkipped(autoSession.key, payload);
+    return { flushed: false, skipped: true };
   }
+  await sendOrQueue(payload);
   return { flushed: true, seconds: payload.durationSeconds };
 }
 
@@ -184,6 +237,7 @@ async function handleHeartbeat(msg) {
   };
 
   next.title = msg.title || next.title;
+  next.language = msg.language || next.language || null;
   if (msg.transcript && !next.pendingTranscript) {
     next.pendingTranscript = msg.transcript;
   }
@@ -198,7 +252,7 @@ async function handleHeartbeat(msg) {
   next.lastTickAt = Date.now();
 
   await ext.storage.local.set({ autoSession: next });
-  await updateBadge(next);
+  await updateBadge(isLoggable(next, await getConfirmed()) ? next : null);
 
   if (msg.forceFlush || next.activeSeconds >= MAX_SESSION_CHUNK_SEC) {
     await flushCurrentSession(settings);
@@ -231,11 +285,19 @@ ext.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   }
 
   if (msg.type === "getAutoStatus") {
-    Promise.all([getSettings(), ext.storage.local.get(["autoSession", "pendingQueue"])]).then(([settings, stored]) => {
+    Promise.all([
+      getSettings(),
+      ext.storage.local.get(["autoSession", "pendingQueue"]),
+      getConfirmed(),
+      getSkipped(),
+    ]).then(([settings, stored, confirmed, skipped]) => {
+      const session = stored.autoSession ?? null;
       sendResponse({
         ok: true,
         settings,
-        session: stored.autoSession ?? null,
+        session,
+        sessionLoggable: session ? isLoggable(session, confirmed) : true,
+        skipped: skipped.map((s) => ({ key: s.key, title: s.payload.title, seconds: s.payload.durationSeconds })),
         queued: Array.isArray(stored.pendingQueue) ? stored.pendingQueue.length : 0,
       });
     });
@@ -265,6 +327,31 @@ ext.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     return true;
   }
 
+  // "Log anyway": remember the video as Japanese, and log what was already skipped of it.
+  if (msg.type === "logSkipped" && typeof msg.key === "string") {
+    serialized(async () => {
+      const confirmed = await getConfirmed();
+      if (!confirmed.includes(msg.key)) {
+        await ext.storage.local.set({ confirmedJapanese: [...confirmed, msg.key].slice(-MAX_CONFIRMED) });
+      }
+      const skipped = await getSkipped();
+      const entry = skipped.find((s) => s.key === msg.key);
+      if (!entry) return sendResponse({ ok: true, seconds: 0 });
+      const sent = await sendOrQueue({ ...entry.payload, japanese: "confirmed" });
+      if (sent) await ext.storage.local.set({ skippedVideos: skipped.filter((s) => s.key !== msg.key) });
+      sendResponse({ ok: sent, seconds: entry.payload.durationSeconds });
+    });
+    return true;
+  }
+
+  if (msg.type === "dismissSkipped" && typeof msg.key === "string") {
+    serialized(async () => {
+      await ext.storage.local.set({ skippedVideos: (await getSkipped()).filter((s) => s.key !== msg.key) });
+      sendResponse({ ok: true });
+    });
+    return true;
+  }
+
   if (msg.type === "trackMokuroTab") {
     const tabId = msg.tabId;
     if (!tabId || !ext.scripting?.executeScript) {
@@ -272,7 +359,7 @@ ext.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       return false;
     }
     ext.scripting
-      .executeScript({ target: { tabId }, files: ["content.js"] })
+      .executeScript({ target: { tabId }, files: ["language.js", "content.js"] })
       .then(() => sendResponse({ ok: true }))
       .catch(() => sendResponse({ ok: false }));
     return true;

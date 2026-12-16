@@ -1,7 +1,7 @@
 "use strict";
 
 /*
- * Immersionlog v2.0 content tracker (loaded only on curated immersion domains
+ * Immersionlog content tracker (loaded only on curated immersion domains
  * or explicitly injected on the active Mokuro tab).
  * Reads playback/scroll/page state and passive Yomitan popup opens without touching page DOM.
  */
@@ -22,7 +22,10 @@ if (!globalThis.__immersionlogTrackerLoaded) {
   let pendingDeltaAmount = 0;
   let lastTtsuChars = null;
   let lastSentAt = Date.now();
-  let analyzedYouTubeVideos = new Set();
+  const { classifyYouTube, youTubeVideoId } = globalThis.immersionlogLanguage ?? {};
+  // video id -> { tracks, title, channel }: what YouTube says about the videos opened in this tab.
+  const youTubeVideos = new Map();
+  const MAX_CAPTION_TRIES = 3;
   let pendingTranscript = null;
 
   const markActivity = () => {
@@ -82,11 +85,12 @@ if (!globalThis.__immersionlogTrackerLoaded) {
     return false;
   }
 
-  function extractBalancedArrayText(src, startIdx) {
+  /** The JSON array or object starting at startIdx, brackets and strings respected. */
+  function extractBalancedJson(src, startIdx) {
     let depth = 0;
     let inString = false;
     let escaped = false;
-    for (let i = startIdx; i < src.length && i < startIdx + 50000; i += 1) {
+    for (let i = startIdx; i < src.length && i < startIdx + 200000; i += 1) {
       const ch = src[i];
       if (inString) {
         if (escaped) escaped = false;
@@ -95,8 +99,8 @@ if (!globalThis.__immersionlogTrackerLoaded) {
         continue;
       }
       if (ch === '"') inString = true;
-      else if (ch === "[") depth += 1;
-      else if (ch === "]") {
+      else if (ch === "[" || ch === "{") depth += 1;
+      else if (ch === "]" || ch === "}") {
         depth -= 1;
         if (depth === 0) return src.slice(startIdx, i + 1);
       }
@@ -109,7 +113,7 @@ if (!globalThis.__immersionlogTrackerLoaded) {
     const marker = '"captionTracks":[';
     const idx = sourceText.indexOf(marker);
     if (idx === -1) return null;
-    const rawArr = extractBalancedArrayText(sourceText, idx + '"captionTracks":'.length);
+    const rawArr = extractBalancedJson(sourceText, idx + '"captionTracks":'.length);
     if (!rawArr) return null;
     try {
       const tracks = JSON.parse(rawArr);
@@ -123,23 +127,52 @@ if (!globalThis.__immersionlogTrackerLoaded) {
     }
   }
 
-  async function collectYouTubeTranscript(vid, channelName, channelUrl) {
+  /** { title, author } of this video from the page's player data, or null if it's about another one. */
+  function findVideoDetails(sourceText, vid) {
+    const marker = '"videoDetails":{';
+    const idx = sourceText.indexOf(marker);
+    if (idx === -1) return null;
+    const raw = extractBalancedJson(sourceText, idx + marker.length - 1);
+    if (!raw) return null;
     try {
-      let tracks = null;
+      const details = JSON.parse(raw);
+      return details?.videoId === vid ? details : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function collectYouTubeVideo(vid, info) {
+    info.tries += 1;
+    info.loading = true;
+    try {
+      let source = null;
       for (const s of document.scripts) {
         const txt = s.textContent || "";
-        if (txt.includes('"captionTracks":[')) {
-          tracks = findCaptionTracksForVideo(txt, vid);
-          if (tracks) break;
+        if (findVideoDetails(txt, vid)) {
+          source = txt;
+          break;
         }
       }
-      if (!tracks) {
-        const res = await fetch(`https://www.youtube.com/watch?v=${encodeURIComponent(vid)}`, { credentials: "same-origin" });
-        if (res.ok) {
-          tracks = findCaptionTracksForVideo(await res.text(), vid);
-        }
+      if (!source) {
+        // Opened by clicking through YouTube: the page's own data is still the first video's.
+        const origin = location.hostname.endsWith("youtube.com") ? location.origin : "https://www.youtube.com";
+        const res = await fetch(`${origin}/watch?v=${encodeURIComponent(vid)}`, { credentials: "same-origin" });
+        if (!res.ok) return;
+        source = await res.text();
       }
-      if (!tracks) return;
+      const details = findVideoDetails(source, vid);
+      if (details) {
+        info.title = details.title || null;
+        info.channel = details.author || null;
+      }
+      const found = findCaptionTracksForVideo(source, vid);
+      // No captions only means no captions when the player data itself was there.
+      info.tracks = found ?? (details && !source.includes('"captionTracks":[') ? [] : null);
+      const tracks = info.tracks;
+      if (!tracks || classifyYouTube(info) === "other") return;
+      const channelName = info.channel || info.pageChannel;
+      const channelUrl = info.pageChannelUrl;
 
       const jaTracks = tracks.filter(
         (t) => typeof t?.languageCode === "string" && t.languageCode.toLowerCase().startsWith("ja") && typeof t.baseUrl === "string",
@@ -184,6 +217,8 @@ if (!globalThis.__immersionlogTrackerLoaded) {
       };
     } catch {
       /* ignore caption extraction errors cleanly */
+    } finally {
+      info.loading = false;
     }
   }
 
@@ -193,21 +228,27 @@ if (!globalThis.__immersionlogTrackerLoaded) {
 
     // YouTube
     if (host.includes("youtube.com") || host === "youtu.be") {
-      if (!path.startsWith("/watch") && !path.startsWith("/shorts/")) return null;
-      const vidTitle =
-        document.querySelector("h1.ytd-watch-metadata yt-formatted-string, h1.ytd-watch-metadata")?.textContent?.trim() ||
-        document.title.replace(/\s*-\s*YouTube\s*$/i, "").trim();
-      const channelEl = document.querySelector("ytd-video-owner-renderer ytd-channel-name a, #owner #channel-name a");
+      const vid = youTubeVideoId(location.href);
+      if (!vid) return null;
+      // On Shorts, the watch page's title and channel can still be in the DOM from an earlier video.
+      const onWatch = path.startsWith("/watch");
+      const pageTitle =
+        (onWatch && document.querySelector("h1.ytd-watch-metadata yt-formatted-string, h1.ytd-watch-metadata")?.textContent?.trim()) ||
+        document.title.replace(/^\(\d+\)\s*/, "").replace(/\s*-\s*YouTube\s*$/i, "").trim();
+      const channelEl = onWatch ? document.querySelector("ytd-video-owner-renderer ytd-channel-name a, #owner #channel-name a") : null;
       const channelName = channelEl?.textContent?.trim() || null;
       const channelHref = channelEl?.getAttribute("href") || null;
       const channelUrl = channelHref ? `https://www.youtube.com${channelHref}` : null;
-      const urlObj = new URL(location.href);
-      const vid = urlObj.searchParams.get("v");
-      const canonical = vid ? `https://www.youtube.com/watch?v=${vid}` : location.href.split("#")[0];
-      if (vid && !analyzedYouTubeVideos.has(vid)) {
-        analyzedYouTubeVideos.add(vid);
-        void collectYouTubeTranscript(vid, channelName, channelUrl);
+      const canonical = `https://www.youtube.com/watch?v=${vid}`;
+      let info = youTubeVideos.get(vid);
+      if (!info) {
+        info = { tracks: null, title: null, channel: null, tries: 0, loading: false };
+        youTubeVideos.set(vid, info);
       }
+      info.pageChannel = channelName;
+      info.pageChannelUrl = channelUrl;
+      if (!info.tracks && !info.loading && info.tries < MAX_CAPTION_TRIES) void collectYouTubeVideo(vid, info);
+      const vidTitle = info.title || pageTitle;
       return {
         site: "youtube",
         tool: "extension",
@@ -215,6 +256,7 @@ if (!globalThis.__immersionlogTrackerLoaded) {
         key: `youtube:${canonical}`,
         url: canonical,
         title: vidTitle || "YouTube Video",
+        language: classifyYouTube({ tracks: info.tracks, title: vidTitle, channel: info.channel || channelName }),
         active: !document.hidden && hasPlayingVideo(),
       };
     }
@@ -453,6 +495,7 @@ if (!globalThis.__immersionlogTrackerLoaded) {
         key: ctx.key,
         url: ctx.url,
         title: ctx.title,
+        language: ctx.language || null,
         active: ctx.active,
         deltaSeconds,
         deltaAmount,

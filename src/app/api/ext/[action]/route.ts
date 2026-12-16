@@ -28,7 +28,7 @@ import { getActiveTimerView } from "@/lib/view-models";
  *   POST /api/ext/stop    {amount?, amountUnit?, notes?}
  *   POST /api/ext/pause | /resume | /discard
  *   POST /api/ext/log     {mediaItemId?, mediaType, label?, durationSeconds, amount?, amountUnit?, notes?, startedAt?}
- *   POST /api/ext/webhook {tool?, mediaItemId?, mediaType?, title?, url?, durationSeconds, amount?, amountUnit?, lookups?, notes?, startedAt?}
+ *   POST /api/ext/webhook {tool?, mediaItemId?, mediaType?, title?, url?, durationSeconds, amount?, amountUnit?, lookups?, notes?, startedAt?, japanese?}
  */
 
 const readLimit = createRateLimiter({ limit: 60, windowMs: 60_000 });
@@ -67,6 +67,8 @@ const schemas = {
     lookups: z.number().int().min(0).max(10_000).nullable().optional(),
     notes: z.string().trim().max(2000).nullable().optional(),
     startedAt: z.string().datetime({ offset: true }).optional(),
+    /** YouTube only: the extension heard Japanese, or the user said it is. */
+    japanese: z.enum(["detected", "confirmed"]).nullable().optional(),
     transcript: z
       .object({
         text: z.string().min(15).max(40_000),
@@ -236,6 +238,23 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ action
           amountUnit: (v.amountUnit as never) ?? null,
           notes,
         });
+        if (res.ok && v.japanese && (mediaType as string) === "youtube") {
+          // Vouches for the video in the public feed (doubtfulAutoTracked in social-queries.ts).
+          try {
+            const row = await db.query.immersionSessions.findFirst({
+              where: eq(immersionSessions.id, res.data.id),
+              columns: { mediaItemId: true },
+            });
+            if (row?.mediaItemId) {
+              await db
+                .update(mediaItems)
+                .set({ metadata: sql`coalesce(${mediaItems.metadata}, '{}'::jsonb) || ${JSON.stringify({ japaneseAudio: v.japanese })}::jsonb` })
+                .where(eq(mediaItems.id, row.mediaItemId));
+            }
+          } catch (err) {
+            console.warn("[ext webhook] language not saved:", err instanceof Error ? err.message : err);
+          }
+        }
         if (res.ok && v.transcript && typeof v.transcript === "object") {
           const t = v.transcript as {
             text: string;

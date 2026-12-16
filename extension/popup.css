@@ -356,6 +356,7 @@ button:disabled {
   border-radius: 8px;
   background: var(--surface);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
 }
 .auto-toggle {
@@ -400,4 +401,26 @@ button:disabled {
   height: 12px;
   margin: 0;
   accent-color: var(--primary);
+}
+
+.auto-skipped {
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+.auto-skipped p {
+  margin: 0;
+}
+.auto-skipped ul {
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 0;
+}
+.auto-skipped li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+.auto-skipped li button {
+  flex: none;
 }

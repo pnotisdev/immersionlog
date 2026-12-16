@@ -495,11 +495,74 @@ const SITE_LABELS = {
   mangadex: "MangaDex",
 };
 
+const MAX_SKIPPED_ROWS = 3;
+
+/** YouTube videos that weren't logged, each with a way to log it after all. */
+function renderSkipped(videos) {
+  const list = $("auto-skipped-list");
+  list.replaceChildren();
+  for (const video of videos.slice(0, MAX_SKIPPED_ROWS)) {
+    const row = document.createElement("li");
+    const title = document.createElement("span");
+    title.className = "grow min0 truncate";
+    title.textContent = video.title;
+    title.title = video.title;
+    const time = document.createElement("span");
+    time.className = "muted";
+    time.textContent = formatDuration(video.seconds);
+    const log = document.createElement("button");
+    log.type = "button";
+    log.className = "ghost tiny";
+    log.textContent = "Log anyway";
+    log.addEventListener("click", async () => {
+      log.disabled = true;
+      const res = await ext.runtime.sendMessage({ type: "logSkipped", key: video.key });
+      if (!res?.ok) say("Couldn't log that video.", "error");
+      else if (video.current) say("Got it. This video will be logged.", "ok");
+      else {
+        say(`Logged ${formatDuration(res.seconds)}.`, "ok");
+        await load();
+      }
+      renderAutoStatus();
+    });
+    row.append(title, time, log);
+    if (!video.current) {
+      const dismiss = document.createElement("button");
+      dismiss.type = "button";
+      dismiss.className = "ghost tiny";
+      dismiss.textContent = "✕";
+      dismiss.setAttribute("aria-label", `Dismiss ${video.title}`);
+      dismiss.addEventListener("click", async () => {
+        await ext.runtime.sendMessage({ type: "dismissSkipped", key: video.key });
+        renderAutoStatus();
+      });
+      row.append(dismiss);
+    }
+    list.append(row);
+  }
+  $("auto-skipped").hidden = videos.length === 0;
+}
+
 async function renderAutoStatus() {
   try {
     const res = await ext.runtime.sendMessage({ type: "getAutoStatus" });
     if (!res?.ok) return;
     const { settings, session, queued } = res;
+    const skipping = Boolean(settings.enabled && session && session.activeSeconds >= 10 && !res.sessionLoggable);
+    const skipped = res.skipped ?? [];
+    renderSkipped(
+      skipping
+        ? [
+            {
+              key: session.key,
+              title: session.title,
+              seconds: session.activeSeconds + (skipped.find((s) => s.key === session.key)?.seconds ?? 0),
+              current: true,
+            },
+            ...skipped.filter((s) => s.key !== session.key),
+          ]
+        : skipped,
+    );
     $("auto-enabled").checked = Boolean(settings.enabled);
     $("auto-idle").value = String(settings.idleSeconds || 120);
 
@@ -525,7 +588,7 @@ async function renderAutoStatus() {
     if (!settings.enabled) {
       status.textContent = "Auto-tracking paused.";
       flushBtn.hidden = true;
-    } else if (session && session.activeSeconds >= 10) {
+    } else if (session && session.activeSeconds >= 10 && !skipping) {
       const parts = [session.title, formatDuration(session.activeSeconds)];
       if (session.amount > 0 && session.amountUnit) parts.push(`${session.amount} ${session.amountUnit}`);
       if (session.lookups > 0) parts.push(`${session.lookups} lookups`);

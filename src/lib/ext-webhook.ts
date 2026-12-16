@@ -118,6 +118,13 @@ export function formatWebhookNotes(opts: {
   return parts.join(" · ").slice(0, 5000);
 }
 
+/** The note as the feed shows it: without the line that only says which tool logged it. */
+export function feedNote(notes: string | null): string | null {
+  if (!notes) return null;
+  const rest = notes.split(" · ").filter((part) => !/^Auto-tracked via /.test(part));
+  return rest.join(" · ").trim() || null;
+}
+
 function normalizeForMatch(raw: string): string {
   return cleanMediaTitle(raw)
     .replace(/\s*[-–—]\s*(?:ep(?:isode)?\.?\s*)?\d+\s*$/i, "")

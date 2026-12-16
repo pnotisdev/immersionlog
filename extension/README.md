@@ -1,4 +1,4 @@
-# immersionlog browser extension (v2.1)
+# immersionlog browser extension (v2.2)
 
 Track Japanese immersion from the browser toolbar or automatically while you watch and read on curated Japanese immersion sites:
 
@@ -8,6 +8,8 @@ Track Japanese immersion from the browser toolbar or automatically while you wat
   - Ttsu Reader (`reader.ttsu.app`), Syosetu, Kakuyomu, MangaDex
   - Local Mokuro pages (opt-in via active tab or `localhost`)
 - **YouTube caption difficulty analysis (v2.1):** while watching Japanese YouTube videos, reads Japanese subtitle tracks directly in your browser and computes vocabulary JLPT breakdown, kanji density, and speech speed (`mora/min`) on your Immersionlog video page.
+
+- **Japanese-only YouTube tracking (v2.2):** a video is logged only when it's in Japanese, going by the language YouTube's auto-generated captions say is spoken. Without those, Japanese-only uploaded captions or a Japanese title or channel name count (`language.js`). Anything else is listed in the popup for a day as "Not logged: doesn't look Japanese", with a **Log anyway** button.
 
 Works in Firefox (128+) and Chromium browsers (Chrome, Edge, Brave, Vivaldi). Manifest V3, no build step, no dependencies.
 

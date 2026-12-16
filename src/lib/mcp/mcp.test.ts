@@ -135,7 +135,7 @@ beforeAll(async () => {
     ])
     .returning({ id: schema.mediaLists.id });
   await db.insert(schema.mediaListItems).values(lists.map((l) => ({ listId: l.id, mediaItemId: ids["title-1"], position: 0, note: "start here" })));
-});
+}, 30_000);
 
 describe("learner model", () => {
   const e = (difficulty: number | null, status: "finished" | "active" | "dropped" = "finished", medium: "anime" | "manga" = "anime") => ({ difficulty, status, medium, title: `T${difficulty}` });

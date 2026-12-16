@@ -37,6 +37,7 @@ export function preservingMetadataSql(fresh: Record<string, unknown> | undefined
     'jiten', ${mediaItems.metadata}->'jiten',
     'jitenUnlinked', ${mediaItems.metadata}->'jitenUnlinked',
     'transcriptAnalysis', ${mediaItems.metadata}->'transcriptAnalysis',
+    'japaneseAudio', ${mediaItems.metadata}->'japaneseAudio',
     'links', nullif(coalesce(${next}::jsonb->'links', '{}'::jsonb) || coalesce(${mediaItems.metadata}->'links', '{}'::jsonb), '{}'::jsonb)
   ))`;
 }

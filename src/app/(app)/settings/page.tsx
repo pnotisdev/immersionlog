@@ -79,15 +79,15 @@ export default async function SettingsPage() {
       </section>
 
       <section id="extension" className="mt-10 max-w-xl scroll-mt-24">
-        <SectionHeader title="Browser extension (v2.0)" />
+        <SectionHeader title="Browser extension (v2.2)" />
         <p className="mb-3 text-sm text-muted-foreground">
           Auto-tracks active playback and reading (with idle pause, character/page counts, and Yomitan lookups) on YouTube,
           Netflix, Crunchyroll, asbplayer, Ttsu Reader, Syosetu, Kakuyomu, MangaDex, and local Mokuro pages — plus one-click
-          manual timer controls.
+          manual timer controls. On YouTube, only videos in Japanese are logged.
         </p>
         <p className="mb-3 text-sm">
           <a href="/downloads/immersionlog-extension.zip" download className="font-medium text-primary underline underline-offset-4">
-            Download extension v2.0 (.zip)
+            Download extension v2.2 (.zip)
           </a>{" "}
           <span className="text-muted-foreground">
             · Chrome/Edge/Brave: unzip, then Load unpacked in chrome://extensions with Developer mode on. Firefox: Load Temporary Add-on in
