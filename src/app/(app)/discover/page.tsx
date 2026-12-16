@@ -76,7 +76,9 @@ export default async function DiscoverPage(props: PageProps<"/discover">) {
       <div className="grid gap-5">
         <DiscoverSearch />
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <DiscoverNav active="/discover" className="min-w-0 flex-1" />
+          <div className="w-full min-w-0 lg:w-auto lg:flex-1">
+            <DiscoverNav active="/discover" />
+          </div>
           <div className="flex items-center gap-3 text-xs text-muted-foreground">
             {allowAdult && (
               <Link href="/settings#adult-content" className="rounded-sm border border-border px-2 py-1 hover:text-foreground" title="Change this in Settings">

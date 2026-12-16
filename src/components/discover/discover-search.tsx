@@ -8,7 +8,7 @@ import { openMediaFromUrl } from "@/actions/discover";
 import { MEDIA_TYPE_META } from "@/lib/media";
 import type { MediaType } from "@/db/schema";
 import { useMediaSearch } from "@/lib/use-media-search";
-import { cn } from "@/lib/utils";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DiscoverTile } from "./discover-tile";
 
 /** Media types that can actually be searched, in the order people reach for them. */
@@ -16,8 +16,8 @@ const TYPES: MediaType[] = ["anime", "manga", "visual_novel", "light_novel", "bo
 
 /**
  * Search is the reason this page exists, so it sits in the page head next to the
- * title, not below a 60px headline (redesign.md §5.2). Medium selection is tabs —
- * it switches what's shown, which is what a tab means, not chips (additive filters).
+ * title, not below a 60px headline (redesign.md §5.2). What to search is picked inside
+ * the search box: as a row of tabs it read as a second copy of DiscoverNav below it.
  */
 export function DiscoverSearch() {
   const [type, setType] = useState<MediaType>("anime");
@@ -41,37 +41,35 @@ export function DiscoverSearch() {
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-h1 font-semibold text-foreground">Discover</h1>
-        <div className="relative w-full sm:w-[420px]">
-          {loading || opening ? (
-            <Loader2 className="absolute top-1/2 left-3 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />
-          ) : (
-            <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          )}
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && isUrl && openUrl()}
-            placeholder={`Search ${MEDIA_TYPE_META[type].label.toLowerCase()}, or paste a link…`}
-            aria-label="Search titles"
-            className="h-9 w-full rounded-sm border bg-card pr-4 pl-9 text-sm outline-none transition-colors focus-visible:border-ring"
-          />
-        </div>
-      </div>
-
-      <div className="no-scrollbar scroll-fade-x -mx-4 flex gap-5 overflow-x-auto border-b px-4 sm:mx-0 sm:px-0">
-        {TYPES.map((t) => (
-          <button
-            key={t}
-            type="button"
-            onClick={() => setType(t)}
-            className={cn(
-              "-mb-px shrink-0 border-b-2 py-2.5 text-sm transition-colors",
-              t === type ? "border-primary font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
+        <div className="flex w-full rounded-sm border bg-card transition-colors focus-within:border-ring sm:w-[480px]">
+          <Select value={type} onValueChange={(v) => v && setType(v as MediaType)}>
+            <SelectTrigger aria-label="What to search" className="shrink-0 rounded-r-none border-0 border-r bg-transparent dark:bg-transparent">
+              <SelectValue>{(v: MediaType) => MEDIA_TYPE_META[v].label}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {TYPES.map((t) => (
+                <SelectItem key={t} value={t}>
+                  {MEDIA_TYPE_META[t].label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <div className="relative min-w-0 flex-1">
+            {loading || opening ? (
+              <Loader2 className="absolute top-1/2 left-3 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />
+            ) : (
+              <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
             )}
-          >
-            {MEDIA_TYPE_META[t].label}
-          </button>
-        ))}
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && isUrl && openUrl()}
+              placeholder={`Search ${MEDIA_TYPE_META[type].label.toLowerCase()}, or paste a link…`}
+              aria-label="Search titles"
+              className="h-9 w-full bg-transparent pr-4 pl-9 text-sm outline-none"
+            />
+          </div>
+        </div>
       </div>
 
       {isUrl && (

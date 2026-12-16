@@ -336,16 +336,51 @@
   .section-label {
     @apply text-meta text-dim;
   }
-  /* Edge fade for a horizontally-scrolling row (rails, filter chips) so the
-     truncation reads as "more content", not a rendering bug. Always-on CSS
-     mask rather than JS scroll-position tracking, so it works everywhere the
-     row can overflow without wiring up a ref. */
+  /* Edge fade for a horizontally-scrolling row (filter chips) so the truncation reads
+     as "more content", not a rendering bug. Only an edge with more behind it fades: the
+     row's own scroll position drives it, and a row that fits has no fade. Browsers
+     without scroll timelines fade the right edge only. */
   .scroll-fade-x {
-    mask-image: linear-gradient(to right, transparent, black 24px, black calc(100% - 24px), transparent);
+    mask-image: linear-gradient(to right, transparent, black var(--fade-left), black calc(100% - var(--fade-right)), transparent);
+    --fade-right: 24px;
+  }
+  @supports (animation-timeline: scroll(self inline)) {
+    .scroll-fade-x {
+      --fade-right: 0px;
+      animation: scroll-fade-x linear;
+      animation-timeline: scroll(self inline);
+    }
   }
   /* Room for the mobile tab bar plus the home indicator. */
   .pb-safe {
     padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.5rem);
+  }
+}
+
+/* Registered as lengths so the scroll-fade-x keyframes can interpolate them. */
+@property --fade-left {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-right {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes scroll-fade-x {
+  from {
+    --fade-left: 0px;
+    --fade-right: 24px;
+  }
+  10%,
+  90% {
+    --fade-left: 24px;
+    --fade-right: 24px;
+  }
+  to {
+    --fade-left: 24px;
+    --fade-right: 0px;
   }
 }
 
