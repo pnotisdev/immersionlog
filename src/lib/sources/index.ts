@@ -12,8 +12,9 @@ import { cmoaImporter } from "./cmoa";
 import { dlsiteImporter } from "./dlsite";
 import { dmmImporter } from "./dmm";
 import { erogamescapeImporter } from "./erogamescape";
-import { getGoogleBook, searchGoogleBooks } from "./google-books";
-import { getNdlBook, hasJapanese, searchNdl } from "./ndl";
+import { screenBook, searchBooks } from "./books";
+import { getGoogleBook } from "./google-books";
+import { getNdlBook, hasJapanese } from "./ndl";
 import { imdbImporter } from "./imdb";
 import { getJikan, jikanImporter, searchJikan } from "./jikan";
 import { deckToResult, getJitenDeck, jitenImporter, searchJiten } from "./jiten";
@@ -110,23 +111,6 @@ async function searchAnimeMangaLn(mediaType: "anime" | "manga" | "light_novel", 
   return { results };
 }
 
-/**
- * Japanese queries go to NDL Search (Google Books is thin on Japanese titles); anything
- * else to Google Books. Each falls back to the other when it errors or finds nothing.
- */
-async function searchBooks(mediaType: "book" | "graded_reader", q: string): Promise<SearchResponse> {
-  const [first, second] = hasJapanese(q)
-    ? [searchNdl, searchGoogleBooks]
-    : [searchGoogleBooks, searchNdl];
-  try {
-    const res = await first(mediaType, q);
-    if (res.results.length > 0) return res;
-  } catch (err) {
-    console.error("[search] book source failed", err);
-  }
-  return second(mediaType, q);
-}
-
 // --- Lookup by id ------------------------------------------------------------------
 
 export type LookupSource = "anilist" | "vndb" | "tmdb" | "google_books" | "ndl" | "jiten" | "youtube" | "syosetu" | "jikan";
@@ -144,7 +128,8 @@ export async function lookupExternal(source: LookupSource, sourceId: string, med
   const cached = await cacheGet<SearchResult>(key, LOOKUP_TTL_MS).catch(() => undefined);
   if (cached) return cached;
 
-  const typeFits = effectiveSearchSource(mediaType) === source;
+  // Book searches list Jiten decks too (./books.ts).
+  const typeFits = effectiveSearchSource(mediaType) === source || (source === "jiten" && (mediaType === "book" || mediaType === "graded_reader"));
   let result: SearchResult | null = null;
   switch (source) {
     case "anilist": {
@@ -192,6 +177,7 @@ export async function lookupExternal(source: LookupSource, sourceId: string, med
       result = await getJikan(sourceId, mediaType);
       break;
   }
+  if (result && (source === "google_books" || source === "ndl")) result = screenBook(result);
   if (result) {
     result = finalize({ result: await withVnFlags(result), warnings: [] }).result;
     cacheSet(key, result).catch((err) => console.error("[lookup] failed to cache", key, err));

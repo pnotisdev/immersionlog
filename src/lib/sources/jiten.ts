@@ -298,6 +298,14 @@ export async function searchJiten(type: MediaType, q: string): Promise<SearchRes
   return { results: decks.map((d) => deckToResult(d, null, type).result) };
 }
 
+/** Jiten's novels and non-fiction, for the book search. Its "Novel" also covers light novels. */
+export async function searchJitenBooks(type: "book" | "graded_reader", q: string): Promise<SearchResponse> {
+  const bookTypes = new Set([TYPE_TO_JITEN.light_novel, TYPE_TO_JITEN.book]);
+  const decks = (await Promise.all([searchJitenCached(q, "light_novel"), searchJitenCached(q, "book")])).flat();
+  const unique = new Map(decks.filter((d) => bookTypes.has(d.mediaType)).map((d) => [d.deckId, d]));
+  return { results: [...unique.values()].map((d) => deckToResult(d, null, type).result) };
+}
+
 // --- Enrichment candidates (the "Link Jiten.moe deck" picker) ------------------------
 
 export interface JitenCandidate {

@@ -47,9 +47,14 @@ function tag(item: string, name: string): string | null {
   return m ? decode(m[1]) : null;
 }
 
-function isbn13(raw: string): string | null {
+/** ISBN-13, also for the ten-digit numbers on books from before 2007. */
+export function isbn13(raw: string): string | null {
   const digits = raw.replace(/[^\dX]/gi, "");
-  return digits.length === 13 ? digits : null;
+  if (/^\d{13}$/.test(digits)) return digits;
+  if (!/^\d{9}[\dX]$/i.test(digits)) return null;
+  const body = `978${digits.slice(0, 9)}`;
+  const sum = [...body].reduce((n, d, i) => n + Number(d) * (i % 2 ? 3 : 1), 0);
+  return body + String((10 - (sum % 10)) % 10);
 }
 
 function parseItems(xml: string): NdlBook[] {
@@ -64,7 +69,9 @@ function parseItems(xml: string): NdlBook[] {
     if (!isbn || !title || seen.has(isbn)) continue;
     seen.add(isbn);
     const pages = /(\d+)\s*p\b/.exec(tag(item, "dc:extent") ?? "");
-    const author = tag(item, "author")?.split(",")[0]?.trim() || null;
+    // "椰月, 美智子, 1970-": family name, given name, then dates and roles.
+    const names = tag(item, "author")?.split(",").map((s) => s.trim()) ?? [];
+    const author = [names[0], names[1] && !/\d/.test(names[1]) ? names[1] : ""].join("") || null;
     books.push({
       isbn,
       title,
@@ -125,10 +132,15 @@ function toResult(b: NdlBook, extra: OpenBdBook | undefined, mediaType: BookType
 }
 
 export async function searchNdl(mediaType: BookType, q: string): Promise<SearchResponse> {
-  // NDL's relevance order is loose; titles containing the query go first (sort is stable).
-  const hits = await fetchNdl({ title: q, mediatype: "books", cnt: "30" });
+  // NDL answers in alphabetical order and matches tables of contents too, so a short title
+  // can be hundreds of places down: ask for many, then keep the closest titles.
+  const hits = await fetchNdl({ title: q, mediatype: "books", cnt: "300" });
   const needle = q.replace(/\s+/g, "");
-  const books = [...hits.filter((b) => b.title.replace(/\s+/g, "").includes(needle)), ...hits.filter((b) => !b.title.replace(/\s+/g, "").includes(needle))].slice(0, 12);
+  const closeness = (b: NdlBook) => {
+    const title = b.title.replace(/\s+/g, "");
+    return title === needle ? 0 : title.startsWith(needle) ? 1 : title.includes(needle) ? 2 : 3;
+  };
+  const books = hits.sort((a, b) => closeness(a) - closeness(b) || (b.year ?? 0) - (a.year ?? 0)).slice(0, 24);
   const extra = await fetchOpenBd(books.map((b) => b.isbn));
   return { results: books.map((b) => toResult(b, extra.get(b.isbn), mediaType)) };
 }
