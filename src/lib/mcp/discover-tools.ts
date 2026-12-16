@@ -55,7 +55,7 @@ const SHELVES = [
 type Shelf = (typeof SHELVES)[number];
 const DEFAULT_SHELVES: Shelf[] = ["next_in_series", "because_you_liked", "known_stories", "challenge", "short_reads", "popular_with_members"];
 
-export function registerDiscoverTools(server: McpServer, user: McpPrincipal["user"]) {
+export function registerDiscoverTools(server: McpServer, user: McpPrincipal["user"], opts: { ownLists?: boolean } = {}) {
   // Loaded by the first tool that needs it; the server lives for one request.
   let loading: Promise<McpLearner> | null = null;
   const learnerOf = () => (loading ??= loadLearner(user));
@@ -462,15 +462,15 @@ export function registerDiscoverTools(server: McpServer, user: McpPrincipal["use
     "get_community_list",
     {
       title: "One community list",
-      description: "The titles on a community list in order, with the maker's notes, difficulty against the user's level and which ones the user already has.",
+      description: "The titles on a list in order (a community list, or one of the user's own), with the maker's notes, difficulty against the user's level and which ones the user already has.",
       inputSchema: { slug: z.string().trim().min(1).max(200), include_adult: adultArg, limit: z.number().int().min(1).max(200).optional().describe("Default 60.") },
       annotations: READ_ONLY,
     },
     async (a) => {
       const l = await learnerOf();
       const detail = await getList(a.slug, { id: user.id, mode: viewerFor(l, a.include_adult).mode });
-      // A private list is the owner's alone: connecting an app didn't mention those, so they stay out.
-      if (!detail || detail.list.visibility === "private") return failure("No such list.");
+      // A private list is the owner's alone, and only for connections they let near their lists.
+      if (!detail || (detail.list.visibility === "private" && !opts.ownLists)) return failure("No such list.");
       if (detail.gated) return failure("This list has 18+ titles, which are off for this request.");
       const info = listInsights(detail.items);
       const byItem = new Map(l.entries.map((e) => [e.mediaItemId, e]));
@@ -478,6 +478,7 @@ export function registerDiscoverTools(server: McpServer, user: McpPrincipal["use
         title: userText(detail.list.title),
         description: userText(detail.list.description, 1000),
         by: detail.owner.username,
+        yours: detail.isOwner ? { visibility: detail.list.visibility, ranked: detail.list.isRanked } : undefined,
         tags: detail.list.tags,
         url: site(`/lists/${detail.list.slug}`),
         summary: { titles: detail.items.length, difficulty: info.difficulty, user_progress: info.progress },

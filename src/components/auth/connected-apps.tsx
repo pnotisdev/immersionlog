@@ -11,13 +11,15 @@ import { CopyButton } from "@/components/ui/copy-button";
 export interface ConnectedApp {
   id: string;
   clientName: string;
+  /** What the user approved: read, write (timers and logging), lists. */
+  scopes: string[];
   createdAt: string;
   lastUsedAt: string;
 }
 
 const date = (iso: string) => new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 
-/** Settings → Connect to Claude: the MCP URL to paste, and every app that has read access, each one revocable. */
+/** Settings → Connect to Claude: the MCP URL to paste, and every connected app with what it may do, each one revocable. */
 export function ConnectedApps({ apps, mcpUrl }: { apps: ConnectedApp[]; mcpUrl: string }) {
   const t = useT();
   const router = useRouter();
@@ -33,6 +35,12 @@ export function ConnectedApps({ apps, mcpUrl }: { apps: ConnectedApp[]; mcpUrl: 
     });
   }
 
+  const access = (scopes: string[]) => {
+    const can = [scopes.includes("write") && t("logs time"), scopes.includes("lists") && t("edits lists")].filter(Boolean);
+    return can.length ? can.join(" · ") : t("Read-only");
+  };
+  const older = apps.some((app) => !app.scopes.includes("lists"));
+
   return (
     <div className="grid gap-3">
       <div className="flex items-center gap-2">
@@ -46,7 +54,7 @@ export function ConnectedApps({ apps, mcpUrl }: { apps: ConnectedApp[]; mcpUrl: 
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium">{app.clientName}</p>
                 <p className="text-xs text-muted-foreground">
-                  {t("Read-only · connected {x} · last used {x2}", { x: date(app.createdAt), x2: date(app.lastUsedAt) })}
+                  {access(app.scopes)} · {t("connected {x} · last used {x2}", { x: date(app.createdAt), x2: date(app.lastUsedAt) })}
                 </p>
               </div>
               <Button size="sm" variant="outline" onClick={() => revoke(app)} disabled={pending}>
@@ -58,6 +66,7 @@ export function ConnectedApps({ apps, mcpUrl }: { apps: ConnectedApp[]; mcpUrl: 
       ) : (
         <p className="text-xs text-muted-foreground">{t("No apps connected.")}</p>
       )}
+      {older && <p className="text-xs text-muted-foreground">{t("To let an app create and edit your lists, disconnect it here and connect it again.")}</p>}
     </div>
   );
 }

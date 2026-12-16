@@ -15,15 +15,17 @@ import { getSiteUrl } from "@/lib/site";
  *   for local clients (Claude Desktop, Claude Code). Open registration with arbitrary
  *   redirect URIs would let anyone register a client named "Claude" that sends codes to
  *   their own server, and phish users with a real-looking consent screen.
- * - One scope, `read`. Nothing reachable through these tokens can change data.
+ * - Three scopes: `read`; `write` (timers and logging time); `lists` (the user's own lists,
+ *   private ones included, and planning titles). A connection keeps the scopes it was
+ *   approved with: what a scope allows never grows, a new ability gets a new scope.
  *
  * Tokens are random, prefixed (`ilo_` access, `ilr_` refresh) and stored only as SHA-256
  * hashes. They're accepted only as `Authorization: Bearer` on /api/mcp. They're never
  * a site session, so they can't open pages, call server actions or reach /api/ext.
  */
 
-export const SCOPES = ["read", "write"] as const;
-export const DEFAULT_SCOPE = "read write";
+export const SCOPES = ["read", "write", "lists"] as const;
+export const DEFAULT_SCOPE = "read write lists";
 
 const CODE_TTL_MS = 5 * 60_000;
 export const ACCESS_TTL_S = 60 * 60;

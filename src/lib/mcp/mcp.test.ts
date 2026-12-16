@@ -19,6 +19,8 @@ const fetchMock = vi.fn(async () => {
   throw new Error("no network in tools");
 });
 vi.stubGlobal("fetch", fetchMock);
+const revalidated = vi.hoisted(() => [] as string[]);
+vi.mock("next/cache", () => ({ revalidatePath: (path: string) => void revalidated.push(path) }));
 
 const { buildMcpServer } = await import("../mcp-tools");
 const { estimateTime, fitLabel, levelFor, levelsOf, tasteOf } = await import("./learner");
@@ -328,5 +330,87 @@ describe("tools", () => {
     expect(grammar.examples[0].japanese).not.toMatch(/[{}]/);
     expect((await call("lookup_kanji", { text: "日本語" })).data).toMatchObject({ studied: "0 of 3", kanji: [{ kanji: "日" }, {}, {}] });
     expect((await call("get_learning_guide", { level: "Beginner", medium: "Anime" })).data.hand_picked.length).toBeGreaterThan(5);
+  });
+});
+
+describe("list tools", () => {
+  const LISTS = ["read", "lists"];
+
+  it("need their own permission: neither read nor write connections see them", async () => {
+    for (const scopes of [["read"], ["read", "write"]]) {
+      const { client } = await connect({ id: "mina" }, scopes);
+      expect((await client.listTools()).tools.filter((x) => /_list$|my_lists|plan_titles/.test(x.name)).map((x) => x.name)).toEqual(["get_community_list"]);
+    }
+    const { client } = await connect({ id: "mina" }, LISTS);
+    const names = (await client.listTools()).tools.map((x) => x.name);
+    expect(names).toEqual(expect.arrayContaining(["get_my_lists", "create_list", "add_to_list", "update_list", "arrange_list", "remove_from_list", "copy_list", "plan_titles"]));
+    expect(names.some((n) => n.includes("delete"))).toBe(false);
+  });
+
+  it("creates a private list, in order, with notes, and says what didn't fit", async () => {
+    const { call } = await connect({ id: "newbie" }, LISTS);
+    const { data } = await call("create_list", {
+      name: "Cosy starters",
+      titles: [{ title: "deck:10", note: "Slow and kind" }, { title: ids["title-1"] }, { title: "deck:10" }, { title: "deck:15" }, { title: "No such thing" }, { title: ids["secret-manual"] }],
+    });
+    expect(data.created.visibility).toBe("private");
+    expect(data.created.url).toContain(`/lists/${data.created.slug}`);
+    expect(data.added).toEqual(["Cosy match", "Title 1"]);
+    expect(data.not_added.map((r: Json) => r.title)).toEqual(["deck:15", "No such thing", ids["secret-manual"]]);
+    expect(revalidated).toContain(`/lists/${data.created.slug}`);
+
+    const list = await call("get_community_list", { slug: data.created.slug });
+    expect(list.data.items).toMatchObject([{ title: "Cosy match", note: { user_text: "Slow and kind" } }, { title: "Title 1" }]);
+    expect(list.data.yours).toMatchObject({ visibility: "private" });
+
+    const again = await call("add_to_list", { slug: data.created.slug, titles: [{ title: ids["title-1"], note: "new note" }, { title: "deck:13" }] });
+    expect(again.data).toMatchObject({ added: ["Step up"], already_on_it: ["Title 1"], titles_on_list: 3 });
+  });
+
+  it("edits only what it's told to", async () => {
+    const { call } = await connect({ id: "newbie" }, LISTS);
+    const { slug } = (await call("create_list", { name: "Before", description: "Kept", tags: ["Slice of Life"], titles: [{ title: "deck:10" }, { title: "deck:13" }, { title: "deck:11" }] })).data.created;
+    expect((await call("update_list", { slug, name: "After" })).data.updated).toMatchObject({ title: { user_text: "After" }, description: { user_text: "Kept" }, tags: ["slice-of-life"], visibility: "private" });
+
+    const items = (await call("get_community_list", { slug })).data.items as Json[];
+    const id = (title: string) => items.find((i) => i.title === title).media_item_id;
+    await call("arrange_list", { slug, order: [id("Gory match")], notes: [{ media_item_id: id("Step up"), note: "Harder" }] });
+    expect(titles((await call("get_community_list", { slug })).data.items)).toEqual(["Gory match", "Cosy match", "Step up"]);
+    expect((await call("arrange_list", { slug, order: [ids["title-5"]] })).error).toBe(true);
+
+    expect((await call("remove_from_list", { slug, media_item_ids: [id("Gory match"), ids["title-5"]] })).data).toMatchObject({ removed: 1, were_not_on_it: 1, titles_on_list: 2 });
+  });
+
+  it("can't touch or see other people's private lists, but can copy a public one", async () => {
+    const { call } = await connect({ id: "newbie" }, LISTS);
+    for (const slug of ["cosy-shows", "hidden-list", "my-private"]) {
+      expect((await call("update_list", { slug, name: "Mine now" })).error).toBe(true);
+      expect((await call("add_to_list", { slug, titles: [{ title: "deck:10" }] })).error).toBe(true);
+      expect((await call("remove_from_list", { slug, media_item_ids: [ids["title-1"]] })).error).toBe(true);
+    }
+    for (const slug of ["hidden-list", "my-private"]) {
+      expect((await call("get_community_list", { slug })).error).toBe(true);
+      expect((await call("copy_list", { slug })).error).toBe(true);
+    }
+    const copy = await call("copy_list", { slug: "cosy-shows" });
+    expect(copy.data).toMatchObject({ created: { visibility: "private" }, titles_on_list: 1 });
+    expect((await call("get_my_lists")).data.lists.map((l: Json) => l.slug)).not.toContain("my-private");
+
+    const mina = await connect({ id: "mina" }, LISTS);
+    expect((await mina.call("get_my_lists")).data.lists.map((l: Json) => l.slug)).toEqual(["my-private"]);
+    expect((await mina.call("get_community_list", { slug: "my-private" })).error).toBe(false);
+  });
+
+  it("keeps 18+ titles out unless asked for and turned on", async () => {
+    const off = await connect({ id: "newbie" }, LISTS);
+    expect((await off.call("plan_titles", { titles: [ids["adult-vn"]], include_adult: true })).data.planned).toBeUndefined();
+    const on = await connect({ id: "newbie", nsfwMode: "show" }, LISTS);
+    expect((await on.call("plan_titles", { titles: [ids["adult-vn"]] })).data.planned).toBeUndefined();
+  });
+
+  it("plans titles without changing ones already in the library", async () => {
+    const { call } = await connect({ id: "mina" }, LISTS);
+    expect((await call("plan_titles", { titles: [ids["title-1"], "deck:100"] })).data).toMatchObject({ planned: ["Title 100"], already_in_library: ["Title 1"] });
+    expect((await call("get_library", { title_contains: "Title 1" })).text).toContain("finished");
   });
 });

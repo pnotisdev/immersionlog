@@ -15,6 +15,14 @@ export function registerPrompts(server: McpServer) {
       ),
   );
   server.registerPrompt(
+    "make_a_list",
+    { title: "Make a list for me", description: "Builds a list on immersionlog, at your level.", argsSchema: { about: z.string().min(1).max(200).describe('What it should be about, e.g. "cosy manga for beginners"') } },
+    ({ about }) =>
+      say(
+        `Make me an immersionlog list: ${about}. Check my learner profile and find fitting titles (list_tags for real tag names), skipping what I've finished or dropped unless the list is about those. Show me the eight to twelve you'd put on it with a short reason each, then create it as a private list with those reasons as notes, easiest first, and give me the link.`,
+      ),
+  );
+  server.registerPrompt(
     "weekly_plan",
     { title: "Plan my immersion this week", description: "A week of reading and listening that fits your pace and goals.", argsSchema: { hours: z.string().max(20).optional().describe("Hours you have this week") } },
     ({ hours }) =>

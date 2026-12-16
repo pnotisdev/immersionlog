@@ -126,11 +126,15 @@ export const settings: Record<string, string> = {
   "View your daily Anki reviews, mature card count, and study time directly from Anki Desktop, and log them to your timeline in one click.":
     "PC 版 Anki から今日の復習数、定着したカードの数、学習時間を直接読み取り、ワンクリックで記録できます。",
   "MCP connector (optional)": "MCP コネクタ（任意）",
-  "Connect an external MCP client using this URL to query your hours or control your timer.": "MCP 対応のアプリをこの URL につなぐと、記録を調べたりタイマーを操作したりできます。",
+  "Connect Claude or another MCP client with this URL to ask about your progress, get recommendations, log time and build lists.": "Claude などの MCP 対応アプリをこの URL につなぐと、記録の確認、おすすめの相談、時間の記録、リスト作りができます。",
   "Copy URL": "URL をコピー",
   "Disconnect {clientName}? It loses access right away.": "{clientName} の接続を解除しますか？ すぐに使えなくなります。",
   "Disconnected {clientName}": "{clientName} の接続を解除しました",
-  "Read-only · connected {x} · last used {x2}": "読み取りのみ・{x}に接続・最終利用 {x2}",
+  "Read-only": "読み取りのみ",
+  "logs time": "時間の記録",
+  "edits lists": "リストの編集",
+  "connected {x} · last used {x2}": "{x}に接続・最終利用 {x2}",
+  "To let an app create and edit your lists, disconnect it here and connect it again.": "アプリからリストを作成・編集できるようにするには、ここで接続を解除して、もう一度接続してください。",
   Disconnect: "接続を解除",
   "No apps connected.": "接続中のアプリはありません。",
 

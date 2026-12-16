@@ -122,11 +122,11 @@ export default async function SettingsPage() {
       <section id="mcp" className="mt-10 max-w-xl scroll-mt-24">
         <SectionHeader title={t("MCP connector (optional)")} />
         <p className="mb-3 text-sm text-muted-foreground">
-          {t("Connect an external MCP client using this URL to query your hours or control your timer.")}
+          {t("Connect Claude or another MCP client with this URL to ask about your progress, get recommendations, log time and build lists.")}
         </p>
         <ConnectedApps
           mcpUrl={mcpResource()}
-          apps={grants.map((g) => ({ id: g.id, clientName: g.clientName, createdAt: g.createdAt.toISOString(), lastUsedAt: g.lastUsedAt.toISOString() }))}
+          apps={grants.map((g) => ({ id: g.id, clientName: g.clientName, scopes: g.scope.split(" "), createdAt: g.createdAt.toISOString(), lastUsedAt: g.lastUsedAt.toISOString() }))}
         />
       </section>
 

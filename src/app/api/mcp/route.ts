@@ -1,7 +1,7 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import type { NextRequest } from "next/server";
 import { buildMcpServer } from "@/lib/mcp-tools";
-import { protectedResourceMetadataUrl, verifyAccessToken } from "@/lib/oauth";
+import { DEFAULT_SCOPE, protectedResourceMetadataUrl, verifyAccessToken } from "@/lib/oauth";
 import { CORS_HEADERS, clientIp, json, preflight } from "@/lib/oauth-http";
 import { createRateLimiter } from "@/lib/rate-limit";
 
@@ -20,7 +20,8 @@ const failedAuthLimiter = createRateLimiter({ limit: 300, windowMs: 60_000 });
 const MAX_BODY = 64_000;
 
 function unauthorized(error: "invalid_token" | "insufficient_scope", description: string, status = 401) {
-  const challenge = `Bearer resource_metadata="${protectedResourceMetadataUrl()}", error="${error}", error_description="${description}", scope="read"`;
+  // Clients ask for exactly the scopes named here, so name all of them: the consent screen lists what each allows.
+  const challenge = `Bearer resource_metadata="${protectedResourceMetadataUrl()}", error="${error}", error_description="${description}", scope="${DEFAULT_SCOPE}"`;
   return json({ error, error_description: description }, status, { "WWW-Authenticate": challenge });
 }
 

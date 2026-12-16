@@ -28,9 +28,9 @@ describe("isAllowedRedirectUri", () => {
 });
 
 describe("parseScope", () => {
-  it("defaults to read write, supports read-only, and rejects unknown scopes", () => {
-    expect(parseScope(undefined)).toBe("read write");
-    expect(parseScope("")).toBe("read write");
+  it("defaults to everything, supports read-only, and rejects unknown scopes", () => {
+    expect(parseScope(undefined)).toBe("read write lists");
+    expect(parseScope("")).toBe("read write lists");
     expect(parseScope("read read")).toBe("read");
     expect(parseScope("read write")).toBe("read write");
     expect(parseScope("admin")).toBeNull();

@@ -16,7 +16,9 @@ const CAN_READ = [
   "Your Discover picks, level, reading speed and content settings",
 ];
 const CAN_WRITE = ["Start, pause, resume, and stop your live timer", "Log new immersion sessions on your behalf"];
+const CAN_LIST = ["See, create and edit your lists, including private ones", "Add titles to your library as planned"];
 const CANNOT = [
+  "Delete your lists or your logged time",
   "Delete your account or change your settings",
   "See your email or password",
   "See other people's private data",
@@ -48,8 +50,8 @@ export default async function AuthorizePage({ searchParams }: PageProps<"/oauth/
   const { request } = check;
   const destination = new URL(request.redirectUri);
   const local = destination.protocol === "http:";
-  const canWrite = request.scope.split(" ").includes("write");
-  const canItems = canWrite ? [...CAN_READ, ...CAN_WRITE] : CAN_READ;
+  const scopes = request.scope.split(" ");
+  const canItems = [...CAN_READ, ...(scopes.includes("write") ? CAN_WRITE : []), ...(scopes.includes("lists") ? CAN_LIST : [])];
 
   return (
     <AuthPanel
@@ -57,7 +59,7 @@ export default async function AuthorizePage({ searchParams }: PageProps<"/oauth/
       description={
         <>
           Signed in as <span className="font-medium text-foreground">{session.user.name}</span>. The app gets{" "}
-          {canWrite ? "read & session-logging" : "read-only"} access to your account until you disconnect it in Settings.
+          {canItems.length > CAN_READ.length ? "the access below" : "read-only access"} until you disconnect it in Settings.
         </>
       }
     >

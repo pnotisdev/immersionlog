@@ -167,11 +167,12 @@ async function appendItems(tx: Tx, listId: string, mediaItemIds: string[], notes
   return { added: fresh.length, alreadyThere: ids.filter((id) => have.has(id)).length, full: existing.length + fresh.length >= LIST_ITEMS_MAX, ...counts };
 }
 
-export async function addItemsFor(db: Db, userId: string, listId: string, mediaItemIds: string[]): Promise<ActionResult<{ added: number; itemCount: number; isNsfw: boolean }>> {
+export async function addItemsFor(db: Db, userId: string, listId: string, mediaItemIds: string[], notes?: Map<string, string>): Promise<ActionResult<{ added: number; itemCount: number; isNsfw: boolean }>> {
   if (!mediaItemIds.length || mediaItemIds.some((id) => !UUID.test(id))) return { ok: false, error: "Title not found" };
+  if (notes && [...notes.values()].some((n) => n.length > LIST_NOTE_MAX)) return { ok: false, error: `Notes are at most ${LIST_NOTE_MAX} characters` };
   return db.transaction(async (tx) => {
     if (!(await ownList(tx, listId, userId))) return NOT_FOUND;
-    const r = await appendItems(tx, listId, mediaItemIds);
+    const r = await appendItems(tx, listId, mediaItemIds, notes);
     if (!r.added && !r.alreadyThere) return { ok: false, error: r.full ? `A list holds at most ${LIST_ITEMS_MAX} titles.` : "Titles you added by hand can't go on a list." } as const;
     return ok({ added: r.added, itemCount: r.itemCount, isNsfw: r.isNsfw });
   });
