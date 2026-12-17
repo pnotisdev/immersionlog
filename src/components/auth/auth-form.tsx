@@ -76,6 +76,8 @@ export function AuthForm({ mode, google = false }: { mode: "login" | "signup"; g
             email,
             password,
             name,
+            // Where the verification link lands, as for Google sign-up and the resend below.
+            callbackURL: next,
             // Captured once so daily stats line up with the user's actual days.
             timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           })
