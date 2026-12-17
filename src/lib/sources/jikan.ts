@@ -24,6 +24,38 @@ const COVER_HOSTS = ["cdn.myanimelist.net", "s4.anilist.co"];
 const MAL_PATH_RE = /^\/(anime|manga)\/(\d+)(?:\/|$)/;
 const SOURCE_ID_RE = /^(anime|manga):(\d+)$/;
 
+/** After Jikan fails to answer, searches skip it for this long instead of each waiting out a timeout. */
+const DOWN_FOR_MS = 5 * 60_000;
+let downUntil = 0;
+
+/** Thrown, without a request, while Jikan is being skipped. */
+export const JIKAN_SKIPPED = "jikan_skipped";
+
+/** Unreachable, timed out or a server error: Jikan or MyAnimeList itself is down. Also true while skipping. */
+export function isJikanOutage(err: unknown): boolean {
+  if (!(err instanceof ImportError)) return false;
+  if (err.code === "timeout") return true;
+  return err.code === "upstream_status" && (typeof err.detail === "string" || (typeof err.detail === "number" && err.detail >= 500));
+}
+
+async function jikanJson<T>(url: URL): Promise<T> {
+  if (Date.now() < downUntil) throw new ImportError("upstream_status", JIKAN_SKIPPED);
+  try {
+    return await safeFetchJson<T>(url, { allowedHosts: [API_HOST] });
+  } catch (err) {
+    if (isJikanOutage(err) && Date.now() >= downUntil) {
+      downUntil = Date.now() + DOWN_FOR_MS;
+      console.warn(`[jikan] not answering (${err instanceof ImportError ? err.detail : err}); skipping it for ${DOWN_FOR_MS / 60_000} minutes`);
+    }
+    throw err;
+  }
+}
+
+/** For tests: forget an outage. */
+export function _resetJikanOutage() {
+  downUntil = 0;
+}
+
 function allowedCover(url: string | null | undefined): string | null {
   if (!url) return null;
   try {
@@ -292,7 +324,7 @@ export async function searchJikan(mediaType: "anime" | "manga" | "light_novel", 
   url.searchParams.set("limit", "10");
   if (mediaType === "light_novel") url.searchParams.set("type", "lightnovel");
 
-  const json = await safeFetchJson<{ data?: (JikanAnime | JikanManga)[] }>(url, { allowedHosts: [API_HOST] });
+  const json = await jikanJson<{ data?: (JikanAnime | JikanManga)[] }>(url);
   const results: SearchResult[] = [];
   for (const item of json.data ?? []) {
     try {
@@ -330,13 +362,15 @@ export const jikanImporter: UrlImporter = {
     const url = new URL(`https://${API_HOST}/v4/${kind}/${id}`);
 
     try {
-      const json = await safeFetchJson<{ data?: JikanAnime | JikanManga }>(url, { allowedHosts: [API_HOST] });
+      const json = await jikanJson<{ data?: JikanAnime | JikanManga }>(url);
       if (!json.data) throw new ImportError("not_found", parsed.sourceId);
       const result = kind === "anime" ? fromJikanAnime(json.data as JikanAnime) : fromJikanManga(json.data as JikanManga, options.hintType);
       return { result, warnings: [] };
     } catch (err) {
       if (err instanceof ImportError && err.code === "not_found") throw err;
-      console.warn("[import] jikan failed, trying AniList idMal fallback:", err instanceof ImportError ? `${err.code} (${err.detail})` : err);
+      if (!(err instanceof ImportError && err.detail === JIKAN_SKIPPED)) {
+        console.warn("[import] jikan failed, trying AniList idMal fallback:", err instanceof ImportError ? `${err.code} (${err.detail})` : err);
+      }
       return fetchViaAniListMalFallback(kind, id, parsed.canonicalUrl, options.hintType);
     }
   },

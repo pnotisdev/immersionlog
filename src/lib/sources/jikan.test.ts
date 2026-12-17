@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { fromJikanAnime, fromJikanManga, parseJikanDurationMinutes, parseMalUrl } from "./jikan";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { _resetJikanOutage, fromJikanAnime, fromJikanManga, parseJikanDurationMinutes, parseMalUrl, searchJikan } from "./jikan";
 
 describe("Jikan / MyAnimeList", () => {
   it("parses MAL anime and manga URLs and rejects other paths", () => {
@@ -64,5 +64,42 @@ describe("Jikan / MyAnimeList", () => {
     expect(manga.mediaType).toBe("manga");
     expect(manga.totalAmount).toBe(115);
     expect(manga.totalUnit).toBe("chapters");
+  });
+});
+
+describe("Jikan outages", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    _resetJikanOutage();
+  });
+
+  it("skips Jikan for a while after it stops answering, and says so once", async () => {
+    const fetchMock = vi.fn(async (): Promise<Response> => {
+      throw new TypeError("fetch failed", { cause: new Error("connect ETIMEDOUT 135.181.39.91:443") });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await expect(searchJikan("anime", "frieren")).rejects.toThrow();
+    const calls = fetchMock.mock.calls.length;
+    expect(calls).toBeGreaterThan(0);
+
+    // Skipped without a request, and without another log line.
+    await expect(searchJikan("anime", "frieren")).rejects.toMatchObject({ detail: "jikan_skipped" });
+    expect(fetchMock).toHaveBeenCalledTimes(calls);
+    expect(warn).toHaveBeenCalledTimes(1);
+
+    _resetJikanOutage();
+    fetchMock.mockImplementation(async () => Response.json({ data: [] }));
+    await expect(searchJikan("anime", "frieren")).resolves.toEqual({ results: [] });
+  });
+
+  it("keeps asking after an answer it didn't like", async () => {
+    const fetchMock = vi.fn(async () => new Response("nope", { status: 404 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(searchJikan("anime", "x")).rejects.toMatchObject({ code: "not_found" });
+    await expect(searchJikan("anime", "x")).rejects.toMatchObject({ code: "not_found" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

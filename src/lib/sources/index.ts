@@ -16,7 +16,7 @@ import { screenBook, searchBooks } from "./books";
 import { getGoogleBook } from "./google-books";
 import { getNdlBook, hasJapanese } from "./ndl";
 import { imdbImporter } from "./imdb";
-import { getJikan, jikanImporter, searchJikan } from "./jikan";
+import { getJikan, isJikanOutage, jikanImporter, searchJikan } from "./jikan";
 import { deckToResult, getJitenDeck, jitenImporter, searchJiten } from "./jiten";
 import { kakuyomuImporter } from "./kakuyomu";
 import { mangadexImporter } from "./mangadex";
@@ -99,7 +99,8 @@ async function searchAnimeMangaLn(mediaType: "anime" | "manga" | "light_novel", 
     try {
       results = (await searchJikan(mediaType, q)).results;
     } catch (err) {
-      console.error("[search] jikan fallback failed", err);
+      // An outage is logged once by jikan.ts, not on every search.
+      if (!isJikanOutage(err)) console.error("[search] jikan fallback failed", err);
       if (anilistAttempt.status === "rejected" && syosetuAttempt.status !== "fulfilled") {
         throw anilistAttempt.reason;
       }
