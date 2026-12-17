@@ -66,3 +66,31 @@ describe("timezone validation and safe date helpers", () => {
     }
   });
 });
+
+describe("dayEnd", () => {
+  const H = 3_600_000;
+
+  it("ends a day at the next local midnight, also when the clocks change", () => {
+    const cases: [string, string, number][] = [
+      ["America/New_York", "2026-03-08", 23], // clocks go forward
+      ["America/New_York", "2026-11-01", 25], // clocks go back
+      ["Europe/Stockholm", "2026-03-29", 23],
+      ["Europe/Stockholm", "2026-10-25", 25],
+      ["America/New_York", "2026-06-15", 24],
+      ["Asia/Tokyo", "2026-03-08", 24],
+    ];
+    for (const [tz, key, hours] of cases) {
+      const end = dayEnd(key, tz);
+      expect(end.getTime() - dayStart(key, tz).getTime()).toBe(hours * H);
+      expect(dayKey(end, tz)).not.toBe(key);
+      expect(dayKey(new Date(end.getTime() - 1), tz)).toBe(key);
+    }
+  });
+
+  it("rolls over months, years and leap days", () => {
+    expect(dayEnd("2026-01-31", "UTC").toISOString()).toBe("2026-02-01T00:00:00.000Z");
+    expect(dayEnd("2026-12-31", "Asia/Tokyo").toISOString()).toBe("2026-12-31T15:00:00.000Z");
+    expect(dayEnd("2028-02-28", "UTC").toISOString()).toBe("2028-02-29T00:00:00.000Z");
+    expect(dayEnd("2026-02-28", "UTC").toISOString()).toBe("2026-03-01T00:00:00.000Z");
+  });
+});

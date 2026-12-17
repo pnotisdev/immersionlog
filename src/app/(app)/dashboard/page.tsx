@@ -101,6 +101,10 @@ export default async function TimerPage(props: PageProps<"/dashboard">) {
   const rangeFrom = view === "calendar" ? dayStart(calWeek, tz) : listFrom;
   const rangeTo = view === "calendar" ? dayStart(shiftKey(calWeek, 7), tz) : dayStart(shiftKey(todayKey, 1), tz);
   const monthRange = presetRange("month", tz, now);
+  // Last week up to the same point, as Reports' previousRange does: on Monday this
+  // week's one day is compared with last Monday, not with all seven days.
+  const lastWeekFrom = dayStart(lastMonday, tz);
+  const lastWeekTo = new Date(lastWeekFrom.getTime() + (now.getTime() - dayStart(thisMonday, tz).getTime()));
 
   const [tracker, sessions, weekDaily, progression, goals, grammarDue, kanjiDue, rawTimer, lastWeekSec, monthRank, followingFeed, nextUp] = t.titles(
     await Promise.all([
@@ -112,7 +116,7 @@ export default async function TimerPage(props: PageProps<"/dashboard">) {
       getGrammarDueCount(user.id, now),
       getKanjiDueCount(user.id, now),
       getActiveTimerView(user.id),
-      sumDuration(user.id, dayStart(lastMonday, tz), dayStart(thisMonday, tz)),
+      sumDuration(user.id, lastWeekFrom, lastWeekTo),
       getUserRank(user.id, { from: monthRange.from, to: monthRange.to }),
       getFeed(user.id, { scope: "following", limit: 4 }),
       pickNextUp(user.id),

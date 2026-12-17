@@ -52,9 +52,14 @@ export function dayStart(key: string, tz: string): Date {
   return new Date(new TZDate(y, m - 1, d, zone).getTime());
 }
 
-/** Exclusive end (next midnight) of a "YYYY-MM-DD" in tz. */
+/**
+ * Exclusive end (next midnight) of a "YYYY-MM-DD" in tz. Built from the next calendar
+ * day rather than start + 24h, which is an hour off when the clocks change that day.
+ */
 export function dayEnd(key: string, tz: string): Date {
-  return addDays(dayStart(key, tz), 1);
+  const zone = safeTimeZone(tz);
+  const [y, m, d] = key.split("-").map(Number);
+  return new Date(new TZDate(y, m - 1, d + 1, zone).getTime());
 }
 
 export type RangePreset = "today" | "week" | "month" | "year" | "7d" | "30d" | "365d" | "all";
