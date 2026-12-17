@@ -361,12 +361,10 @@ function ItemRow({ item: i, href, rank, signedIn }: { item: ListItemView; href: 
             )}
             {i.adult && <Badge variant="outline">18+</Badge>}
           </div>
+          {i.note && <p className="mt-1.5 text-sm whitespace-pre-wrap text-muted-foreground">{i.note}</p>}
         </div>
         {signedIn && <div className="shrink-0 pt-0.5">{i.status ? <Badge variant="secondary">{STATUS_LABELS[i.status]}</Badge> : <PlanButton mediaItemId={i.mediaItemId} title={i.title} />}</div>}
       </div>
-      {i.note && (
-        <p className={`mt-2.5 rounded-md border-l-2 border-primary bg-accent px-3 py-2 text-sm whitespace-pre-wrap text-accent-foreground ${rank != null ? "sm:ml-11" : ""}`}>{i.note}</p>
-      )}
     </li>
   );
 }
