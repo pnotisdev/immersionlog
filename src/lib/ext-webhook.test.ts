@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanMediaTitle, formatWebhookNotes, inferMediaTypeFromTool, matchLibraryByTitle } from "./ext-webhook";
+import { cleanMediaTitle, formatWebhookNotes, inferMediaTypeFromTool, matchLibraryByTitle, mergeWebhookNotes } from "./ext-webhook";
 
 describe("cleanMediaTitle", () => {
   it("strips fansub tags, quality tags, and video extensions", () => {
@@ -49,5 +49,23 @@ describe("matchLibraryByTitle", () => {
   it("matches normalized fansub titles with trailing episode numbers", () => {
     expect(matchLibraryByTitle("[SubsPlease] 葬送のフリーレン - 08 (1080p).mkv", library)).toBe("id-frieren");
     expect(matchLibraryByTitle("Unknown Show", library)).toBeNull();
+  });
+});
+
+describe("mergeWebhookNotes", () => {
+  const ext = "Auto-tracked via Browser Extension";
+  it("joins two pieces from one tool and adds up their lookups", () => {
+    expect(mergeWebhookNotes(ext, ext, 120)).toBe(ext);
+    expect(mergeWebhookNotes(`${ext} · 2 lookups (2.0/min)`, `${ext} · 1 lookup (1.0/min)`, 180)).toBe(`${ext} · 3 lookups (1.0/min)`);
+    expect(mergeWebhookNotes("Chapter 3 · Auto-tracked via Ttsu Reader", "Chapter 3 · Auto-tracked via Ttsu Reader · 4 lookups (0.5/min)", 600)).toBe(
+      "Chapter 3 · Auto-tracked via Ttsu Reader · 4 lookups (0.4/min)",
+    );
+  });
+
+  it("won't join other tools, hand-written notes, or sessions logged by hand", () => {
+    expect(mergeWebhookNotes(ext, "Auto-tracked via mpv", 120)).toBeNull();
+    expect(mergeWebhookNotes(`Chapter 2 · ${ext}`, `Chapter 3 · ${ext}`, 120)).toBeNull();
+    expect(mergeWebhookNotes(null, ext, 120)).toBeNull();
+    expect(mergeWebhookNotes("Watched with friends", ext, 120)).toBeNull();
   });
 });

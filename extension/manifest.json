@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "immersionlog",
   "short_name": "immersionlog",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "description": "Auto-track Japanese immersion across YouTube, Netflix, Crunchyroll, asbplayer, Ttsu Reader, Mokuro, Syosetu, Kakuyomu, and MangaDex, with automatic YouTube caption difficulty analysis.",
   "homepage_url": "https://immersionlog.com/",
   "action": {

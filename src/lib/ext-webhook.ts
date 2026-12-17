@@ -118,6 +118,36 @@ export function formatWebhookNotes(opts: {
   return parts.join(" · ").slice(0, 5000);
 }
 
+const TOOL_PART = /^Auto-tracked via (.+)$/;
+const LOOKUPS_PART = /^(\d+) lookups? \(\d+(?:\.\d+)?\/min\)$/;
+
+function parseWebhookNotes(notes: string | null) {
+  if (!notes) return null;
+  let tool: WebhookTool | null = null;
+  let lookups = 0;
+  const custom: string[] = [];
+  for (const part of notes.split(" · ")) {
+    const t = TOOL_PART.exec(part);
+    const label = t?.[1];
+    const found = label ? (Object.keys(TOOL_LABELS) as WebhookTool[]).find((k) => TOOL_LABELS[k] === label) : undefined;
+    if (found && !tool) tool = found;
+    else if (tool && LOOKUPS_PART.test(part)) lookups = Number(LOOKUPS_PART.exec(part)![1]);
+    else custom.push(part);
+  }
+  return tool ? { tool, lookups, custom: custom.join(" · ") } : null;
+}
+
+/**
+ * The notes of two back-to-back auto-tracked sessions joined into one, lookups added up,
+ * or null when they can't be one session: another tool, or notes someone wrote.
+ */
+export function mergeWebhookNotes(a: string | null, b: string | null, totalSeconds: number): string | null {
+  const pa = parseWebhookNotes(a);
+  const pb = parseWebhookNotes(b);
+  if (!pa || !pb || pa.tool !== pb.tool || pa.custom !== pb.custom) return null;
+  return formatWebhookNotes({ tool: pa.tool, lookups: pa.lookups + pb.lookups, durationSeconds: totalSeconds, notes: pa.custom });
+}
+
 /** The note as the feed shows it: without the line that only says which tool logged it. */
 export function feedNote(notes: string | null): string | null {
   if (!notes) return null;

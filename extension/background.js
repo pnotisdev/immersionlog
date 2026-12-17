@@ -206,17 +206,19 @@ async function handleHeartbeat(msg) {
   const idleState = await queryIdle(settings.idleSeconds);
   const { autoSession } = await ext.storage.local.get("autoSession");
 
-  // If switching to another show/book, flush the previous session cleanly first.
-  if (autoSession && autoSession.key !== msg.key) {
-    await flushCurrentSession(settings);
-  }
-
   const current = autoSession && autoSession.key === msg.key ? autoSession : null;
   if (!msg.active || idleState !== "active") {
+    // Only the tab that owns the session may end it: an idle tab of another video (a hidden
+    // one heartbeats about once a minute) must not cut the one that is playing.
     if (msg.forceFlush && current) {
       await flushCurrentSession(settings);
     }
     return;
+  }
+
+  // Playing something else now: flush the previous session cleanly first.
+  if (autoSession && !current) {
+    await flushCurrentSession(settings);
   }
 
   const nowIso = new Date().toISOString();

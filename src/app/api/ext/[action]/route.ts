@@ -1,4 +1,5 @@
 import { eq, sql } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { createSession, discardTimer, pauseTimer, resumeTimer, startTimer, stopTimer } from "@/actions/sessions";
@@ -12,6 +13,7 @@ import { autoLinkJiten } from "@/lib/media-upsert";
 import { getLibrary, sumDuration } from "@/lib/queries";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { runAsExtension } from "@/lib/session";
+import { createUserSession } from "@/lib/session-service";
 import { findImporter } from "@/lib/sources";
 import { getTrackerData } from "@/lib/tracker-data";
 import { analyzeJapaneseTranscript } from "@/lib/transcript-analyzer";
@@ -228,16 +230,23 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ action
           notes: (v.notes as string | null) ?? null,
         });
 
-        const res = await createSession({
-          mediaItemId,
-          mediaType,
-          label,
-          startedAt,
-          durationSeconds: seconds,
-          amount: (v.amount as number) ?? null,
-          amountUnit: (v.amountUnit as never) ?? null,
-          notes,
-        });
+        // Joined onto the session just before when it continues it (session-service.ts).
+        const res = await createUserSession(
+          found.user.id,
+          found.user.timezone || "UTC",
+          {
+            mediaItemId,
+            mediaType,
+            label,
+            startedAt,
+            durationSeconds: seconds,
+            amount: (v.amount as number) ?? null,
+            amountUnit: (v.amountUnit as never) ?? null,
+            notes,
+          },
+          { joinAutoTracked: true },
+        );
+        if (res.ok) revalidatePath("/", "layout");
         if (res.ok && v.japanese && (mediaType as string) === "youtube") {
           // Vouches for the video in the public feed (doubtfulAutoTracked in social-queries.ts).
           try {

@@ -1,9 +1,10 @@
 import "server-only";
-import { and, eq, gte, lt, ne, sql } from "drizzle-orm";
+import { and, desc, eq, gte, lt, lte, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { MEDIA_TYPES, type MediaType, UNITS, type Unit, activeTimers, immersionSessions, libraryEntries, mediaItems } from "@/db/schema";
 import { dayEnd, dayKey, dayStart } from "@/lib/dates";
+import { mergeWebhookNotes } from "@/lib/ext-webhook";
 import { formatDate, formatDuration } from "@/lib/format";
 import { importRateLimit } from "@/lib/import-rate-limit";
 import { isOneOffYouTubeVideo, MEDIA_TYPE_META } from "@/lib/media";
@@ -173,10 +174,58 @@ export async function applyProgress(userId: string, mediaItemId: string | null, 
   await db.update(libraryEntries).set(set).where(eq(libraryEntries.id, entry.id));
 }
 
+/** How far apart two auto-tracked pieces of one title may be and still be one session. */
+export const AUTO_MERGE_GAP_MS = 5 * 60_000;
+
+/**
+ * Adds an auto-tracked piece to the user's session just before it when that one is the same
+ * title, logged by the same tool, and ended at most AUTO_MERGE_GAP_MS earlier. Trackers send
+ * long sittings in chunks (and extension 2.2.0 cut YouTube into a session a minute), which
+ * would otherwise each be their own entry in the feed. Null when there is nothing to join.
+ */
+async function extendAutoTrackedSession(
+  userId: string,
+  tz: string,
+  v: ReturnType<typeof normalizeSessionInput>,
+): Promise<ServiceResult<{ id: string }> | null> {
+  if (!v.mediaItemId && !v.label) return null;
+  const start = v.startedAt.getTime();
+  const prev = await db.query.immersionSessions.findFirst({
+    where: and(
+      eq(immersionSessions.userId, userId),
+      lte(immersionSessions.startedAt, v.startedAt),
+      gte(immersionSessions.startedAt, new Date(start - DAY_SECONDS * 1000 - AUTO_MERGE_GAP_MS)),
+    ),
+    orderBy: [desc(immersionSessions.startedAt)],
+  });
+  if (!prev || prev.mediaType !== v.mediaType) return null;
+  if (v.mediaItemId ? prev.mediaItemId !== v.mediaItemId : prev.mediaItemId || prev.label !== v.label) return null;
+  const gap = start - (prev.startedAt.getTime() + prev.durationSeconds * 1000);
+  // A small overlap is the trackers' rounding; a big one is two tabs, which shouldn't add up.
+  if (gap < -60_000 || gap > AUTO_MERGE_GAP_MS) return null;
+  if (prev.amountUnit && v.amountUnit && prev.amountUnit !== v.amountUnit) return null;
+
+  const durationSeconds = prev.durationSeconds + v.durationSeconds;
+  if (durationSeconds > DAY_SECONDS) return null;
+  const notes = mergeWebhookNotes(prev.notes, v.notes, durationSeconds);
+  if (!notes) return null;
+  const timeError = await checkTimes(userId, tz, prev.startedAt, durationSeconds, prev.id);
+  if (timeError) return { ok: false, error: timeError };
+
+  const amount = prev.amount == null && v.amount == null ? null : (prev.amount ?? 0) + (v.amount ?? 0);
+  await db
+    .update(immersionSessions)
+    .set({ durationSeconds, amount, amountUnit: prev.amountUnit ?? v.amountUnit, notes, updatedAt: new Date() })
+    .where(eq(immersionSessions.id, prev.id));
+  await applyProgress(userId, v.mediaItemId, v.amount ?? 0, v.amountUnit);
+  return { ok: true, data: { id: prev.id } };
+}
+
 export async function createUserSession(
   userId: string,
   tz: string,
   input: SessionInput,
+  opts: { joinAutoTracked?: boolean } = {},
 ): Promise<ServiceResult<{ id: string }>> {
   const limited = checkWriteRateLimit(userId);
   if (limited) return limited;
@@ -185,6 +234,10 @@ export async function createUserSession(
 
   const v = await resolveLinkLabel(userId, normalizeSessionInput(parsed.data));
   if (v.mediaItemId && !(await canUseItem(userId, v.mediaItemId))) return { ok: false, error: "Media item not found" };
+  if (opts.joinAutoTracked) {
+    const joined = await extendAutoTrackedSession(userId, tz, v);
+    if (joined) return joined;
+  }
   const timeError = await checkTimes(userId, tz, v.startedAt, v.durationSeconds);
   if (timeError) return { ok: false, error: timeError };
 
