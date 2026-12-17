@@ -72,6 +72,7 @@ const PLURAL: Partial<Record<MediaType, string>> = {
   podcast: "Podcasts",
   drama_cd: "Drama CDs",
   game: "Games",
+  vrchat: "VRChat",
 };
 
 const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);

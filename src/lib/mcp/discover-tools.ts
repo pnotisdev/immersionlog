@@ -12,6 +12,7 @@ import { ANIME_FORMATS, type AnimeFormat, type CatalogFilters, DEMOGRAPHICS, FIL
 import { buildLadder } from "@/lib/discover-ladder";
 import { getSavedFilters } from "@/lib/discover-queries";
 import { getGrammarOverview } from "@/lib/grammar-queries";
+import { MEDIA_TYPE_META } from "@/lib/media";
 import { goodFirstAnime, type LearnerPick, recentlyFinishedByCommunity, shortReads } from "@/lib/learner-picks";
 import { exploreLists, getList, listInsights, popularListTags } from "@/lib/list-queries";
 import type { McpPrincipal } from "@/lib/oauth";
@@ -503,8 +504,7 @@ export function registerDiscoverTools(server: McpServer, user: McpPrincipal["use
 }
 
 function typeGroup(e: McpLearner["entries"][number]): "reading" | "listening" | "other" {
-  const listening = ["anime", "movie", "series", "youtube", "podcast", "drama_cd", "other_listening"];
-  return listening.includes(e.type) ? "listening" : e.type === "game" || e.type === "other" ? "other" : "reading";
+  return MEDIA_TYPE_META[e.type].group;
 }
 
 async function shelf(name: Shelf, l: McpLearner, viewer: CatalogViewer, limit: number, tz: string): Promise<{ about: string; titles: object[] }> {

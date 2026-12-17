@@ -49,6 +49,7 @@ const TYPE_CATEGORY: Record<MediaType, Category> = {
   podcast: "audio",
   drama_cd: "audio",
   other_listening: "audio",
+  vrchat: "audio",
   game: "other",
   other: "other",
 };

@@ -102,6 +102,7 @@ export const core: Record<string, string> = {
   Podcast: "ポッドキャスト",
   "Drama CD": "ドラマCD",
   Game: "ゲーム",
+  VRChat: "VRChat",
   News: "ニュース",
   Other: "その他",
   "Other (reading)": "その他（読む）",

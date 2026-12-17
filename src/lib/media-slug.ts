@@ -17,6 +17,7 @@ const TYPE_SLUG_SUFFIX: Record<MediaType, string> = {
   podcast: "podcast",
   drama_cd: "drama-cd",
   game: "game",
+  vrchat: "vrchat",
   news: "news",
   other: "other",
   other_reading: "reading",

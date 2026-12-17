@@ -95,6 +95,7 @@ const MEDIA_ALIASES: Record<string, MediaType> = {
   "drama cd": "drama_cd",
   "drama_cd": "drama_cd",
   game: "game",
+  vrchat: "vrchat",
   news: "news",
   reading: "other_reading",
   read: "other_reading",

@@ -33,6 +33,8 @@ export const MEDIA_TYPE_META: Record<MediaType, MediaTypeMeta> = {
   other: { label: "Other", group: "other", defaultUnit: null, searchSource: null, importSources: [] },
   other_reading: { label: "Other (reading)", group: "reading", defaultUnit: null, searchSource: null, importSources: [] },
   other_listening: { label: "Other (listening)", group: "listening", defaultUnit: null, searchSource: null, importSources: [] },
+  // Talking and listening with people in Japanese worlds, so it counts as listening, unlike games.
+  vrchat: { label: "VRChat", group: "listening", defaultUnit: null, searchSource: null, importSources: [] },
 };
 
 /** Types worth offering in a type dropdown: "Other" stands in for its reading/listening variants. */
@@ -135,6 +137,7 @@ export function activityVerb(type: MediaType): string {
     case "other_listening":
       return "listened to";
     case "game":
+    case "vrchat":
       return "played";
     default:
       return "read";

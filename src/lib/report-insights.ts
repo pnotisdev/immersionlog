@@ -204,7 +204,7 @@ const BAND_DEFS = [
   { id: "advanced", label: "Advanced (3.8+)", shortLabel: "3.8+", test: (d: number) => d > 3.8 },
 ] as const;
 
-const SPOKEN_MEDIA = new Set<MediaType>(["anime", "movie", "series", "youtube", "podcast", "drama_cd"]);
+const SPOKEN_MEDIA = new Set<MediaType>(["anime", "movie", "series", "youtube", "podcast", "drama_cd", "vrchat"]);
 
 export function buildDifficultyInsights(sessions: readonly InsightSession[]): DifficultyInsights {
   const bandSeconds = new Array<number>(BAND_DEFS.length).fill(0);

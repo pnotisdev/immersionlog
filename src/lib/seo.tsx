@@ -24,6 +24,7 @@ export const SCHEMA_TYPE: Record<MediaType, string> = {
   graded_reader: "Book",
   visual_novel: "VideoGame",
   game: "VideoGame",
+  vrchat: "VideoGame",
   podcast: "PodcastSeries",
   youtube: "CreativeWork",
   drama_cd: "CreativeWork",
