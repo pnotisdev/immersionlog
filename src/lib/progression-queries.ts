@@ -88,7 +88,7 @@ export async function getProgression(userId: string, tz: string, now = new Date(
     listening: levelFromSeconds(totals.listening),
     totals,
     currentStreak: computeStreak(daily, todayKey, yesterdayKey, grace),
-    longestStreak: longestStreak(active),
+    longestStreak: longestStreak(active, grace),
     activeDays: active.length,
     dailyAverage: daysSinceFirst ? totals.total / daysSinceFirst : 0,
     firstDay,

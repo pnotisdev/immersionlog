@@ -13,6 +13,7 @@ import {
   type Unit,
 } from "@/db/schema";
 import { dayEnd, dayKey, dayStart, eachDayKey } from "./dates";
+import { streakBack } from "./progression";
 import { parseTitleParam } from "./title-path";
 
 // --- Timer ---
@@ -209,7 +210,6 @@ export async function getLifetimeStats(userId: string) {
 export function computeStreak(dailyTotals: Map<string, { seconds: number }>, todayKey: string, yesterdayKey: string, grace = false) {
   const keys = [...dailyTotals.keys()].filter((k) => dailyTotals.get(k)!.seconds > 0).sort();
   if (keys.length === 0) return 0;
-  const earliest = keys[0];
   const set = new Set(keys);
   const twoDaysAgo = shiftDateKey(yesterdayKey, -1);
 
@@ -222,26 +222,7 @@ export function computeStreak(dailyTotals: Map<string, { seconds: number }>, tod
         : null;
   if (!start) return 0;
 
-  let cursor = start;
-  let streak = 0;
-  let idx = 0;
-  let consecutiveMisses = 0;
-  // If yesterday was missed (started from twoDaysAgo), it sits at idx = -1 in this walk.
-  let lastMissIdx = start === twoDaysAgo ? -1 : -100;
-
-  while (cursor >= earliest) {
-    if (set.has(cursor)) {
-      streak++;
-      consecutiveMisses = 0;
-    } else {
-      if (!grace || consecutiveMisses >= 1 || idx - lastMissIdx < 7) break;
-      consecutiveMisses++;
-      lastMissIdx = idx;
-    }
-    idx++;
-    cursor = shiftDateKey(cursor, -1);
-  }
-  return streak;
+  return streakBack(set, start, grace, start === twoDaysAgo);
 }
 
 function shiftDateKey(key: string, days: number): string {

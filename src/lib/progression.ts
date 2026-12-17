@@ -55,23 +55,47 @@ export function percentChange(cur: number, prev: number): number | null {
   return ((cur - prev) / prev) * 100;
 }
 
-/** Longest run of consecutive active days in a set of "YYYY-MM-DD" keys. */
-export function longestStreak(activeDays: Iterable<string>): number {
-  const keys = [...activeDays].sort();
-  let best = 0;
-  let run = 0;
-  let prev: string | null = null;
-  for (const k of keys) {
-    if (prev && nextDay(prev) === k) run++;
-    else run = 1;
-    best = Math.max(best, run);
-    prev = k;
+/**
+ * Active days counted walking back from `start` (an active day). With `grace`, one missed
+ * day is bridged at most once per 7 calendar days; two missed in a row end it, and the
+ * missed day itself isn't counted. `missedBefore` says the day after `start` was missed.
+ */
+export function streakBack(active: ReadonlySet<string>, start: string, grace: boolean, missedBefore = false): number {
+  const earliest = [...active].reduce((a, b) => (b < a ? b : a), start);
+  let cursor = start;
+  let streak = 0;
+  let idx = 0;
+  let consecutiveMisses = 0;
+  let lastMissIdx = missedBefore ? -1 : -100;
+  while (cursor >= earliest) {
+    if (active.has(cursor)) {
+      streak++;
+      consecutiveMisses = 0;
+    } else {
+      if (!grace || consecutiveMisses >= 1 || idx - lastMissIdx < 7) break;
+      consecutiveMisses++;
+      lastMissIdx = idx;
+    }
+    idx++;
+    cursor = shiftDay(cursor, -1);
   }
+  return streak;
+}
+
+/**
+ * Longest streak in a set of "YYYY-MM-DD" keys. With `grace` it follows the same rest-day
+ * rule as the current streak, so the longest is never shorter than the current one.
+ */
+export function longestStreak(activeDays: Iterable<string>, grace = false): number {
+  const set = new Set(activeDays);
+  let best = 0;
+  // Every streak ends on an active day followed by a missed one; walk back from each.
+  for (const k of set) if (!set.has(shiftDay(k, 1))) best = Math.max(best, streakBack(set, k, grace));
   return best;
 }
 
-function nextDay(key: string): string {
+function shiftDay(key: string, days: number): string {
   const d = new Date(key + "T00:00:00Z");
-  d.setUTCDate(d.getUTCDate() + 1);
+  d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
 }

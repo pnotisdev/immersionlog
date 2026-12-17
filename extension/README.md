@@ -59,7 +59,7 @@ cd extension && zip -r ../public/downloads/immersionlog-extension.zip . -x READM
 Pre-built store packages live in `extension/dist/`:
 
 - **Chrome Web Store** (`extension/dist/chrome-web-store.zip`): identical to the extension without `browser_specific_settings` in `manifest.json`. Upload at <https://chrome.google.com/webstore/devconsole> (\$5 one-time developer registration). Permissions justification: `storage` stores the user's connection key locally; `activeTab` reads the current tab URL/title only when the user clicks "Use this tab".
-- **Firefox Add-ons (AMO)** (`extension/dist/firefox-amo.zip`): upload at <https://addons.mozilla.org/developers/> (free). No remote code, no analytics. Its `manifest.json` differs from the one here: no `service_worker` (Firefox uses `scripts`), Firefox 140+ / Android 142+ (the first versions with data collection consent), and it declares the data sent to immersionlog.com:
+- **Firefox Add-ons (AMO)** (`extension/dist/firefox-amo.zip`): upload at <https://addons.mozilla.org/developers/> (free). No remote code, no analytics. Its `manifest.json` differs from the one here: no `service_worker` (Firefox uses `scripts`), Firefox 140+ / Android 142+ (the first versions with data collection consent). Both it and the extension here declare the data sent to immersionlog.com:
   - `authenticationInfo`: the connection key.
   - `browsingActivity`: links of the pages tracked.
   - `websiteContent`: titles, channel names and Japanese YouTube captions.

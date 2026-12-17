@@ -38,7 +38,8 @@ describe("patterns", () => {
   it("translate finished sentences from the server, values included", () => {
     expect(t("Images must be under 2MB")).toBe("画像は2MBまでです");
     expect(t("selected Love in the Air in VN Club")).toBe("さんが「VN Club」の課題作品を「Love in the Air」に決めました");
-    expect(t("You've already logged 23h on Dec 16, 2026; a day only has 24 hours (1h left).")).toContain("残り1時間");
+    expect(t("You've already logged 23h on Dec 16, 2026; a day only has 24 hours (1h left).")).toBe("2026年12月16日にはすでに23時間記録しています。1日は24時間までです（残り1時間）。");
+    expect(t("You've already logged 23h 30m on Sep 3, 2026; a day only has 24 hours.")).toBe("2026年9月3日にはすでに23時間30分記録しています。1日は24時間までです。");
     expect(t("7h 52m / 10h")).toBe("7時間52分 / 10時間");
     expect(t("258.6K chars")).toBe("25.9万文字");
     expect(en("Images must be under 2MB")).toBe("Images must be under 2MB");

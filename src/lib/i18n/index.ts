@@ -78,8 +78,13 @@ interface Pattern {
   to: string;
 }
 
-/** A value formatted in English by shared code: "7h 52m" -> "7時間52分", "258.6K" -> "25.9万". */
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** A value formatted in English by shared code: "7h 52m" -> "7時間52分", "258.6K" -> "25.9万", "Dec 16, 2026" -> "2026年12月16日". */
 function japaneseValue(value: string): string {
+  const date = value.match(/^([A-Z][a-z]{2}) (\d{1,2}), (\d{4})$/);
+  const month = date ? MONTHS.indexOf(date[1]) + 1 : 0;
+  if (date && month) return formatDate(`${date[3]}-${String(month).padStart(2, "0")}-${date[2].padStart(2, "0")}`, "ja");
   const time = value.match(/^(?:(\d+)h)? ?(?:(\d+)m)?$/);
   if (time && value) return `${time[1] ? `${time[1]}時間` : ""}${time[2] ? `${time[2]}分` : ""}`;
   const compact = value.match(/^([\d.]+)([KM])$/);

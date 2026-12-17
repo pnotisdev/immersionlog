@@ -235,6 +235,8 @@ export interface McpPrincipal {
     nsfwMode?: string | null;
     showAdultCovers?: boolean | null;
     mutedTags?: string[];
+    /** Streaks bridge one rest day a week, as on the site. */
+    streakGraceEnabled?: boolean | null;
   };
 }
 
@@ -258,7 +260,7 @@ export async function verifyAccessToken(token: string): Promise<McpPrincipal | n
     grantId: row.grant.id,
     clientId: row.grant.clientId,
     scopes: row.grant.scope.split(" "),
-    user: { id: u.id, name: u.name, username: u.username ?? null, timezone: u.timezone || "UTC", nsfwMode: u.nsfwMode, showAdultCovers: u.showAdultCovers, mutedTags: u.mutedTags },
+    user: { id: u.id, name: u.name, username: u.username ?? null, timezone: u.timezone || "UTC", nsfwMode: u.nsfwMode, showAdultCovers: u.showAdultCovers, mutedTags: u.mutedTags, streakGraceEnabled: u.streakGraceEnabled },
   };
 }
 

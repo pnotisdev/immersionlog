@@ -92,7 +92,7 @@ export function buildMcpServer(principal: McpPrincipal): McpServer {
       const now = new Date();
       const periods = ["today", "week", "month", "year"] as const;
       const [prog, timer, ...sums] = await Promise.all([
-        getProgression(userId, tz, now),
+        getProgression(userId, tz, now, principal.user.streakGraceEnabled ?? true),
         getActiveTimer(userId),
         ...periods.map((p) => {
           const r = presetRange(p, tz, now);
