@@ -9,7 +9,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { LIST_VISIBILITIES, mediaListItems, mediaLists } from "@/db/schema";
+import { LIST_VISIBILITIES, mediaItems, mediaListItems, mediaLists, type MediaType } from "@/db/schema";
 import { myLists } from "@/lib/list-queries";
 import { refreshLists } from "@/lib/list-revalidate";
 import { addItemsFor, cloneListFor, createListFor, type List, removeItemFor, reorderFor, updateListFor, updateNoteFor } from "@/lib/list-service";
@@ -18,9 +18,9 @@ import { MEDIA_TYPE_META } from "@/lib/media";
 import { ensureEntry, upsertExternalItem } from "@/lib/media-upsert";
 import type { McpPrincipal } from "@/lib/oauth";
 import { createRateLimiter } from "@/lib/rate-limit";
-import { type LookupSource, lookupExternal } from "@/lib/sources";
+import { type LookupSource, lookupExternal, searchExternal } from "@/lib/sources";
 import { loadLearner, type McpLearner, viewerFor } from "./learner";
-import { failure, READ_ONLY, round, titleResult, userText } from "./shared";
+import { failure, READ_ONLY, round, titleResult, typeLabel, userText } from "./shared";
 import { type Found, resolveTitle, site } from "./titles";
 
 const WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } as const;
@@ -29,13 +29,20 @@ const CHANGES = { ...WRITE, destructiveHint: true } as const;
 const MAX_TITLES = 30;
 
 const limiter = createRateLimiter({ limit: 30, windowMs: 60_000 });
+/** These go out to other sites, so fewer of them. */
+const searchLimiter = createRateLimiter({ limit: 12, windowMs: 60_000 });
 const SLOW_DOWN = "That's a lot of changes at once. Wait a minute, then go on.";
 
 const slugArg = z.string().trim().min(1).max(200).describe("The list's slug, from get_my_lists or create_list.");
-const refArg = z.string().trim().min(1).max(200).describe('A `key` from another tool ("deck:123", "vndb:v11"), a media_item_id, or a title. Prefer keys: a name can match several titles.');
+const refArg = z.string().trim().min(1).max(200).describe('A `key` from another tool ("deck:123", "vndb:v11", "book:google_books:…"), a media_item_id, or a title. Prefer keys: a name can match several titles.');
 const titlesArg = z.array(z.object({ title: refArg, note: z.string().trim().max(LIST_NOTE_MAX).optional().describe("Shown under the title, e.g. why it's here.") })).min(1).max(MAX_TITLES);
 const adultArg = z.boolean().optional().describe("Allow 18+ titles. Only when the user asks for them; has no effect unless they also turned them on in immersionlog's settings.");
 const visibilityArg = z.enum(LIST_VISIBILITIES).optional();
+
+/** What search_new_titles looks up, and the sources that answer for it. */
+const SEARCHABLE = ["book", "graded_reader", "light_novel", "anime", "manga", "visual_novel", "series", "movie"] as const satisfies readonly MediaType[];
+const SOURCE_KEY = new RegExp(`^(${SEARCHABLE.join("|")}):(google_books|ndl|jiten|anilist|jikan|syosetu|vndb|tmdb):(.{1,120})$`);
+const sourceKey = (r: { mediaType: string; source: string; sourceId: string }) => `${r.mediaType}:${r.source}:${r.sourceId}`;
 
 type TitleInput = { title: string; note?: string };
 interface Rejected {
@@ -43,6 +50,8 @@ interface Rejected {
   reason: string;
   did_you_mean?: { key: string; title: string; medium: string }[];
 }
+
+const ADULT = "An 18+ title; left out unless the user asks for those and turned them on.";
 
 const suggestions = (found: Found[] | undefined) => found?.slice(0, 5).map((f) => ({ key: f.item.key, title: f.item.result.title, medium: f.medium }));
 
@@ -52,15 +61,30 @@ async function resolveAll(titles: TitleInput[], learner: McpLearner, includeAdul
   const items: { id: string; title: string; note?: string; type: keyof typeof MEDIA_TYPE_META; totalUnit: Parameters<typeof ensureEntry>[4] }[] = [];
   const rejected: Rejected[] = [];
   for (const { title: ref, note } of titles) {
+    const key = SOURCE_KEY.exec(ref);
+    if (key) {
+      const [, type, source, sourceId] = key as unknown as [string, MediaType, LookupSource, string];
+      const existing = await db.query.mediaItems.findFirst({ where: and(eq(mediaItems.source, source), eq(mediaItems.sourceId, sourceId)) });
+      // Looked up by id at its source, so nothing the caller says about the title is stored.
+      const hit = existing ? null : await lookupExternal(source, sourceId, type).catch(() => undefined);
+      const metadata = existing?.metadata ?? hit?.metadata;
+      if (!existing && !hit) rejected.push({ title: ref, reason: hit === undefined ? "Its source didn't answer. Try again in a moment." : "Its source has no such title. Use a key from search_new_titles." });
+      else if (metadata?.adult === true && viewer.mode === "safe") rejected.push({ title: ref, reason: ADULT });
+      else {
+        const row = existing ?? { ...hit!, ...(await upsertExternalItem(db, hit!, learner.userId)), type: hit!.mediaType };
+        items.push({ id: row.id, title: row.title, note, type: row.type, totalUnit: row.totalUnit ?? null });
+      }
+      continue;
+    }
     const r = await resolveTitle(ref, learner, viewer);
     if (!r.ok) {
-      rejected.push({ title: ref, reason: r.error, did_you_mean: suggestions(r.matches) });
+      rejected.push({ title: ref, reason: r.matches ? r.error : `${r.error} If it's a book or very new, try search_new_titles.`, did_you_mean: suggestions(r.matches) });
       continue;
     }
     const { media, found } = r.title;
     if (media) {
       if (media.source === "manual") rejected.push({ title: ref, reason: "The user typed this title in by hand; those can't go on a list." });
-      else if (media.metadata?.adult === true && viewer.mode === "safe") rejected.push({ title: ref, reason: "An 18+ title; left out unless the user asks for those and turned them on." });
+      else if (media.metadata?.adult === true && viewer.mode === "safe") rejected.push({ title: ref, reason: ADULT });
       else items.push({ id: media.id, title: media.title, note, type: media.type, totalUnit: media.totalUnit });
       continue;
     }
@@ -126,6 +150,43 @@ export function registerListTools(server: McpServer, user: McpPrincipal["user"])
           updated: l.updatedAt.toISOString().slice(0, 10),
         })),
       }),
+  );
+
+  server.registerTool(
+    "search_new_titles",
+    {
+      title: "Find a title outside the catalogue",
+      description:
+        "Search Google Books, the National Diet Library, AniList, VNDB and TMDB for a title the catalogue tools don't have: most novels and children's books, and anything brand new. Returns keys for create_list, add_to_list and plan_titles. For recommendations use the catalogue tools, which know difficulty. For Japanese books search the Japanese title, an author, or both.",
+      inputSchema: {
+        query: z.string().trim().min(2).max(120),
+        medium: z.enum(SEARCHABLE).describe("What to look for. Use book for novels and non-fiction."),
+        limit: z.number().int().min(1).max(20).optional().describe("Default 8."),
+        include_adult: adultArg,
+      },
+      annotations: { ...READ_ONLY, openWorldHint: true },
+    },
+    async (a) => {
+      if (!searchLimiter(userId).allowed) return failure("That's a lot of searches at once. Wait a minute, then go on.");
+      const learner = await learnerOf();
+      const allowAdult = viewerFor(learner, a.include_adult).mode !== "safe";
+      const res = await searchExternal(a.medium, a.query, { allowAdult }).catch(() => null);
+      if (!res) return failure("The search didn't answer. Try again in a moment.");
+      return titleResult({
+        titles: res.results.slice(0, a.limit ?? 8).map((r) => ({
+          key: sourceKey(r),
+          title: r.title,
+          title_native: r.titleNative,
+          authors: Array.isArray(r.metadata?.authors) ? r.metadata.authors.slice(0, 3) : undefined,
+          medium: typeLabel(r.mediaType),
+          year: r.year,
+          length: r.totalAmount && r.totalUnit ? `${r.totalAmount} ${r.totalUnit}` : undefined,
+          about: r.description?.slice(0, 240),
+          in_user_library: learner.profile.ownedKeys.has(`${r.source}:${r.sourceId}`) || undefined,
+        })),
+        note: res.results.length ? undefined : (res.warning ?? "Nothing found. Try the Japanese title, the author, or fewer words."),
+      });
+    },
   );
 
   server.registerTool(

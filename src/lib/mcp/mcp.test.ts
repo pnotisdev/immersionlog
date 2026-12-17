@@ -343,7 +343,7 @@ describe("list tools", () => {
     }
     const { client } = await connect({ id: "mina" }, LISTS);
     const names = (await client.listTools()).tools.map((x) => x.name);
-    expect(names).toEqual(expect.arrayContaining(["get_my_lists", "create_list", "add_to_list", "update_list", "arrange_list", "remove_from_list", "copy_list", "plan_titles"]));
+    expect(names).toEqual(expect.arrayContaining(["get_my_lists", "search_new_titles", "create_list", "add_to_list", "update_list", "arrange_list", "remove_from_list", "copy_list", "plan_titles"]));
     expect(names.some((n) => n.includes("delete"))).toBe(false);
   });
 
@@ -412,5 +412,33 @@ describe("list tools", () => {
     const { call } = await connect({ id: "mina" }, LISTS);
     expect((await call("plan_titles", { titles: [ids["title-1"], "deck:100"] })).data).toMatchObject({ planned: ["Title 100"], already_in_library: ["Title 1"] });
     expect((await call("get_library", { title_contains: "Title 1" })).text).toContain("finished");
+  });
+
+  it("finds books outside the catalogue and puts them on a list", async () => {
+    const volume = { id: "kEygQgAACAAJ", volumeInfo: { title: "十二歳", authors: ["椰月美智子"], publishedDate: "2007", pageCount: 250, language: "ja" } };
+    const steamy = { id: "adultBook1", volumeInfo: { title: "十二の夜", authors: ["某"], maturityRating: "MATURE", language: "ja" } };
+    fetchMock.mockImplementation((async (input: unknown) => {
+      const url = String(input);
+      if (url.includes("/volumes?")) return Response.json({ items: [volume, steamy] });
+      if (url.includes(`/volumes/${volume.id}`)) return Response.json(volume);
+      if (url.includes(`/volumes/${steamy.id}`)) return Response.json(steamy);
+      throw new Error("offline");
+    }) as never);
+    try {
+      const { call } = await connect({ id: "newbie" }, LISTS);
+      const found = await call("search_new_titles", { query: "十二歳", medium: "book" });
+      expect(found.data.titles).toMatchObject([{ key: "book:google_books:kEygQgAACAAJ", title: "十二歳", authors: ["椰月美智子"], year: 2007 }]);
+
+      const keys = [found.data.titles[0].key, "book:google_books:adultBook1", "book:google_books:missing12"];
+      const made = await call("create_list", { name: "Children's books", titles: keys.map((title) => ({ title })) });
+      expect(made.data.added).toEqual(["十二歳"]);
+      expect(made.data.not_added.map((r: Json) => r.title)).toEqual(keys.slice(1));
+      expect((await call("get_community_list", { slug: made.data.created.slug })).data.items).toMatchObject([{ title: "十二歳", medium: "Book" }]);
+      expect((await call("plan_titles", { titles: [keys[0]] })).data.planned).toEqual(["十二歳"]);
+    } finally {
+      fetchMock.mockImplementation(async () => {
+        throw new Error("no network in tools");
+      });
+    }
   });
 });
