@@ -11,6 +11,7 @@ import { dayKey, fromLocalInputValue, toLocalInputValue } from "@/lib/dates";
 import { formatDurationInput, parseDurationInput } from "@/lib/duration-parse";
 import { formatClock } from "@/lib/format";
 import { useT } from "@/lib/i18n/client";
+import { isComposing } from "@/lib/ime";
 import { MEDIA_TYPE_META, UNIT_LABELS } from "@/lib/media";
 import type { TranscriptAnalysis } from "@/lib/sources/types";
 import { cn } from "@/lib/utils";
@@ -390,7 +391,7 @@ function IdleBar({
             setDurationText(e.target.value);
           }}
           onBlur={() => seconds && setDurationText(formatDurationInput(seconds, t.locale))}
-          onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), add())}
+          onKeyDown={(e) => e.key === "Enter" && !isComposing(e) && (e.preventDefault(), add())}
           placeholder={formatDurationInput(2700, t.locale)}
           aria-invalid={durationText !== "" && seconds == null}
           className={cn(
@@ -414,7 +415,7 @@ function IdleBar({
             placeholder={variant === "bar" ? t(UNIT_SHORT[unit]) : t("optional")}
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), add())}
+            onKeyDown={(e) => e.key === "Enter" && !isComposing(e) && (e.preventDefault(), add())}
             className={cn("h-9 w-full min-w-0 bg-transparent px-2 text-sm tabular-nums outline-none", variant === "bar" && "w-[4.5rem]")}
           />
         </FieldBox>

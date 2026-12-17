@@ -7,6 +7,7 @@ import { addFromSearch } from "@/actions/library";
 import type { MediaType, Unit } from "@/db/schema";
 import type { Translate } from "@/lib/i18n";
 import { rich } from "@/lib/i18n/rich";
+import { isComposing } from "@/lib/ime";
 import { useT } from "@/lib/i18n/client";
 import { effectiveSearchSource, MEDIA_TYPE_META, SOURCE_LABELS, STATUS_LABELS } from "@/lib/media";
 import type { SearchResult } from "@/lib/sources";
@@ -185,6 +186,8 @@ export function WhatPicker({
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    // Mid-conversion, Enter and the arrows belong to the IME: don't choose or start anything.
+    if (isComposing(e)) return;
     if (e.key === "ArrowDown") {
       e.preventDefault();
       setOpen(true);

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { X } from "lucide-react";
+import { isComposing } from "@/lib/ime";
 import { cleanTags } from "@/lib/nsfw";
 
 /** Type a tag, press Enter or comma; backspace on an empty box removes the last one. */
@@ -46,6 +47,7 @@ export function TagChipsInput({
         list={suggestions ? `${id}-list` : undefined}
         onChange={(e) => (e.target.value.includes(",") ? commit(e.target.value) : setDraft(e.target.value))}
         onKeyDown={(e) => {
+          if (isComposing(e)) return;
           if (e.key === "Enter") {
             e.preventDefault();
             if (draft.trim()) commit(draft);
