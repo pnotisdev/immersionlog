@@ -93,11 +93,24 @@ export async function coverTint(url: string | null | undefined): Promise<string 
     return cached.tint;
   }
 
-  const tint = await measure(url).catch(() => null);
-  remember(url, tint);
-  cacheSet(key, { tint, at: Date.now() }).catch((err) => console.error("[cover-tint] failed to cache", url, err));
-  return tint;
+  // Not cached yet: measure in the background and show no tint this once, so a page never
+  // waits up to 3s on a cover host. (The app is a long-running `next start` server, so
+  // the work finishes after the response.) `pending` stops parallel requests repeating it.
+  if (!pending.has(url)) {
+    pending.add(url);
+    void measure(url)
+      .catch(() => null)
+      .then((tint) => {
+        remember(url, tint);
+        return cacheSet(key, { tint, at: Date.now() });
+      })
+      .catch((err) => console.error("[cover-tint] failed to cache", url, err))
+      .finally(() => pending.delete(url));
+  }
+  return null;
 }
+
+const pending = new Set<string>();
 
 function remember(url: string, tint: string | null) {
   if (memo.size > 5000) memo.clear();
