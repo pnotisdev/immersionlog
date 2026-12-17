@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { MEDIA_TYPES, UNITS } from "@/db/schema";
 import { parseDurationInput, formatDurationInput } from "@/lib/duration-parse";
 import { MEDIA_TYPE_META, STATUS_LABELS, UNIT_LABELS } from "@/lib/media";
+import { LIBRARY_SORT_LABELS } from "@/lib/library-sort";
 import { formatKeyRange } from "@/lib/range-params";
 import { createTranslator, localeOf } from "./index";
 import { ja } from "./ja";
@@ -21,6 +22,7 @@ describe("Japanese phrases", () => {
       ...MEDIA_TYPES.map((m) => MEDIA_TYPE_META[m].label).filter((l) => l !== "YouTube"),
       ...UNITS.map((u) => UNIT_LABELS[u]),
       ...Object.values(STATUS_LABELS),
+      ...Object.values(LIBRARY_SORT_LABELS),
     ];
     expect(labels.filter((l) => !(l in ja))).toEqual([]);
   });

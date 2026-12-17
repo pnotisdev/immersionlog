@@ -18,6 +18,7 @@ import { isAdultCover } from "@/lib/adult-cover";
 import { getLinguisticProfile } from "@/lib/linguistic-difficulty";
 import { MEDIA_TYPE_META, SOURCE_LABELS, UNIT_LABELS } from "@/lib/media";
 import { listMilestonesForEntry } from "@/lib/milestones-queries";
+import { dayKey } from "@/lib/dates";
 import { finishEstimate } from "@/lib/finish-estimate";
 import { getReadingMetrics } from "@/lib/progression-queries";
 import { getLibraryEntry, getSessionsForItem, resolveMediaItem } from "@/lib/queries";
@@ -29,7 +30,7 @@ import { requireUser } from "@/lib/session";
 import { jpdbEnabled } from "@/lib/sources/jpdb";
 import type { JitenStats, TranscriptAnalysis } from "@/lib/sources/types";
 import { getActiveTimerView, getLibraryPicks } from "@/lib/view-models";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { DiscoverTile } from "@/components/discover/discover-tile";
 import { AddToList } from "@/components/lists/add-to-list";
 import { ListCard } from "@/components/lists/list-card";
@@ -149,6 +150,15 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
   const milestones = entry ? await listMilestonesForEntry(entry.id) : [];
 
   const totalSeconds = sessions.reduce((a, s) => a + s.durationSeconds, 0);
+  // Sessions come newest first: the last one is where it started.
+  const history =
+    sessions.length >= 2
+      ? {
+          since: dayKey(sessions[sessions.length - 1].startedAt, tz),
+          days: new Set(sessions.map((s) => dayKey(s.startedAt, tz))).size,
+          longest: Math.max(...sessions.map((s) => s.durationSeconds)),
+        }
+      : null;
   const finish =
     entry && (entry.status === "active" || entry.status === "paused")
       ? finishEstimate({ sessions, progress: entry.progress, progressUnit: entry.progressUnit, totalAmount: item.totalAmount, totalUnit: item.totalUnit, now: new Date(), tz })
@@ -440,6 +450,15 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
         <Card>
           <CardHeader>
             <CardTitle>{t("Your sessions")}</CardTitle>
+            {history && (
+              <CardDescription>
+                {t("Since {date} · on {n} day · longest {time}|Since {date} · on {n} days · longest {time}", {
+                  date: t.date(history.since),
+                  n: history.days,
+                  time: t.duration(history.longest),
+                })}
+              </CardDescription>
+            )}
           </CardHeader>
           <CardContent>
             <SessionList sessions={sessionViews} entries={picks} tz={tz} emptyText={t("No time logged on this yet.")} />

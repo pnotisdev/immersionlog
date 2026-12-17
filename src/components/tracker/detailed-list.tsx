@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useDeferredValue, useMemo, useState } from "react";
 import { Search, X } from "lucide-react";
 import { rich } from "@/lib/i18n/rich";
@@ -16,15 +17,21 @@ export function DetailedList({
   tz,
   todayKey,
   groupByWeek,
+  initialQuery = "",
+  allTimeHref,
 }: {
   sessions: SessionView[];
   entries: LibraryPick[];
   tz: string;
   todayKey: string;
   groupByWeek: boolean;
+  /** From ?q=, so "search all time" carries the search over. */
+  initialQuery?: string;
+  /** The same report over all time; offered when a search finds nothing in a shorter period. */
+  allTimeHref?: string;
 }) {
   const t = useT();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
   const q = useDeferredValue(query.trim().toLowerCase());
   const shown = useMemo(
     () =>
@@ -79,6 +86,14 @@ export function DetailedList({
         empty={
           <p className="rounded-xl border border-dashed border-line-strong px-6 py-12 text-center text-sm text-muted-foreground">
             {q ? t("Nothing matches “{query}” in this period.", { query: query.trim() }) : t("No entries in this period.")}
+            {q && allTimeHref && (
+              <Link
+                href={`${allTimeHref}&q=${encodeURIComponent(query.trim())}`}
+                className="mt-2 block font-medium text-primary hover:underline hover:underline-offset-4"
+              >
+                {t("Search all time →")}
+              </Link>
+            )}
           </p>
         }
       />

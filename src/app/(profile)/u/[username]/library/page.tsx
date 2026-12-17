@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ENTRY_STATUSES, MEDIA_TYPES, type EntryStatus, type MediaType } from "@/db/schema";
 import { dayKey } from "@/lib/dates";
+import { parseLibrarySort } from "@/lib/library-sort";
 import { profileThemeAttr, sanitizeProfileConfig } from "@/lib/profile-config";
 import { getPublicUser } from "@/lib/ranking-queries";
 import { getSession } from "@/lib/session";
@@ -61,6 +62,7 @@ export default async function UserLibraryPage(props: PageProps<"/u/[username]/li
         basePath={`/u/${u.username}/library`}
         status={status}
         type={type}
+        sort={parseLibrarySort(str(sp.sort))}
         quickLog={entries ? { entries, tz: viewer?.timezone ?? "UTC" } : undefined}
         emptyState={
           <EmptyState title={isSelf ? "Your library is empty." : `${firstName} hasn't added anything yet.`} />

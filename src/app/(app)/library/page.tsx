@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Compass } from "lucide-react";
 import { ENTRY_STATUSES, MEDIA_TYPES, type EntryStatus, type MediaType } from "@/db/schema";
 import { getT } from "@/lib/i18n/server";
+import { parseLibrarySort } from "@/lib/library-sort";
 import { getLibrary } from "@/lib/queries";
 import { requireUser } from "@/lib/session";
 import { getLibraryPicks } from "@/lib/view-models";
@@ -54,6 +55,7 @@ export default async function LibraryPage(props: PageProps<"/library">) {
         basePath="/library"
         status={status}
         type={type}
+        sort={parseLibrarySort(str(sp.sort))}
         quickLog={{ entries, tz }}
         emptyState={
           <EmptyState

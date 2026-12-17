@@ -54,6 +54,8 @@ export default async function DetailedReportPage(props: PageProps<"/log">) {
         tz={tz}
         todayKey={dayKey(now, tz)}
         groupByWeek={range.preset !== "today"}
+        initialQuery={str(sp.q)?.slice(0, 100) ?? ""}
+        allTimeHref={range.preset === "all" ? undefined : `/log?range=all${category ? `&cat=${category}` : ""}`}
       />
       <a
         href="/api/account/export/sessions.csv"
