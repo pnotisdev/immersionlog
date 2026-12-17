@@ -18,6 +18,7 @@ import { isAdultCover } from "@/lib/adult-cover";
 import { getLinguisticProfile } from "@/lib/linguistic-difficulty";
 import { MEDIA_TYPE_META, SOURCE_LABELS, UNIT_LABELS } from "@/lib/media";
 import { listMilestonesForEntry } from "@/lib/milestones-queries";
+import { finishEstimate } from "@/lib/finish-estimate";
 import { getReadingMetrics } from "@/lib/progression-queries";
 import { getLibraryEntry, getSessionsForItem, resolveMediaItem } from "@/lib/queries";
 import { getMediaReviews } from "@/lib/review-queries";
@@ -148,6 +149,10 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
   const milestones = entry ? await listMilestonesForEntry(entry.id) : [];
 
   const totalSeconds = sessions.reduce((a, s) => a + s.durationSeconds, 0);
+  const finish =
+    entry && (entry.status === "active" || entry.status === "paused")
+      ? finishEstimate({ sessions, progress: entry.progress, progressUnit: entry.progressUnit, totalAmount: item.totalAmount, totalUnit: item.totalUnit, now: new Date(), tz })
+      : null;
   const amountByUnit = new Map<string, number>();
   for (const s of sessions) if (s.amount && s.amountUnit) amountByUnit.set(s.amountUnit, (amountByUnit.get(s.amountUnit) ?? 0) + s.amount);
 
@@ -370,6 +375,15 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
             value: sessions.length,
             hint: sessions.length ? t("{time} average", { time: t.duration(totalSeconds / sessions.length) }) : undefined,
           },
+          ...(finish
+            ? [
+                {
+                  label: t("Time left"),
+                  value: t("~{time}", { time: t.duration(finish.secondsLeft) }),
+                  hint: finish.finishKey ? t("done around {date} at this pace", { date: t.date(finish.finishKey) }) : t("at your pace on this title"),
+                },
+              ]
+            : []),
           ...[...amountByUnit.entries()].slice(0, 2).map(([u, n]) => ({
             label: t("{x} logged", { x: t(UNIT_LABELS[u as keyof typeof UNIT_LABELS]) }),
             value: formatNumber(n),

@@ -20,9 +20,12 @@ export async function getTrackerData(userId: string, tz: string): Promise<Tracke
   const seenRecent = new Set<string>();
   const ongoing: RecentPick[] = [];
   const seenOngoing = new Set<string>();
+  const lastDurations: Record<string, number> = {};
 
   for (const s of sessions) {
     const key = s.mediaItemId ?? `label:${s.mediaType}:${(s.label ?? "").toLowerCase()}`;
+    // Sessions come newest first, so the first one seen is the last one logged.
+    if (!(key in lastDurations)) lastDurations[key] = s.durationSeconds;
     const pick = s.mediaItemId ? entries.find((e) => e.mediaItemId === s.mediaItemId) : undefined;
     const lib = s.mediaItemId ? libByItem.get(s.mediaItemId) : undefined;
     const itemView: RecentPick = {
@@ -106,5 +109,5 @@ export async function getTrackerData(userId: string, tz: string): Promise<Tracke
     }
   }
 
-  return { entries, recent, ongoing, defaultType: sessions[0]?.mediaType ?? "anime", tz };
+  return { entries, recent, ongoing, defaultType: sessions[0]?.mediaType ?? "anime", lastDurations, tz };
 }

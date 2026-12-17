@@ -27,5 +27,7 @@ export interface TrackerData {
   ongoing: RecentPick[];
   /** The type of the most recent session: what a new free-text entry starts as. */
   defaultType: MediaType;
+  /** How long the last session ran, by RecentPick key: what picking that title again fills in. */
+  lastDurations?: Record<string, number>;
   tz: string;
 }

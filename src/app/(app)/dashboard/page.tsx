@@ -54,6 +54,13 @@ function shiftKey(key: string, days: number) {
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
 }
+function shiftMonths(key: string, months: number) {
+  const [y, m, d] = key.split("-").map(Number);
+  const out = new Date(Date.UTC(y, m - 1 + months, 1));
+  // The 31st of a shorter month lands on its last day.
+  out.setUTCDate(Math.min(d, new Date(Date.UTC(out.getUTCFullYear(), out.getUTCMonth() + 1, 0)).getUTCDate()));
+  return out.toISOString().slice(0, 10);
+}
 function mondayOf(key: string) {
   return shiftKey(key, -((new Date(`${key}T00:00:00Z`).getUTCDay() + 6) % 7));
 }
@@ -106,7 +113,11 @@ export default async function TimerPage(props: PageProps<"/dashboard">) {
   const lastWeekFrom = dayStart(lastMonday, tz);
   const lastWeekTo = new Date(lastWeekFrom.getTime() + (now.getTime() - dayStart(thisMonday, tz).getTime()));
 
-  const [tracker, sessions, weekDaily, progression, goals, grammarDue, kanjiDue, rawTimer, lastWeekSec, monthRank, followingFeed, nextUp] = t.titles(
+  const yearAgoKey = shiftMonths(todayKey, -12);
+  const monthAgoKey = shiftMonths(todayKey, -1);
+  const dayRange = (key: string) => [dayStart(key, tz), dayStart(shiftKey(key, 1), tz)] as const;
+
+  const [tracker, sessions, weekDaily, progression, goals, grammarDue, kanjiDue, rawTimer, lastWeekSec, monthRank, followingFeed, nextUp, yearAgo, monthAgo] = t.titles(
     await Promise.all([
       getTrackerData(user.id, tz),
       getSessionsInRange(user.id, rangeFrom, rangeTo),
@@ -120,8 +131,11 @@ export default async function TimerPage(props: PageProps<"/dashboard">) {
       getUserRank(user.id, { from: monthRange.from, to: monthRange.to }),
       getFeed(user.id, { scope: "following", limit: 4 }),
       pickNextUp(user.id),
+      getSessionsInRange(user.id, ...dayRange(yearAgoKey)),
+      getSessionsInRange(user.id, ...dayRange(monthAgoKey)),
     ]),
   );
+  const memory = onThisDay(yearAgo.length > 0 ? { key: yearAgoKey, sessions: yearAgo, year: true } : { key: monthAgoKey, sessions: monthAgo, year: false });
 
   const pulseFeed =
     followingFeed.items.length >= 2 ? followingFeed : t.titles(await getFeed(user.id, { scope: "global", limit: 4 }));
@@ -162,7 +176,7 @@ export default async function TimerPage(props: PageProps<"/dashboard">) {
   const xpToNext = Math.max(0, xpForLevel(progression.overall.level + 1) - progression.overall.xp);
   const calHref = (week: string) => `/dashboard?view=calendar${week === thisMonday ? "" : `&week=${week}`}`;
   const hasRail =
-    grammarDue > 0 || kanjiDue > 0 || extraGoals.length > 0 || pulseFeed.items.length > 0 || nextUp !== null;
+    grammarDue > 0 || kanjiDue > 0 || memory !== null || extraGoals.length > 0 || pulseFeed.items.length > 0 || nextUp !== null;
 
   const dateLabel = t.day(todayKey);
   // "2時間15分" is wider than "2h 15m": a step smaller on phones, so it isn't cut off.
@@ -445,6 +459,40 @@ export default async function TimerPage(props: PageProps<"/dashboard">) {
               </div>
             )}
 
+            {memory && (
+              <div className="py-5 first:pt-0">
+                <Panel
+                  plain
+                  title={memory.year ? t("A year ago today") : t("A month ago today")}
+                  action={<span className="text-xs text-muted-foreground tabular-nums">{t.duration(memory.seconds)}</span>}
+                >
+                  <ul className="grid gap-2.5">
+                    {memory.titles.map((m) => {
+                      const what = m.title ?? t(MEDIA_TYPE_META[m.mediaType].label);
+                      const body = (
+                        <>
+                          {m.mediaItemId && <Thumb src={m.coverUrl} title={what} size="sm" />}
+                          <span className="min-w-0 flex-1 truncate">{what}</span>
+                          <span className="shrink-0 text-muted-foreground tabular-nums">{t.duration(m.seconds)}</span>
+                        </>
+                      );
+                      return (
+                        <li key={m.key}>
+                          {m.mediaItemId ? (
+                            <Link href={mediaPath({ id: m.mediaItemId, slug: m.slug })} className="flex items-center gap-2.5 text-xs hover:text-primary">
+                              {body}
+                            </Link>
+                          ) : (
+                            <div className="flex items-center gap-2.5 text-xs">{body}</div>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </Panel>
+              </div>
+            )}
+
             {extraGoals.length > 0 && (
               <div className="py-5 first:pt-0">
                 <Panel plain title={t("Active goals")} action={<PanelLink href="/goals">{t("link::All")}</PanelLink>}>
@@ -553,4 +601,29 @@ function EmptyEntries({ hasHistory, entries, t }: { hasHistory: boolean; entries
       </p>
     </div>
   );
+}
+
+type MemorySession = Awaited<ReturnType<typeof getSessionsInRange>>[number];
+
+/** What a past day held, by title, longest first: the rail's "a year ago today". */
+function onThisDay({ key, sessions, year }: { key: string; sessions: MemorySession[]; year: boolean }) {
+  if (sessions.length === 0) return null;
+  const byTitle = new Map<string, { key: string; mediaItemId: string | null; slug: string | null; title: string | null; coverUrl: string | null; mediaType: MemorySession["mediaType"]; seconds: number }>();
+  for (const s of sessions) {
+    const k = s.mediaItemId ?? `label:${s.mediaType}:${(s.label ?? "").toLowerCase()}`;
+    const row = byTitle.get(k) ?? {
+      key: k,
+      mediaItemId: s.mediaItemId,
+      slug: s.mediaItem?.slug ?? null,
+      title: s.mediaItem?.title ?? s.label,
+      // Adult covers stay off the journal's rail, as they do on its tint.
+      coverUrl: s.mediaItem?.coverUrl && !isRestrictedCover(s.mediaItem.coverUrl) ? s.mediaItem.coverUrl : null,
+      mediaType: s.mediaType,
+      seconds: 0,
+    };
+    row.seconds += s.durationSeconds;
+    byTitle.set(k, row);
+  }
+  const titles = [...byTitle.values()].sort((a, b) => b.seconds - a.seconds);
+  return { key, year, seconds: titles.reduce((a, r) => a + r.seconds, 0), titles: titles.slice(0, 3) };
 }

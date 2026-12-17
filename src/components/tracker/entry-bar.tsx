@@ -158,26 +158,43 @@ function IdleBar({
   const [inlineAnalysis, setInlineAnalysis] = useState<TranscriptAnalysis | null>(null);
   const [pendingTranscriptRaw, setPendingTranscriptRaw] = useState<string | null>(null);
   const userEditedDurationRef = useRef(false);
-  /** Set while the duration and amount are the ones filled in for a picked episode, so unpicking puts them back. */
-  const episodePrefillRef = useRef(false);
+  /**
+   * What picking a title filled in, so unpicking puts it back: "episode" set the duration and
+   * one episode, "duration" only the length of the last session on it.
+   */
+  const prefillRef = useRef<"episode" | "duration" | null>(null);
 
-  /** Picking an anime (or anything counted in episodes) fills in one episode and how long one runs. */
-  function prefillEpisode(next: PickedItem | null) {
-    if (!next) {
-      if (episodePrefillRef.current) {
-        setDurationText(formatDurationInput(1800, t.locale));
-        setAmount("");
-        episodePrefillRef.current = false;
+  /**
+   * Picking an anime (or anything counted in episodes) fills in one episode and how long one runs;
+   * anything else logged before fills in how long its last session ran.
+   */
+  function prefillFor(next: PickedItem | null, labelKey?: string) {
+    const undo = () => {
+      if (!prefillRef.current) return;
+      setDurationText(formatDurationInput(1800, t.locale));
+      if (prefillRef.current === "episode") setAmount("");
+      prefillRef.current = null;
+    };
+    if (userEditedDurationRef.current) return;
+    if (next) {
+      const entry = data.entries.find((e) => e.mediaItemId === next.mediaItemId);
+      const nextUnit = next.progressUnit ?? MEDIA_TYPE_META[next.mediaType].defaultUnit;
+      const minutes = entry?.episodeMinutes ?? (next.mediaType === "anime" ? 24 : null);
+      if (nextUnit === "episodes" && minutes) {
+        setDurationText(formatDurationInput(Math.round(minutes * 60), t.locale));
+        setAmount("1");
+        prefillRef.current = "episode";
+        return;
       }
+    }
+    const last = data.lastDurations?.[next ? next.mediaItemId : (labelKey ?? "")];
+    if (last && last >= 60) {
+      if (prefillRef.current === "episode") setAmount("");
+      setDurationText(formatDurationInput(last, t.locale));
+      prefillRef.current = "duration";
       return;
     }
-    const entry = data.entries.find((e) => e.mediaItemId === next.mediaItemId);
-    const nextUnit = next.progressUnit ?? MEDIA_TYPE_META[next.mediaType].defaultUnit;
-    const minutes = entry?.episodeMinutes ?? (next.mediaType === "anime" ? 24 : null);
-    if (nextUnit !== "episodes" || !minutes || userEditedDurationRef.current) return;
-    setDurationText(formatDurationInput(Math.round(minutes * 60), t.locale));
-    setAmount("1");
-    episodePrefillRef.current = true;
+    undo();
   }
   const inspectSeqRef = useRef(0);
   const lastUrlRef = useRef("");
@@ -266,7 +283,7 @@ function IdleBar({
     setInlineAnalysis(null);
     setPendingTranscriptRaw(null);
     userEditedDurationRef.current = false;
-    episodePrefillRef.current = false;
+    prefillRef.current = null;
     lastUrlRef.current = "";
   }
 
@@ -336,7 +353,7 @@ function IdleBar({
       onItemChange={(next) => {
         setItem(next);
         if (next) clearLinkState();
-        prefillEpisode(next);
+        prefillFor(next);
       }}
       onTypeChange={setType}
       onLabelPick={(label, t) => {
@@ -344,7 +361,7 @@ function IdleBar({
         setQuery(label);
         setType(t);
         clearLinkState();
-        prefillEpisode(null);
+        prefillFor(null, `label:${t}:${label.toLowerCase()}`);
       }}
       onSubmit={submit}
       inputId={variant === "bar" ? "entry-bar-input" : "entry-dialog-input"}
@@ -412,7 +429,7 @@ function IdleBar({
           value={durationText}
           onChange={(e) => {
             userEditedDurationRef.current = true;
-            episodePrefillRef.current = false;
+            prefillRef.current = null;
             setDurationText(e.target.value);
           }}
           onBlur={() => seconds && setDurationText(formatDurationInput(seconds, t.locale))}
@@ -440,7 +457,7 @@ function IdleBar({
             placeholder={variant === "bar" ? t(UNIT_SHORT[unit]) : t("optional")}
             value={amount}
             onChange={(e) => {
-              episodePrefillRef.current = false;
+              prefillRef.current = null;
               setAmount(e.target.value);
             }}
             onKeyDown={(e) => e.key === "Enter" && !isComposing(e) && (e.preventDefault(), add())}

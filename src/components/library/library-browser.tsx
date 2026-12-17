@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/layout/empty-state";
 import { TabLinks } from "@/components/layout/tab-links";
 import { MediaCard, type MediaCardData } from "@/components/library/media-card";
 import { LibraryQuickLogGrid } from "@/components/library/media-card-quick-log";
+import { PlanPicker } from "@/components/library/plan-picker";
 import type { LibraryPick } from "@/components/library/types";
 
 /**
@@ -71,6 +72,8 @@ export async function LibraryBrowser({
           className="mb-5"
         />
       )}
+
+      {quickLog && status === "planning" && <PlanPicker items={entries.map(toMediaCardData)} />}
 
       {entries.length === 0 ? (
         everything.length === 0 ? (
