@@ -1,7 +1,7 @@
 import "server-only";
 import { and, desc, eq, gte, lt, lte, ne, sql } from "drizzle-orm";
 import { z } from "zod";
-import { db } from "@/db";
+import { type Db, db } from "@/db";
 import { MEDIA_TYPES, type MediaType, UNITS, type Unit, activeTimers, immersionSessions, libraryEntries, mediaItems } from "@/db/schema";
 import { dayEnd, dayKey, dayStart } from "@/lib/dates";
 import { mergeWebhookNotes } from "@/lib/ext-webhook";
@@ -14,6 +14,12 @@ import { findImporter, importFromUrl } from "@/lib/sources";
 import { analyzeJapaneseTranscript } from "@/lib/transcript-analyzer";
 
 export type ServiceResult<T = undefined> = { ok: true; data: T } | { ok: false; error: string };
+
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+/** The database, or a transaction to run the query in. */
+type Executor = Db | Tx;
+
+const NO_TIMER = "No running timer";
 
 export const optionalInt = z.coerce.number().int().min(0).nullable().optional().or(z.literal(""));
 export const optionalUnit = z.enum(UNITS).nullable().optional().or(z.literal(""));
@@ -79,13 +85,14 @@ export async function checkTimes(
   startedAt: Date,
   durationSeconds: number,
   excludeId?: string,
+  q: Executor = db,
 ): Promise<string | null> {
   if (startedAt < EARLIEST) return "That date is too far back.";
   if (startedAt.getTime() + durationSeconds * 1000 > Date.now() + FUTURE_SLACK_MS) {
     return "That session ends in the future. Check the start time and duration.";
   }
   const key = dayKey(startedAt, tz);
-  const [row] = await db
+  const [row] = await q
     .select({ total: sql<number>`coalesce(sum(${immersionSessions.durationSeconds}), 0)::int` })
     .from(immersionSessions)
     .where(
@@ -131,14 +138,20 @@ export async function resolveLinkLabel<T extends { mediaItemId: string | null; m
   }
 }
 
-export async function applyProgress(userId: string, mediaItemId: string | null, amountDelta: number, unit: string | null) {
+export async function applyProgress(
+  userId: string,
+  mediaItemId: string | null,
+  amountDelta: number,
+  unit: string | null,
+  q: Executor = db,
+) {
   if (!mediaItemId) return;
-  const item = await db.query.mediaItems.findFirst({ where: eq(mediaItems.id, mediaItemId) });
+  const item = await q.query.mediaItems.findFirst({ where: eq(mediaItems.id, mediaItemId) });
   if (!item) return;
 
   const today = new Date().toISOString().slice(0, 10);
   const oneOff = isOneOffYouTubeVideo(item);
-  await db
+  await q
     .insert(libraryEntries)
     .values({
       userId,
@@ -150,7 +163,7 @@ export async function applyProgress(userId: string, mediaItemId: string | null, 
     })
     .onConflictDoNothing({ target: [libraryEntries.userId, libraryEntries.mediaItemId] });
 
-  const entry = await db.query.libraryEntries.findFirst({
+  const entry = await q.query.libraryEntries.findFirst({
     where: and(eq(libraryEntries.userId, userId), eq(libraryEntries.mediaItemId, mediaItemId)),
   });
   if (!entry) return;
@@ -171,7 +184,7 @@ export async function applyProgress(userId: string, mediaItemId: string | null, 
       }
     }
   }
-  await db.update(libraryEntries).set(set).where(eq(libraryEntries.id, entry.id));
+  await q.update(libraryEntries).set(set).where(eq(libraryEntries.id, entry.id));
 }
 
 /** How far apart two auto-tracked pieces of one title may be and still be one session. */
@@ -282,43 +295,50 @@ export async function stopUserTimer(
 ): Promise<ServiceResult<{ id: string | null; durationSeconds: number }>> {
   const parsed = stopTimerSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Invalid input" };
-
-  const timer = await db.query.activeTimers.findFirst({ where: eq(activeTimers.userId, userId) });
-  if (!timer) return { ok: false, error: "No running timer" };
-
-  const timed = timedSeconds(timer);
-  const durationSeconds = Math.min(DAY_SECONDS, timed, parsed.data.durationSeconds ?? timed);
-
-  if (durationSeconds >= 30) {
-    const timeError = await checkTimes(userId, tz, timer.startedAt, durationSeconds);
-    if (timeError) return { ok: false, error: timeError };
-  }
-  await db.delete(activeTimers).where(eq(activeTimers.userId, userId));
-
-  if (durationSeconds < 30) {
-    return { ok: true, data: { id: null, durationSeconds } };
-  }
-
   const amount = parsed.data.amount === "" || parsed.data.amount == null ? null : parsed.data.amount;
   const amountUnit = (parsed.data.amountUnit || null) as Unit | null;
-  const [row] = await db
-    .insert(immersionSessions)
-    .values({
-      userId,
-      mediaItemId: timer.mediaItemId,
-      mediaType: timer.mediaType,
-      label: timer.label,
-      startedAt: timer.startedAt,
-      durationSeconds,
-      amount,
-      amountUnit,
-      notes: parsed.data.notes || null,
-    })
-    .returning({ id: immersionSessions.id });
 
-  await applyProgress(userId, timer.mediaItemId, amount ?? 0, amountUnit);
-  return { ok: true, data: { id: row.id, durationSeconds } };
+  // One transaction, so a failed save leaves the timer running instead of losing it.
+  // Deleting the timer is what claims it: when two stops race (the site, the extension
+  // and MCP all call this), the second waits on the row lock, then deletes nothing.
+  try {
+    return await db.transaction(async (tx) => {
+      const [timer] = await tx.delete(activeTimers).where(eq(activeTimers.userId, userId)).returning();
+      if (!timer) return { ok: false as const, error: NO_TIMER };
+
+      const timed = timedSeconds(timer);
+      const durationSeconds = Math.min(DAY_SECONDS, timed, parsed.data.durationSeconds ?? timed);
+      if (durationSeconds < 30) return { ok: true as const, data: { id: null, durationSeconds } };
+
+      const timeError = await checkTimes(userId, tz, timer.startedAt, durationSeconds, undefined, tx);
+      if (timeError) throw new KeepTimer(timeError);
+
+      const [row] = await tx
+        .insert(immersionSessions)
+        .values({
+          userId,
+          mediaItemId: timer.mediaItemId,
+          mediaType: timer.mediaType,
+          label: timer.label,
+          startedAt: timer.startedAt,
+          durationSeconds,
+          amount,
+          amountUnit,
+          notes: parsed.data.notes || null,
+        })
+        .returning({ id: immersionSessions.id });
+
+      await applyProgress(userId, timer.mediaItemId, amount ?? 0, amountUnit, tx);
+      return { ok: true as const, data: { id: row.id, durationSeconds } };
+    });
+  } catch (err) {
+    if (err instanceof KeepTimer) return { ok: false, error: err.message };
+    throw err;
+  }
 }
+
+/** Thrown inside the stop transaction to roll back the timer's deletion with a message for the user. */
+class KeepTimer extends Error {}
 
 export async function startUserTimer(
   userId: string,
@@ -334,8 +354,9 @@ export async function startUserTimer(
   const running = await db.query.activeTimers.findFirst({ where: eq(activeTimers.userId, userId), columns: { userId: true } });
   if (running) {
     const stopped = await stopUserTimer(userId, tz, {});
-    if (!stopped.ok) return { ok: false, error: `Couldn't save the running timer: ${stopped.error}` };
-    savedPrevious = stopped.data.id !== null;
+    // NO_TIMER: another request stopped it in the meantime, so there's nothing left to save.
+    if (!stopped.ok && stopped.error !== NO_TIMER) return { ok: false, error: `Couldn't save the running timer: ${stopped.error}` };
+    savedPrevious = stopped.ok && stopped.data.id !== null;
   }
   const v = await resolveLinkLabel(userId, {
     mediaItemId: parsed.data.mediaItemId || null,
@@ -367,7 +388,7 @@ export async function pauseUserTimer(userId: string): Promise<ServiceResult> {
     .set({ pausedAt: new Date() })
     .where(and(eq(activeTimers.userId, userId), sql`${activeTimers.pausedAt} is null`))
     .returning({ userId: activeTimers.userId });
-  if (!rows.length) return { ok: false, error: "No running timer" };
+  if (!rows.length) return { ok: false, error: NO_TIMER };
   return { ok: true, data: undefined };
 }
 
