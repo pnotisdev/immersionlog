@@ -9,6 +9,7 @@ import {
   startOfWeek,
   startOfYear,
   subDays,
+  subMonths,
 } from "date-fns";
 
 const VALID_TZ_CACHE = new Set<string>(["UTC"]);
@@ -62,7 +63,7 @@ export function dayEnd(key: string, tz: string): Date {
   return new Date(new TZDate(y, m - 1, d + 1, zone).getTime());
 }
 
-export type RangePreset = "today" | "week" | "month" | "year" | "7d" | "30d" | "365d" | "all";
+export type RangePreset = "today" | "week" | "month" | "year" | "7d" | "30d" | "1m" | "3m" | "6m" | "365d" | "all";
 
 export interface DateRange {
   /** inclusive */
@@ -92,6 +93,13 @@ export function presetRange(preset: RangePreset, tz: string, now = new Date()): 
       return { from: toDate(startOfDay(subDays(n, 6))), to: toDate(addDays(startOfDay(n), 1)), label: "Last 7 days" };
     case "30d":
       return { from: toDate(startOfDay(subDays(n, 29))), to: toDate(addDays(startOfDay(n), 1)), label: "Last 30 days" };
+    // Rolling months: from the same date one, three or six months back, through today.
+    case "1m":
+      return { from: toDate(addDays(startOfDay(subMonths(n, 1)), 1)), to: toDate(addDays(startOfDay(n), 1)), label: "Past month" };
+    case "3m":
+      return { from: toDate(addDays(startOfDay(subMonths(n, 3)), 1)), to: toDate(addDays(startOfDay(n), 1)), label: "Past 3 months" };
+    case "6m":
+      return { from: toDate(addDays(startOfDay(subMonths(n, 6)), 1)), to: toDate(addDays(startOfDay(n), 1)), label: "Past 6 months" };
     case "365d":
       return { from: toDate(startOfDay(subDays(n, 364))), to: toDate(addDays(startOfDay(n), 1)), label: "Last 365 days" };
     case "all":

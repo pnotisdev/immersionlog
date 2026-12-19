@@ -17,13 +17,15 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-const PRESETS: { key: RangePreset; label: string }[] = [
-  { key: "today", label: "Day" },
-  { key: "week", label: "Week" },
-  { key: "month", label: "Month" },
-  { key: "year", label: "Year" },
-  { key: "30d", label: "30 days" },
-  { key: "all", label: "All time" },
+// Rolling windows ending today. The calendar ones (this week, month, year) still work from links.
+const PRESETS: { key: RangePreset; label: string; title: string }[] = [
+  { key: "today", label: "range::1d", title: "Today" },
+  { key: "7d", label: "range::7d", title: "Last 7 days" },
+  { key: "1m", label: "range::1m", title: "Past month" },
+  { key: "3m", label: "range::3m", title: "Past 3 months" },
+  { key: "6m", label: "range::6m", title: "Past 6 months" },
+  { key: "365d", label: "range::1y", title: "Last 365 days" },
+  { key: "all", label: "All time", title: "All time" },
 ];
 
 /**
@@ -158,8 +160,9 @@ export function RangeBar({
               key={p.key}
               href={href({ range: p.key, offset: null, from: null, to: null })}
               aria-current={preset === p.key ? "page" : undefined}
+              title={t(p.title)}
               className={cn(
-                "shrink-0 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
+                "shrink-0 rounded-md px-2.5 py-1.5 text-xs font-medium tabular-nums transition-colors",
                 preset === p.key ? "bg-accent font-medium text-accent-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
               )}
             >

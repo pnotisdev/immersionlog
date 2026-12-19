@@ -1,7 +1,7 @@
 import { addDays, addMonths, addYears } from "date-fns";
 import { dayEnd, dayKey, dayStart, presetRange, type DateRange, type RangePreset } from "./dates";
 
-const PRESETS: RangePreset[] = ["today", "week", "month", "year", "7d", "30d", "365d", "all"];
+const PRESETS: RangePreset[] = ["today", "week", "month", "year", "7d", "30d", "1m", "3m", "6m", "365d", "all"];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export interface ResolvedRange extends DateRange {
@@ -29,7 +29,12 @@ function shiftNow(preset: RangePreset, now: Date, offset: number): Date {
     case "365d":
       return addDays(now, offset * 365);
     case "month":
+    case "1m":
       return addMonths(now, offset);
+    case "3m":
+      return addMonths(now, offset * 3);
+    case "6m":
+      return addMonths(now, offset * 6);
     case "year":
       return addYears(now, offset);
     default:
@@ -145,6 +150,8 @@ export function previousRange(
   else if (range.preset === "today" && range.offset === 0) noun = "this time yesterday";
   else if (unit) noun = range.offset === 0 ? `last ${unit}` : `the ${unit} before`;
   else if (range.preset === "custom") noun = "the period before";
+  else if (range.preset === "1m") noun = "the month before";
+  else if (range.preset === "3m" || range.preset === "6m") noun = `the ${range.preset[0]} months before`;
   else noun = `the ${range.preset === "365d" ? "year" : range.preset.replace("d", " days")} before`;
   return { from, to, noun };
 }
