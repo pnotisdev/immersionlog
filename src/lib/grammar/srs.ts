@@ -72,6 +72,14 @@ export function stageGroup(stage: number): StageGroup {
   return STAGE_GROUPS.find((g) => stage >= g.from && stage <= g.to) ?? STAGE_GROUPS[STAGE_GROUPS.length - 1];
 }
 
+/**
+ * A point marked as known from study elsewhere: done, with no reviews. Reviews always set
+ * lastReviewedAt, so a burned point without one can only have been marked.
+ */
+export function isMarkedKnown(row: { burned: boolean; lastReviewedAt: Date | null }): boolean {
+  return row.burned && row.lastReviewedAt == null;
+}
+
 /** "Adept 5", "Burned", "New". */
 export function stageLabel(stage: number): string {
   const g = stageGroup(stage);

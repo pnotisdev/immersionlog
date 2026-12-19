@@ -72,6 +72,11 @@ export const study: Record<string, string> = {
   "Grammar practice": "文法の練習",
   "Adding to your reviews…": "復習に追加しています…",
   "Added to your reviews": "復習に追加しました",
+  "I already know this": "もう知っている",
+  "Learned it elsewhere: skip the lesson and the reviews": "ほかで学んだ文法：レッスンも復習も飛ばします",
+  "Marked as known. It won't come up in lessons or reviews.": "既知にしました。レッスンにも復習にも出てきません。",
+  "Marked as known": "既知にしました",
+  "{n} point marked as known. It won't come up in lessons or reviews.|{n} points marked as known. They won't come up in lessons or reviews.": "{n}項目を既知にしました。レッスンにも復習にも出てきません。",
   "These were already in your reviews.": "すでに復習に入っています。",
   "{n} new point. The first review comes round in about four hours, then the gaps grow as they stick.|{n} new points. The first review comes round in about four hours, then the gaps grow as they stick.":
     "新しい文法 {n}件。最初の復習は約4時間後です。覚えるにつれて間隔が長くなります。",

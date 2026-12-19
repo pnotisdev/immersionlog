@@ -2,10 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DECKS, deckPath, getDeck, getPoint, pointPath } from "@/lib/grammar/decks";
-import { stageGroup, stageLabel } from "@/lib/grammar/srs";
+import { isMarkedKnown, stageGroup, stageLabel } from "@/lib/grammar/srs";
 import { getGrammarProgress } from "@/lib/grammar-queries";
 import { absoluteUrl, breadcrumbs, JsonLd } from "@/lib/seo";
 import { getSession } from "@/lib/session";
+import { MarkDeckKnown } from "@/components/grammar/mark-deck-known";
 import { STAGE_COLOR } from "@/components/grammar/stage-bar";
 
 function deckTitle(level: string, pointCount?: number) {
@@ -36,8 +37,12 @@ export default async function DeckPage(props: PageProps<"/grammar/[deck]">) {
   const deck = getDeck((await props.params).deck);
   if (!deck) notFound();
   const session = await getSession();
-  const progress = session ? new Map((await getGrammarProgress(session.user.id)).map((r) => [r.pointId, r.stage])) : null;
-  const learned = progress ? deck.points.filter((p) => progress.has(p.id)).length : 0;
+  const progress = session
+    ? new Map((await getGrammarProgress(session.user.id)).map((r) => [r.pointId, { stage: r.stage, known: isMarkedKnown(r) }]))
+    : null;
+  const inReviews = progress ? deck.points.filter((p) => progress.has(p.id) && !progress.get(p.id)!.known).length : 0;
+  const known = progress ? deck.points.filter((p) => progress.get(p.id)?.known).length : 0;
+  const unlearned = deck.points.length - inReviews - known;
   const title = deckTitle(deck.level);
   const path = deckPath(deck);
 
@@ -81,11 +86,16 @@ export default async function DeckPage(props: PageProps<"/grammar/[deck]">) {
           {session ? (
             <>
               <span className="text-muted-foreground">
-                {learned} of {deck.points.length} in your reviews.{" "}
+                {inReviews} of {deck.points.length} in your reviews{known > 0 ? `, ${known} marked as known` : ""}.{" "}
               </span>
               <Link href="/grammar" className="text-primary hover:underline">
                 Go to your grammar reviews
               </Link>
+              {unlearned > 0 && (
+                <span className="mt-2 block">
+                  <MarkDeckKnown deckId={deck.id} level={deck.level} remaining={unlearned} />
+                </span>
+              )}
             </>
           ) : (
             <>
@@ -104,7 +114,8 @@ export default async function DeckPage(props: PageProps<"/grammar/[deck]">) {
           <ol className="grid border-t border-border">
             {section.pointIds.map((id) => {
               const p = getPoint(id)!;
-              const stage = progress?.get(p.id);
+              const mine = progress?.get(p.id);
+              const stage = mine?.stage;
               return (
                 <li key={p.id} className="border-b border-border">
                   <Link href={pointPath(p)} className="group flex items-baseline gap-4 py-3">
@@ -118,7 +129,7 @@ export default async function DeckPage(props: PageProps<"/grammar/[deck]">) {
                     {stage !== undefined && (
                       <span className="flex shrink-0 items-center gap-1.5 text-micro text-dim">
                         <span className="size-2 rounded-full" style={{ background: STAGE_COLOR[stageGroup(stage).id] }} aria-hidden />
-                        {stageLabel(stage)}
+                        {mine?.known ? "Known" : stageLabel(stage)}
                       </span>
                     )}
                   </Link>

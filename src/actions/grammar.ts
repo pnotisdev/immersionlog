@@ -5,7 +5,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { grammarProgress, grammarReviews, grammarSettings, type GrammarProgressSnapshot } from "@/db/schema";
 import { checkAnswer, checkBuild } from "@/lib/grammar/check";
-import { getPoint } from "@/lib/grammar/decks";
+import { getDeck, getPoint } from "@/lib/grammar/decks";
 import { GRAMMAR_LIMITS, UNDO_WINDOW_MS } from "@/lib/grammar/settings";
 import { BURNED_STAGE, FIRST_STAGE, lessonSentences, nextReviewAt, nextStage } from "@/lib/grammar/srs";
 import { countUnlockedToday, getGrammarSettings, getPointProgress } from "@/lib/grammar-queries";
@@ -81,6 +81,30 @@ export async function unlockPoints(pointIds: string[]): Promise<ActionResult<{ u
     .returning({ pointId: grammarProgress.pointId });
 
   return { ok: true, data: { unlocked: rows.map((r) => r.pointId) } };
+}
+
+const knownSchema = z.union([
+  z.object({ pointIds: z.array(pointId).min(1).max(500) }),
+  z.object({ deckId: z.string().max(40).refine((id) => !!getDeck(id), "Unknown deck") }),
+]);
+
+/**
+ * For grammar learned elsewhere: the points go straight to burned, with no lessons and no
+ * reviews, and don't use up the daily new-point limit. Points already in the reviews keep
+ * their place. Reset or "Review it after all" undoes it.
+ */
+export async function markPointsKnown(input: z.input<typeof knownSchema>): Promise<ActionResult<{ marked: number }>> {
+  const user = await requireUser();
+  const parsed = knownSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
+  const ids = "deckId" in parsed.data ? getDeck(parsed.data.deckId)!.points.map((p) => p.id) : [...new Set(parsed.data.pointIds)];
+  const now = new Date();
+  const rows = await db
+    .insert(grammarProgress)
+    .values(ids.map((id) => ({ userId: user.id, pointId: id, stage: BURNED_STAGE, burned: true, nextReviewAt: null, lastReviewedAt: null, unlockedAt: now })))
+    .onConflictDoNothing()
+    .returning({ pointId: grammarProgress.pointId });
+  return { ok: true, data: { marked: rows.length } };
 }
 
 const reviewSchema = z.object({

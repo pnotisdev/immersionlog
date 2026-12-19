@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, count, eq, gte, isNotNull, lt, lte, sql } from "drizzle-orm";
+import { and, asc, count, eq, gte, isNotNull, lt, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { grammarProgress, grammarReviews, grammarSettings } from "@/db/schema";
 import { dayKey, dayStart } from "./dates";
@@ -34,12 +34,21 @@ export async function getPointProgress(userId: string, pointId: string): Promise
   });
 }
 
-/** Points learned since midnight in the user's timezone: what the daily new-point limit counts. */
+/**
+ * Points learned since midnight in the user's timezone: what the daily new-point limit counts.
+ * Points marked as known (burned without a review) don't count: nothing was learned here.
+ */
 export async function countUnlockedToday(userId: string, tz: string, now = new Date()): Promise<number> {
   const [row] = await db
     .select({ n: count() })
     .from(grammarProgress)
-    .where(and(eq(grammarProgress.userId, userId), gte(grammarProgress.unlockedAt, dayStart(dayKey(now, tz), tz))));
+    .where(
+      and(
+        eq(grammarProgress.userId, userId),
+        gte(grammarProgress.unlockedAt, dayStart(dayKey(now, tz), tz)),
+        or(eq(grammarProgress.burned, false), isNotNull(grammarProgress.lastReviewedAt)),
+      ),
+    );
   return row?.n ?? 0;
 }
 

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { toast } from "sonner";
-import { unlockPoints } from "@/actions/grammar";
+import { markPointsKnown, unlockPoints } from "@/actions/grammar";
 import { useT } from "@/lib/i18n/client";
 import { checkAnswer, displayAnswer } from "@/lib/grammar/check";
 import { pointPath } from "@/lib/grammar/paths";
@@ -27,17 +27,21 @@ interface QuizItem {
   sentence: GrammarSentence;
 }
 
-type Stage = { kind: "lesson"; index: number } | { kind: "quiz" } | { kind: "saving" } | { kind: "done"; added: number };
+type Stage = { kind: "lesson"; index: number } | { kind: "quiz" } | { kind: "saving" } | { kind: "done"; added: number; known: number };
 
 /**
  * A batch of new points: read each lesson, then answer one sentence per point. A miss
  * sends that point to the back of the quiz with another sentence; once every point has
  * been answered right, they all enter the review schedule together.
  */
-export function LearnSession({ lessons, showFurigana, moreAfter, moreHref = "/grammar/learn" }: { lessons: Lesson[]; showFurigana: boolean; moreAfter: boolean; moreHref?: string }) {
+export function LearnSession({ lessons: allLessons, showFurigana, moreAfter, moreHref = "/grammar/learn" }: { lessons: Lesson[]; showFurigana: boolean; moreAfter: boolean; moreHref?: string }) {
   const t = useT();
   const [stage, setStage] = useState<Stage>({ kind: "lesson", index: 0 });
   const [furigana, setFurigana] = useState(showFurigana);
+  // Points marked as known along the way: they leave the batch and skip the quiz.
+  const [known, setKnown] = useState<string[]>([]);
+  const [marking, setMarking] = useState(false);
+  const lessons = allLessons.filter((l) => !known.includes(l.point.id));
 
   async function finish() {
     setStage({ kind: "saving" });
@@ -47,23 +51,42 @@ export function LearnSession({ lessons, showFurigana, moreAfter, moreHref = "/gr
       setStage({ kind: "quiz" });
       return;
     }
-    setStage({ kind: "done", added: res.data.unlocked.length });
+    setStage({ kind: "done", added: res.data.unlocked.length, known: known.length });
+  }
+
+  async function markKnown(index: number) {
+    const id = lessons[index].point.id;
+    setMarking(true);
+    const res = await markPointsKnown({ pointIds: [id] });
+    setMarking(false);
+    if (!res.ok) {
+      toast.error(t(res.error));
+      return;
+    }
+    toast.success(t("Marked as known. It won't come up in lessons or reviews."));
+    const left = lessons.length - 1;
+    setKnown((k) => [...k, id]);
+    if (left === 0) setStage({ kind: "done", added: 0, known: known.length + 1 });
+    else if (index >= left) setStage({ kind: "quiz" });
+    // Otherwise the same index is now the next lesson.
   }
 
   if (stage.kind === "done" || stage.kind === "saving") {
     return (
       <div className="mx-auto grid max-w-2xl gap-4">
-        <h1 className="text-h1 font-semibold">{stage.kind === "saving" ? t("Adding to your reviews…") : t("Added to your reviews")}</h1>
+        <h1 className="text-h1 font-semibold">
+          {stage.kind === "saving" ? t("Adding to your reviews…") : lessons.length === 0 ? t("Marked as known") : t("Added to your reviews")}
+        </h1>
         {stage.kind === "done" && (
           <>
             <p className="text-sm text-muted-foreground">
-              {stage.added === 0 ? t("These were already in your reviews.") : t("{n} new point. The first review comes round in about four hours, then the gaps grow as they stick.|{n} new points. The first review comes round in about four hours, then the gaps grow as they stick.", { n: stage.added })}
+              {lessons.length === 0 ? t("{n} point marked as known. It won't come up in lessons or reviews.|{n} points marked as known. They won't come up in lessons or reviews.", { n: stage.known }) : stage.added === 0 ? t("These were already in your reviews.") : t("{n} new point. The first review comes round in about four hours, then the gaps grow as they stick.|{n} new points. The first review comes round in about four hours, then the gaps grow as they stick.", { n: stage.added })}
             </p>
             <div className="flex flex-wrap gap-2">
               <Button nativeButton={false} render={<Link href="/grammar" />}>
                 {t("Back to Grammar")}
               </Button>
-              {moreAfter && (
+              {(moreAfter || stage.known > 0) && (
                 <Button variant="outline" nativeButton={false} render={<Link href={moreHref} prefetch={false} />}>
                   {t("Learn more")}
                 </Button>
@@ -95,6 +118,8 @@ export function LearnSession({ lessons, showFurigana, moreAfter, moreHref = "/gr
       toggles={toggles}
       onBack={index > 0 ? () => setStage({ kind: "lesson", index: index - 1 }) : undefined}
       onNext={() => setStage(last ? { kind: "quiz" } : { kind: "lesson", index: index + 1 })}
+      onKnown={() => markKnown(index)}
+      marking={marking}
       nextLabel={last ? t("Start the quiz") : t("Next point")}
     />
   );
@@ -108,6 +133,8 @@ function LessonView({
   onBack,
   onNext,
   nextLabel,
+  onKnown,
+  marking,
 }: {
   lesson: Lesson;
   position: string;
@@ -116,6 +143,8 @@ function LessonView({
   onBack?: () => void;
   onNext: () => void;
   nextLabel: string;
+  onKnown: () => void;
+  marking: boolean;
 }) {
   const t = useT();
   const { point } = lesson;
@@ -174,6 +203,9 @@ function LessonView({
         )}
         <Button ref={nextRef} size="lg" onClick={onNext}>
           {t(nextLabel)} <ArrowRight />
+        </Button>
+        <Button variant="ghost" onClick={onKnown} disabled={marking} title={t("Learned it elsewhere: skip the lesson and the reviews")}>
+          {t("I already know this")}
         </Button>
         <Link href={pointPath(point)} target="_blank" className="ml-auto text-meta text-dim hover:text-foreground">
           {t("Full page")}

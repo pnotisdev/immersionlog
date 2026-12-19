@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 import { formatDueIn } from "@/lib/format";
 import { CONTRAST_GROUPS } from "@/lib/grammar/contrasts";
 import { deckPath, getDeck, getPoint, pointPath } from "@/lib/grammar/decks";
+import { isMarkedKnown } from "@/lib/grammar/srs";
 import type { GrammarPoint } from "@/lib/grammar/types";
 import { LESSONS, lessonPath } from "@/lib/grammar-guide";
 import { getPointProgress } from "@/lib/grammar-queries";
@@ -169,7 +170,11 @@ export default async function PointPage(props: Props) {
               pointId={point.id}
               progress={
                 row
-                  ? { stage: row.stage, due: row.nextReviewAt ? `next review ${formatDueIn(row.nextReviewAt, now)}` : "burned: no more reviews" }
+                  ? {
+                      stage: row.stage,
+                      due: row.nextReviewAt ? `next review ${formatDueIn(row.nextReviewAt, now)}` : "burned: no more reviews",
+                      known: isMarkedKnown(row),
+                    }
                   : null
               }
             />
