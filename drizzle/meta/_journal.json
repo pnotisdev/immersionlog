@@ -204,6 +204,20 @@
       "when": 1797700000000,
       "tag": "0028_vrchat_media_type",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797800000000,
+      "tag": "0029_listening",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797900000000,
+      "tag": "0030_vocabulary_readings",
+      "breakpoints": true
     }
   ]
 }

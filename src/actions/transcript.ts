@@ -7,6 +7,7 @@ import { db } from "@/db";
 import { mediaItems } from "@/db/schema";
 import { importRateLimit } from "@/lib/import-rate-limit";
 import { isOthersManualItem } from "@/lib/item-access";
+import { indexVocabulary } from "@/lib/listening-store";
 import { requireUser } from "@/lib/session";
 import type { TranscriptAnalysis } from "@/lib/sources/types";
 import { mediaPath, titlePath } from "@/lib/titles";
@@ -55,6 +56,7 @@ export async function analyzeMediaTranscript(
     const fetched = await fetchYouTubeCaptionsBestEffort(item.sourceId, durationSeconds);
     if (!fetched.ok) return { ok: false, error: fetched.reason };
     analysis = fetched.analysis;
+    await indexVocabulary(item.id, fetched.raw);
   } else {
     const raw = parsed.data.rawTranscript?.trim() ?? "";
     if (raw.length < 15) {

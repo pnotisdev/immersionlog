@@ -9,7 +9,8 @@ const isDev = process.env.NODE_ENV !== "production";
  * force every page dynamic), but no third-party script can be pulled in. Images may come
  * from any https host (covers are hot-linked from many sources and arbitrary YouTube/
  * store thumbnails). connect-src allows ws:/wss: for the texthooker, which talks to a
- * WebSocket on the user's own machine (LunaTranslator, Textractor, or a custom URL).
+ * WebSocket on the user's own machine (LunaTranslator, Textractor, or a custom URL),
+ * and any local port for AnkiConnect, whose port is configurable.
  * Dev additionally needs eval for React Refresh.
  */
 const CONTENT_SECURITY_POLICY = [
@@ -18,7 +19,7 @@ const CONTENT_SECURITY_POLICY = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
-  "connect-src 'self' ws: wss: http://127.0.0.1:8765 http://localhost:8765",
+  "connect-src 'self' ws: wss: http://127.0.0.1:* http://localhost:*",
   "media-src 'self' blob:",
   "worker-src 'self' blob:",
   "manifest-src 'self'",

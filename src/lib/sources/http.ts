@@ -10,7 +10,7 @@ import { FETCH_TIMEOUT_MS, ImportError } from "./types";
  * site. There is intentionally no "fetch any URL" path.
  */
 
-export type ExpectedBody = "html" | "xml" | "json";
+export type ExpectedBody = "html" | "xml" | "json" | "subtitles";
 
 export interface SafeFetchOptions {
   /** Exact hostnames this request (and every redirect hop) may reach. */
@@ -35,12 +35,14 @@ const ACCEPT_HEADER: Record<ExpectedBody, string> = {
   html: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5",
   xml: "application/rss+xml,application/atom+xml,application/xml,text/xml;q=0.9,*/*;q=0.5",
   json: "application/json",
+  subtitles: "text/vtt,text/plain,application/x-subrip",
 };
 
 const CONTENT_TYPE_OK: Record<ExpectedBody, RegExp> = {
   html: /text\/html|application\/xhtml\+xml/i,
   xml: /xml/i,
   json: /json/i,
+  subtitles: /^(?:text\/(?:vtt|plain)|application\/x-subrip)(?:;|$)/i,
 };
 
 export function userAgent(): string {

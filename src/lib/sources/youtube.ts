@@ -137,12 +137,14 @@ interface ApiVideo {
   snippet?: {
     title?: string;
     description?: string;
+    defaultAudioLanguage?: string;
+    liveBroadcastContent?: string;
     channelTitle?: string;
     channelId?: string;
     publishedAt?: string;
     thumbnails?: Partial<Record<"default" | "medium" | "high" | "standard" | "maxres", Thumb>>;
   };
-  contentDetails?: { duration?: string };
+  contentDetails?: { duration?: string; caption?: string };
 }
 
 interface ApiPlaylist {
@@ -162,7 +164,8 @@ export function fromApi(v: ApiVideo, parsed: ParsedImportUrl, hintType?: MediaTy
   const title = sn.title?.trim();
   if (!title) throw new ImportError("no_title", parsed.sourceId);
   const t = sn.thumbnails ?? {};
-  const lengthSeconds = parseYouTubeDuration(v.contentDetails?.duration);
+  const live = sn.liveBroadcastContent === "live" || sn.liveBroadcastContent === "upcoming";
+  const lengthSeconds = live ? null : parseYouTubeDuration(v.contentDetails?.duration);
 
   const details: Record<string, string> = {};
   if (sn.channelTitle) details.Channel = sn.channelTitle;
@@ -189,6 +192,9 @@ export function fromApi(v: ApiVideo, parsed: ParsedImportUrl, hintType?: MediaTy
         ...(sn.channelTitle ? { channel: sn.channelTitle } : {}),
         ...(sn.channelId ? { channelId: sn.channelId } : {}),
         ...(lengthSeconds ? { lengthSeconds } : {}),
+        ...(sn.defaultAudioLanguage ? { audioLanguage: sn.defaultAudioLanguage } : {}),
+        ...(v.contentDetails?.caption ? { hasCaptions: v.contentDetails.caption === "true" } : {}),
+        ...(sn.liveBroadcastContent ? { broadcast: sn.liveBroadcastContent } : {}),
       },
     },
     warnings: [],
@@ -399,6 +405,11 @@ export async function searchYouTube(q: string): Promise<SearchResponse> {
     .filter((id): id is string => Boolean(id && VIDEO_ID.test(id)));
   if (ids.length === 0) return { results: [] };
 
+  return { results: await fetchVideoBatch(ids, key) };
+}
+
+export async function fetchVideoBatch(ids: string[], key: string): Promise<SearchResult[]> {
+  if (!ids.length || ids.length > 50 || !ids.every(id => VIDEO_ID.test(id))) throw new Error("Invalid video batch");
   const videosUrl = new URL("https://www.googleapis.com/youtube/v3/videos");
   videosUrl.searchParams.set("part", "snippet,contentDetails");
   videosUrl.searchParams.set("id", ids.join(","));
@@ -414,7 +425,7 @@ export async function searchYouTube(q: string): Promise<SearchResponse> {
       /* skip items without usable title */
     }
   }
-  return { results };
+  return results;
 }
 
 export async function getYouTube(sourceId: string, hintType?: MediaType): Promise<SearchResult | null> {

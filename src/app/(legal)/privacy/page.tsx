@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 export const metadata = { title: "Privacy Policy", alternates: { canonical: "/privacy" } };
 
 // Exported so sitemap.ts can report an accurate <lastmod> without duplicating the date.
-export const LAST_UPDATED = "2026-09-16";
+export const LAST_UPDATED = "2026-12-18";
 
 export default function PrivacyPage() {
   return (
@@ -25,6 +25,12 @@ export default function PrivacyPage() {
           <li>
             Behavioral data you create by using the app: immersion sessions (what, when, for how long), library
             entries and progress, goals, session notes, follows, kudos, and club memberships/picks/votes.
+          </li>
+          <li>
+            When you use playback tracking, we receive played intervals, speed, subtitle status, duration and lookup counts.
+            Japanese captions and submitted transcripts are processed into statistics. We store word counts and grammar matches
+            without the full transcript. Playback details, word history and saved vocabulary lists are private.
+            Title-level analysis and aggregate vocabulary from Japanese YouTube captions can be used for shared title pages and recommendations.
           </li>
           <li>Basic technical data needed to keep you signed in and rate-limit abuse (session tokens, IP address).</li>
         </ul>

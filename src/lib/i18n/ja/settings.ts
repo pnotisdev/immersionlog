@@ -89,10 +89,10 @@ export const settings: Record<string, string> = {
   "Milestones CSV": "節目の CSV",
 
   // --- Browser extension -----------------------------------------------------------------------------
-  "Browser extension (v2.2)": "ブラウザ拡張機能（v2.2）",
+  "Browser extension (v2.3)": "ブラウザ拡張機能（v2.3）",
   "Auto-tracks active playback and reading (with idle pause, character/page counts, and Yomitan lookups) on YouTube, Netflix, Crunchyroll, asbplayer, Ttsu Reader, Syosetu, Kakuyomu, MangaDex, and local Mokuro pages — plus one-click manual timer controls. On YouTube, only videos in Japanese are logged.":
     "YouTube、Netflix、Crunchyroll、asbplayer、Ttsu Reader、小説家になろう、カクヨム、MangaDex、手元の Mokuro ページで、見た時間・読んだ時間を自動で記録します。離席中は止まり、文字数やページ数、Yomitan の辞書引きも数えます。タイマーの操作もワンクリックです。YouTube では日本語の動画だけを記録します。",
-  "Download extension v2.2 (.zip)": "拡張機能 v2.2 をダウンロード（.zip）",
+  "Download extension v2.3 (.zip)": "拡張機能 v2.3 をダウンロード（.zip）",
   "· Chrome/Edge/Brave: unzip, then Load unpacked in chrome://extensions with Developer mode on. Firefox: Load Temporary Add-on in about:debugging, or sign it once for a permanent install (see README in the zip).":
     "・Chrome/Edge/Brave：展開し、chrome://extensions でデベロッパーモードをオンにして「パッケージ化されていない拡張機能を読み込む」。Firefox：about:debugging の「一時的なアドオンを読み込む」、または一度署名すると常に使えます（zip 内の README を参照）。",
   "Disconnect every browser extension from your account? You'd need a new key to connect again.": "すべてのブラウザ拡張機能の接続を解除しますか？ もう一度つなぐには新しいキーが必要です。",
@@ -133,8 +133,10 @@ export const settings: Record<string, string> = {
   "Read-only": "読み取りのみ",
   "logs time": "時間の記録",
   "edits lists": "リストの編集",
+  "edits word lists": "単語リストの編集",
   "connected {x} · last used {x2}": "{x}に接続・最終利用 {x2}",
   "To let an app create and edit your lists, disconnect it here and connect it again.": "アプリからリストを作成・編集できるようにするには、ここで接続を解除して、もう一度接続してください。",
+  "To let an app see and edit your word lists, disconnect it here and connect it again.": "アプリから単語リストを確認・編集できるようにするには、ここで接続を解除して、もう一度接続してください。",
   Disconnect: "接続を解除",
   "No apps connected.": "接続中のアプリはありません。",
 

@@ -24,8 +24,8 @@ const TONE_BADGE = {
 
 const DURATION_SOURCE_LABEL: Record<NonNullable<TrackerLinkPreview["durationSource"]>, string> = {
   api: "Video",
+  player: "Player",
   jiten: "Jiten",
-  transcript: "Captions",
   metadata: "Length",
 };
 
@@ -76,7 +76,7 @@ export function LinkPreviewStrip({
       : null;
   const band = difficulty != null ? jlptBandForDifficulty(difficulty) : null;
 
-  const detectedSeconds = preview.durationSeconds ?? inlineAnalysis?.speechSeconds ?? null;
+  const detectedSeconds = preview.durationSeconds;
   const speechSpeed = inlineAnalysis?.speechSpeed ?? preview.speechSpeed;
   const charCount = inlineAnalysis?.characterCount ?? preview.characterCount;
   const kanjiCount = inlineAnalysis?.uniqueKanji ?? preview.uniqueKanji;

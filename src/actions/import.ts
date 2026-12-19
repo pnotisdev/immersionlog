@@ -8,6 +8,7 @@ import { ENTRY_STATUSES, MEDIA_TYPES, type MediaSource, type MediaType, mediaIte
 import { importRateLimit, jitenRateLimit } from "@/lib/import-rate-limit";
 import { isOthersManualItem } from "@/lib/item-access";
 import { findJitenMatch, findJitenYouTubeChannelFallback } from "@/lib/jiten-catalog";
+import { playerRuntime } from "@/lib/listening-store";
 import { MEDIA_TYPE_META } from "@/lib/media";
 import { applyJitenLink, ensureEntry, removeJitenLink, upsertExternalItem } from "@/lib/media-upsert";
 import { getT } from "@/lib/i18n/server";
@@ -43,7 +44,7 @@ export interface TrackerLinkPreview {
   coverUrl: string | null;
   channel: string | null;
   durationSeconds: number | null;
-  durationSource: "api" | "jiten" | "transcript" | "metadata" | null;
+  durationSource: "api" | "player" | "jiten" | "metadata" | null;
   difficulty: number | null;
   difficultySource: "jiten" | "jiten_channel" | "transcript" | null;
   speechSpeed: number | null;
@@ -60,8 +61,8 @@ const posDuration = (v: unknown): number | null =>
 
 /**
  * Lightweight, read-only link inspection for the tracker bar: detects media type, title,
- * channel, video/episode duration (from upstream API, Jiten runtimeSeconds, saved
- * transcript speechSeconds, or episodeMinutes), Jiten difficulty/mora speed (including
+ * channel, video/episode duration (from upstream API, saved player duration, Jiten runtimeSeconds,
+ * or episodeMinutes), Jiten difficulty/mora speed (including
  * YouTube channel fallback), and any saved transcript analysis — without writing to DB.
  */
 export async function inspectTrackerLink(rawUrl: string, hintType?: MediaType): Promise<ActionResult<TrackerLinkPreview>> {
@@ -130,21 +131,23 @@ export async function inspectTrackerLink(rawUrl: string, hintType?: MediaType): 
   let durationSeconds: number | null = null;
   let durationSource: TrackerLinkPreview["durationSource"] = null;
 
-  const apiSec = posDuration(md.lengthSeconds);
+  const live = md.broadcast === "live" || md.broadcast === "upcoming";
+  const apiSec = live ? null : posDuration(md.lengthSeconds);
+  const playerSec = existing && !live && !apiSec && source==="youtube" && /^[\w-]{11}$/.test(sourceId)
+    ? posDuration(await playerRuntime(user.id, existing.id)) : null;
   const jitenSec = !jiten?.channelBaseline ? posDuration(jiten?.runtimeSeconds) : null;
-  const txSec = posDuration(transcript?.speechSeconds);
   const metaMin = posDuration(typeof md.lengthMinutes === "number" ? md.lengthMinutes * 60 : typeof md.episodeMinutes === "number" ? md.episodeMinutes * 60 : null);
 
   if (apiSec) {
     durationSeconds = apiSec;
     durationSource = "api";
-  } else if (jitenSec) {
+  } else if (playerSec) {
+    durationSeconds = playerSec;
+    durationSource = "player";
+  } else if (!live && jitenSec) {
     durationSeconds = jitenSec;
     durationSource = "jiten";
-  } else if (txSec) {
-    durationSeconds = txSec;
-    durationSource = "transcript";
-  } else if (metaMin) {
+  } else if (!live && metaMin) {
     durationSeconds = metaMin;
     durationSource = "metadata";
   }

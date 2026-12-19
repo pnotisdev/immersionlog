@@ -6,6 +6,7 @@ const IMG = "https://image.tmdb.org/t/p/w342";
 const BACKDROP = "https://image.tmdb.org/t/p/w1280";
 
 interface TmdbMovie {
+  runtime?: number | null;
   id: number;
   title: string;
   original_title: string;
@@ -54,7 +55,7 @@ export function tmdbToResult(r: TmdbMovie | TmdbTv, kind: "movie" | "series", me
     externalUrl: `https://www.themoviedb.org/${isMovie ? "movie" : "tv"}/${r.id}`,
     totalAmount: null,
     totalUnit: null,
-    metadata: { originalLanguage: r.original_language },
+    metadata: { originalLanguage: r.original_language, ...(isMovie && m.runtime && m.runtime > 0 ? {lengthMinutes:m.runtime} : {}) },
   };
 }
 
@@ -88,4 +89,19 @@ export async function searchTmdb(kind: "movie" | "series", q: string): Promise<S
 
   const results: SearchResult[] = json.results.slice(0, 12).map((r) => tmdbToResult(r, kind));
   return { results };
+}
+
+export async function tmdbSeason(id: string, season: number) {
+  const key = process.env.TMDB_API_KEY;
+  if (!key || !/^tv:\d{1,9}$/.test(id) || !Number.isInteger(season) || season < 0 || season > 999) return [];
+  const url = new URL(`${API}/tv/${id.slice(3)}/season/${season}`);
+  url.searchParams.set("api_key", key);
+  const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+  if (!res.ok) return [];
+  const data = (await res.json()) as { episodes?: { episode_number: number; runtime: number | null; name: string }[] };
+  return (data.episodes ?? []).flatMap((ep) =>
+    ep.runtime && ep.runtime > 0 && ep.runtime <= 1440
+      ? [{ title: `S${season} E${ep.episode_number} · ${ep.name}`.slice(0, 200), seconds: ep.runtime * 60 }]
+      : [],
+  );
 }

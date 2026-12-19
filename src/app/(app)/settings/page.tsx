@@ -20,6 +20,7 @@ import { BulkImportDialog } from "@/components/library/bulk-import-dialog";
 import { countExtensionKeys } from "@/lib/extension-keys";
 import { listGrants, mcpResource } from "@/lib/oauth";
 import { PageHeader, SectionHeader } from "@/components/layout/page-header";
+import { dayKey } from "@/lib/dates";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getT())("Settings") };
@@ -27,6 +28,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function SettingsPage() {
   const user = await requireUser();
+  const tz = user.timezone ?? "UTC";
   const t = await getT();
   // profileLinks (and, defensively, bio) aren't part of better-auth's session shape —
   // only additionalFields are — so they're read straight from the row.
@@ -91,13 +93,14 @@ export default async function SettingsPage() {
       </section>
 
       <section id="extension" className="mt-10 max-w-xl scroll-mt-24">
-        <SectionHeader title={t("Browser extension (v2.2)")} />
+        <SectionHeader title={t("Browser extension (v2.3)")} />
+        <p className="mb-3 text-sm text-muted-foreground">{t("Video tracking sends played ranges, playback speed, subtitle status and available Japanese YouTube captions for your listening report.")}</p>
         <p className="mb-3 text-sm text-muted-foreground">
           {t("Auto-tracks active playback and reading (with idle pause, character/page counts, and Yomitan lookups) on YouTube, Netflix, Crunchyroll, asbplayer, Ttsu Reader, Syosetu, Kakuyomu, MangaDex, and local Mokuro pages — plus one-click manual timer controls. On YouTube, only videos in Japanese are logged.")}
         </p>
         <p className="mb-3 text-sm">
           <a href="/downloads/immersionlog-extension.zip" download className="font-medium text-primary underline underline-offset-4">
-            {t("Download extension v2.2 (.zip)")}
+            {t("Download extension v2.3 (.zip)")}
           </a>{" "}
           <span className="text-muted-foreground">
             {t("· Chrome/Edge/Brave: unzip, then Load unpacked in chrome://extensions with Developer mode on. Firefox: Load Temporary Add-on in about:debugging, or sign it once for a permanent install (see README in the zip).")}
@@ -126,7 +129,7 @@ export default async function SettingsPage() {
         </p>
         <ConnectedApps
           mcpUrl={mcpResource()}
-          apps={grants.map((g) => ({ id: g.id, clientName: g.clientName, scopes: g.scope.split(" "), createdAt: g.createdAt.toISOString(), lastUsedAt: g.lastUsedAt.toISOString() }))}
+          apps={grants.map((g) => ({ id: g.id, clientName: g.clientName, scopes: g.scope.split(" "), createdAt: dayKey(g.createdAt, tz), lastUsedAt: dayKey(g.lastUsedAt, tz) }))}
         />
       </section>
 

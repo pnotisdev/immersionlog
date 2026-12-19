@@ -16,6 +16,7 @@ import {
   fetchAnkiSnapshot,
 } from "@/lib/ankiconnect";
 import { formatNumber } from "@/lib/format";
+import { ankiErrorText } from "./anki-error";
 import { Panel } from "@/components/layout/panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -96,7 +97,7 @@ export function AnkiConnectCard({ variant = "full" }: { variant?: "full" | "comp
       }
     } catch (err) {
       setSnapshot(null);
-      setError(err instanceof Error ? err.message : t("Could not connect to AnkiConnect."));
+      setError(ankiErrorText(err, t));
     } finally {
       setLoading(false);
     }
@@ -115,7 +116,7 @@ export function AnkiConnectCard({ variant = "full" }: { variant?: "full" | "comp
       .catch((err) => {
         if (cancelled) return;
         setSnapshot(null);
-        setError(err instanceof Error ? err.message : t("Could not connect to AnkiConnect."));
+        setError(ankiErrorText(err, t));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -141,16 +142,17 @@ export function AnkiConnectCard({ variant = "full" }: { variant?: "full" | "comp
 
   const today = localDayKey();
   const alreadySyncedSeconds = prefs.lastSyncedDay === today ? (prefs.lastSyncedSeconds ?? 0) : 0;
-  const unsyncedSeconds = snapshot ? Math.max(0, snapshot.studySecondsToday - alreadySyncedSeconds) : 0;
+  const studySeconds = snapshot?.studySecondsToday ?? null;
+  const unsyncedSeconds = studySeconds != null ? Math.max(0, studySeconds - alreadySyncedSeconds) : 0;
   const secondsToLog =
-    snapshot && snapshot.studySecondsToday > 0
+    studySeconds != null && studySeconds > 0
       ? unsyncedSeconds > 0
         ? Math.max(60, unsyncedSeconds)
-        : Math.max(60, snapshot.studySecondsToday)
+        : Math.max(60, studySeconds)
       : 0;
 
   function logToday() {
-    if (!snapshot || secondsToLog < 30) return;
+    if (!snapshot || studySeconds == null || secondsToLog < 30) return;
     startLogging(async () => {
       const res = await createSession({
         mediaType: "other_reading",
@@ -170,7 +172,7 @@ export function AnkiConnectCard({ variant = "full" }: { variant?: "full" | "comp
       const next: AnkiPrefs = {
         ...prefs,
         lastSyncedDay: today,
-        lastSyncedSeconds: snapshot.studySecondsToday,
+        lastSyncedSeconds: studySeconds,
       };
       setPrefs(next);
       writePrefs(next);
@@ -231,7 +233,7 @@ export function AnkiConnectCard({ variant = "full" }: { variant?: "full" | "comp
           </div>
         </div>
         <div className="flex items-center gap-2">
-          {snapshot && snapshot.studySecondsToday >= 30 && (
+          {snapshot && studySeconds != null && studySeconds >= 30 && (
             <Button type="button" size="sm" onClick={logToday} disabled={logging}>
               <Sparkles className="size-3.5" />
               {unsyncedSeconds > 0 && alreadySyncedSeconds > 0 ? t("Log +{time}", { time: t.duration(secondsToLog) }) : alreadySyncedSeconds > 0 ? t("Already logged ({time})", { time: t.duration(alreadySyncedSeconds) }) : t("Log {time} today", { time: t.duration(secondsToLog) })}
@@ -291,10 +293,15 @@ export function AnkiConnectCard({ variant = "full" }: { variant?: "full" | "comp
         <div className="grid gap-5">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <Metric label={t("Reviewed today")} value={formatNumber(snapshot.reviewedToday)} />
-            <Metric label={t("Study time today")} value={t.duration(snapshot.studySecondsToday)} />
+            <Metric label={t("Study time today")} value={studySeconds == null ? "—" : t.duration(studySeconds)} />
             <Metric label={t("Due now")} value={formatNumber(snapshot.dueCards)} />
             <Metric label={t("Mature (21d+)")} value={formatNumber(snapshot.matureCards)} />
           </div>
+          {studySeconds == null && (
+            <p className="text-xs text-muted-foreground">
+              {t("Anki's review times couldn't be read, so study time isn't shown or logged. Try Refresh.")}
+            </p>
+          )}
 
           {snapshot.recentDays.length > 0 && (
             <div className="grid gap-2">
@@ -338,7 +345,7 @@ export function AnkiConnectCard({ variant = "full" }: { variant?: "full" | "comp
             className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
           >
             <ChevronDown className={`size-3.5 transition-transform ${showSetup ? "rotate-180" : ""}`} />
-            {t("Setup AnkiConnect (2 steps)")}
+            {t("Setup AnkiConnect (3 steps)")}
           </button>
           {showSetup && (
             <div className="mt-3 grid gap-2 text-xs leading-relaxed text-muted-foreground">
@@ -368,6 +375,12 @@ export function AnkiConnectCard({ variant = "full" }: { variant?: "full" | "comp
                   {copied ? t("Copied") : t("Copy")}
                 </Button>
               </div>
+              <p>
+                {rich(
+                  t("3. In Chrome, choose <b>Allow</b> when this site asks to access apps on your device. If you blocked it, click the icon left of the address bar, open <b>Site settings</b> and set <b>Local network access</b> to Allow."),
+                  { b: (c) => <strong>{c}</strong> },
+                )}
+              </p>
             </div>
           )}
         </div>

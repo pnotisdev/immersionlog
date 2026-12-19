@@ -15,7 +15,10 @@ const NON_SPEECH_CUES = /\[(?:音楽|拍手|笑|歓声|BGM|効果音|music|appla
 const JP_CHAR_RE = /[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FFF\u3400-\u4DBF々ー]/g;
 const KANJI_CHAR_RE = /[\u4E00-\u9FFF\u3400-\u4DBF]/g;
 
+export type Cue = [start: number, end: number, text: string];
+
 export interface ParsedTranscript {
+  cues: Cue[];
   segments: string[];
   joinedText: string;
   speechSeconds: number | null;
@@ -87,8 +90,9 @@ function dedupeRollingSegments(lines: string[]): string[] {
 
 /** Auto-detects VTT, SRT, YouTube json3, YouTube TimedText XML, or plain text. */
 export function parseTranscriptInput(raw: string, fallbackDurationSeconds?: number | null): ParsedTranscript {
+  const cues: Cue[] = [];
   const trimmed = raw.trim();
-  if (!trimmed) return { segments: [], joinedText: "", speechSeconds: null };
+  if (!trimmed) return { cues, segments: [], joinedText: "", speechSeconds: null };
 
   // 1) YouTube JSON3
   if (trimmed.startsWith("{")) {
@@ -102,12 +106,13 @@ export function parseTranscriptInput(raw: string, fallbackDurationSeconds?: numb
           if (!text) continue;
           lines.push(text);
           if (typeof ev.tStartMs === "number" && typeof ev.dDurationMs === "number" && ev.dDurationMs > 0) {
+            cues.push([ev.tStartMs / 1000, (ev.tStartMs + ev.dDurationMs) / 1000, text]);
             intervals.push([ev.tStartMs / 1000, (ev.tStartMs + ev.dDurationMs) / 1000]);
           }
         }
         const segments = dedupeRollingSegments(lines);
         const speechSeconds = mergeIntervalsSeconds(intervals) ?? (fallbackDurationSeconds && fallbackDurationSeconds > 0 ? Math.round(fallbackDurationSeconds) : null);
-        return { segments, joinedText: segments.join("\n"), speechSeconds };
+        return { cues, segments, joinedText: segments.join("\n"), speechSeconds };
       }
     } catch {
       /* fall through to text parsing */
@@ -126,12 +131,13 @@ export function parseTranscriptInput(raw: string, fallbackDurationSeconds?: numb
       lines.push(text);
       if (Number.isFinite(start) && Number.isFinite(dur) && dur > 0) {
         intervals.push([start, start + dur]);
+        cues.push([start, start + dur, text]);
       }
     }
     if (lines.length > 0) {
       const segments = dedupeRollingSegments(lines);
       const speechSeconds = mergeIntervalsSeconds(intervals) ?? (fallbackDurationSeconds && fallbackDurationSeconds > 0 ? Math.round(fallbackDurationSeconds) : null);
-      return { segments, joinedText: segments.join("\n"), speechSeconds };
+      return { cues, segments, joinedText: segments.join("\n"), speechSeconds };
     }
   }
 
@@ -147,7 +153,7 @@ export function parseTranscriptInput(raw: string, fallbackDurationSeconds?: numb
       const text = cleanCueLine(buf.join(" "));
       if (text) {
         lines.push(text);
-        if (currentTime) intervals.push(currentTime);
+        if (currentTime) { intervals.push(currentTime); cues.push([...currentTime, text]); }
       }
       buf = [];
       currentTime = null;
@@ -174,7 +180,7 @@ export function parseTranscriptInput(raw: string, fallbackDurationSeconds?: numb
 
     const segments = dedupeRollingSegments(lines);
     const speechSeconds = mergeIntervalsSeconds(intervals) ?? (fallbackDurationSeconds && fallbackDurationSeconds > 0 ? Math.round(fallbackDurationSeconds) : null);
-    return { segments, joinedText: segments.join("\n"), speechSeconds };
+    return { cues, segments, joinedText: segments.join("\n"), speechSeconds };
   }
 
   // 4) Plain Japanese transcript
@@ -183,7 +189,7 @@ export function parseTranscriptInput(raw: string, fallbackDurationSeconds?: numb
     .map(cleanCueLine)
     .filter(Boolean);
   const speechSeconds = fallbackDurationSeconds && fallbackDurationSeconds > 0 ? Math.round(fallbackDurationSeconds) : null;
-  return { segments, joinedText: segments.join("\n"), speechSeconds };
+  return { cues, segments, joinedText: segments.join("\n"), speechSeconds };
 }
 
 /**
@@ -210,7 +216,7 @@ export function analyzeJapaneseTranscript(input: {
   captionSource: TranscriptAnalysis["captionSource"];
   durationSeconds?: number | null;
 }): TranscriptAnalysis {
-  const parsed = parseTranscriptInput(input.raw, input.durationSeconds);
+  const parsed = parseTranscriptInput(input.raw);
   const text = parsed.joinedText;
   const jpChars = text.match(JP_CHAR_RE) ?? [];
   const characterCount = jpChars.length;
@@ -392,7 +398,7 @@ function extractBalancedArray(src: string, startBracketIndex: number): string | 
 export async function fetchYouTubeCaptionsBestEffort(
   videoId: string,
   durationSeconds?: number | null,
-): Promise<{ ok: true; analysis: TranscriptAnalysis } | { ok: false; reason: string }> {
+): Promise<{ ok: true; analysis: TranscriptAnalysis; raw: string } | { ok: false; reason: string }> {
   if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
     return { ok: false, reason: "Invalid YouTube video ID." };
   }
@@ -447,7 +453,7 @@ export async function fetchYouTubeCaptionsBestEffort(
     });
     const captionSource: TranscriptAnalysis["captionSource"] = chosen.kind === "asr" ? "youtube_auto" : "youtube_manual";
     const analysis = analyzeJapaneseTranscript({ raw: captionRes.text, captionSource, durationSeconds });
-    return { ok: true, analysis };
+    return { ok: true, analysis, raw: captionRes.text };
   } catch (err) {
     return {
       ok: false,

@@ -21,7 +21,7 @@ One account tracks everything you consume in Japanese — anime, manga, visual n
 
 ### Auto-Tracking & Tool Integrations
 
-- **Browser Extension v2.0 (`extension/`, Chrome & Firefox MV3):** Toolbar timer plus curated auto-tracking with idle gating, offline queueing, and passive Yomitan lookup counting across **YouTube, Netflix, Crunchyroll, asbplayer, Ttsu Reader, Syosetu, Kakuyomu, MangaDex**, and opt-in local **Mokuro** readers. See [extension/README.md](./extension/README.md).
+- **Browser Extension v2.3 (`extension/`, Chrome & Firefox MV3):** Toolbar timer plus curated auto-tracking with idle gating, offline queueing, and passive Yomitan lookup counting across **YouTube, Netflix, Crunchyroll, asbplayer, Ttsu Reader, Syosetu, Kakuyomu, MangaDex**, and opt-in local **Mokuro** readers. See [extension/README.md](./extension/README.md).
 - **mpv Plugin ([integrations/mpv/immersionlog.lua](./integrations/mpv/immersionlog.lua)):** Official Lua script that detects playback state and sends timed sessions straight to your account using a scoped `ilx_...` key.
 - **Texthooker (`/texthooker`):** Connects from the browser to **LunaTranslator** (`ws://localhost:2333/api/ws/text/origin`) or **Textractor** (`ws://localhost:6677`), counts characters (excluding whitespace and punctuation), tracks active reading time with idle exclusion, counts passive Yomitan lookups, and saves sessions with one click. Nothing about your game text leaves the browser until you save.
 - **AnkiConnect:** Connects directly from your browser to local Anki Desktop to inspect daily reviews, study time, due cards, mature cards (`21d+`), and a 7-day trend, with one-click session logging.
@@ -247,3 +247,12 @@ If you modify or add an HTML/API importer in `src/lib/sources/`, add trimmed tes
   - Kanji dictionary metadata is sourced from **KANJIDIC2** (Electronic Dictionary Research and Development Group) via kanjiapi.dev, used under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
   - Learning guide photos in `public/guide/` are openly licensed Wikimedia Commons assets attributed in [`GUIDE_IMAGE_CREDITS`](./src/components/guide/figures.tsx).
   - Linguistic difficulty and catalog metadata is powered by [Jiten.moe](https://jiten.moe), [AniList](https://anilist.co), [VNDB](https://vndb.org), [TMDB](https://www.themoviedb.org), [Aozora Bunko](https://www.aozora.gr.jp), and each respective source platform.
+
+## Listening reports and vocabulary
+
+Apply migrations `0029_listening` and `0030_vocabulary_readings` with `pnpm db:migrate` before serving this release. The extension archives in Settings and `extension/dist/` use 2.3.0. Older extension versions can log time but cannot supply played intervals. Existing sessions keep their original completion status.
+
+- In Reports, choose a week, month or custom period. Speech pace and difficulty weight measured titles by time. Completion in the report covers that period, while auto-finish uses the union of played intervals across the learner's history. Replays contribute time and vocabulary. The 90% threshold is for individual YouTube videos only.
+- On linked anime and series pages use **Find episode runtimes** to select a Jiten episode or TMDB season. RSS episode logging uses publisher durations and can process Japanese VTT, SRT or plain text from approved feed hosts. Log a full episode only if you watched or listened to it in full.
+- In `/stats/vocabulary`, review encountered forms, paste known and studying lists, or choose a word field for each Anki note type. Mature cards go to Known and other reviewed cards go to Studying. Saving replaces the lists. Clearing both disables personalized matching. The Discover filters match dictionary forms by occurrence, including kana spellings of words written in kanji, against up to 250 recent public videos with indexed Japanese captions. A missing word is simply absent from the known list.
+- Playback records and vocabulary lists are private and included in the JSON account export. Deleting a session removes its samples. Shared YouTube title profiles contain word frequencies. Raw transcript text is processed transiently by the server.

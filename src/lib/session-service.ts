@@ -7,7 +7,8 @@ import { dayEnd, dayKey, dayStart } from "@/lib/dates";
 import { mergeWebhookNotes } from "@/lib/ext-webhook";
 import { formatDate, formatDuration } from "@/lib/format";
 import { importRateLimit } from "@/lib/import-rate-limit";
-import { isOneOffYouTubeVideo, MEDIA_TYPE_META } from "@/lib/media";
+import { recordManualText } from "./listening-store";
+import { MEDIA_TYPE_META } from "@/lib/media";
 import { upsertExternalItem } from "@/lib/media-upsert";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { findImporter, importFromUrl } from "@/lib/sources";
@@ -150,16 +151,14 @@ export async function applyProgress(
   if (!item) return;
 
   const today = new Date().toISOString().slice(0, 10);
-  const oneOff = isOneOffYouTubeVideo(item);
   await q
     .insert(libraryEntries)
     .values({
       userId,
       mediaItemId,
-      status: oneOff ? "finished" : "active",
+      status: "active",
       progressUnit: item.totalUnit ?? MEDIA_TYPE_META[item.type].defaultUnit,
       startedAt: today,
-      finishedAt: oneOff ? today : null,
     })
     .onConflictDoNothing({ target: [libraryEntries.userId, libraryEntries.mediaItemId] });
 
@@ -170,9 +169,8 @@ export async function applyProgress(
 
   const set: Partial<typeof libraryEntries.$inferInsert> = { updatedAt: new Date() };
   if (entry.status === "planning") {
-    set.status = oneOff ? "finished" : "active";
+    set.status = "active";
     set.startedAt = entry.startedAt ?? today;
-    if (oneOff) set.finishedAt = entry.finishedAt ?? today;
   }
   if (amountDelta !== 0 && unit && unit === entry.progressUnit) {
     set.progress = Math.max(0, entry.progress + amountDelta);
@@ -275,6 +273,7 @@ export async function createUserSession(
           metadata: sql`coalesce(${mediaItems.metadata}, '{}'::jsonb) || jsonb_build_object('transcriptAnalysis', ${JSON.stringify(analysis)}::jsonb)`,
         })
         .where(eq(mediaItems.id, v.mediaItemId));
+      await recordManualText(row.id, v.mediaItemId, v.durationSeconds, rawTx);
     } catch (err) {
       console.warn("[sessions] inline transcript analysis skipped:", err instanceof Error ? err.message : err);
     }

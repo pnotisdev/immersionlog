@@ -46,6 +46,7 @@ const MAID: SearchResult = {
   title: "最近雇ったメイドが怪しい",
   titleNative: "最近雇ったメイドが怪しい",
   coverUrl: null,
+  bannerUrl: null,
   year: 2024,
   description: null,
   externalUrl: "https://anilist.co/anime/170019",

@@ -1,3 +1,4 @@
+import { VocabularyPicks } from "@/components/reports/vocabulary-picks";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -61,7 +62,8 @@ interface ShelfProps {
 export default async function DiscoverPage(props: PageProps<"/discover">) {
   const tr = await getT();
   const user = await requireUser();
-  const hideOwned = (await props.searchParams).hideOwned === "1";
+  const {hideOwned: hide, coverage} = await props.searchParams;
+  const hideOwned = hide === "1";
   const tz = user.timezone ?? "UTC";
   const month = presetRange("month", tz, new Date());
   const [viewer, community, owned, saved] = await Promise.all([
@@ -96,6 +98,10 @@ export default async function DiscoverPage(props: PageProps<"/discover">) {
         </div>
         <SavedFilters filters={saved} />
       </div>
+
+      <Suspense fallback={null}>
+        <VocabularyPicks userId={user.id} hideOwned={hideOwned} owned={owned.mediaItemIds} filter={typeof coverage === "string" ? coverage : ""} />
+      </Suspense>
 
       <Suspense fallback={<ShelfSkeleton />}>
         <LearnerShelves {...shelf} />

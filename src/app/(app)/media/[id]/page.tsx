@@ -1,3 +1,5 @@
+import { VideoProgress } from "@/components/reports/video-progress";
+import { EpisodeLog } from "@/components/reports/episode-log";
 import type { CSSProperties } from "react";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
@@ -505,6 +507,9 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
         )}
       </div>
 
+      {!isOthersManualItem(item,user.id) && (item.source === "podcast_rss" || (item.source === "tmdb" && item.sourceId?.startsWith("tv:")) || (jiten && !jiten.channelBaseline && ["anime","series","podcast"].includes(item.type))) && (
+        <EpisodeLog id={item.id} source={item.source === "tmdb" ? "TMDB" : item.source === "podcast_rss" ? "RSS" : "Jiten"} />
+      )}
       {linguistic && <LinguisticProfile profile={linguistic} />}
 
       {comparison && <SteppingStones groups={{ easier: stones(comparison.easier), similar: stones(comparison.similar), harder: stones(comparison.harder) }} />}
@@ -517,6 +522,9 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
         </Rail>
       )}
 
+      {item.source === "youtube" && /^[\w-]{11}$/.test(item.sourceId ?? "") && md.broadcast !== "live" && md.broadcast !== "upcoming" && (
+        <VideoProgress id={item.id} userId={user.id} runtime={typeof md.lengthSeconds === "number" ? md.lengthSeconds : null} />
+      )}
       {showTranscriptSection && (
         <TranscriptAnalysisCard
           mediaItemId={item.id}

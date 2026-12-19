@@ -489,9 +489,6 @@ function IdleBar({
       onTranscriptAnalyzed={(raw, analysis) => {
         setPendingTranscriptRaw(raw);
         setInlineAnalysis(analysis);
-        if (analysis.speechSeconds && analysis.speechSeconds >= 60 && !linkPreview?.durationSeconds && !userEditedDurationRef.current) {
-          setDurationText(formatDurationInput(analysis.speechSeconds, t.locale));
-        }
       }}
     />
   ) : null;

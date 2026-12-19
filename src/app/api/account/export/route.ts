@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { clubMembers, clubPickVotes, clubPicks, follows, goals, sessionKudos } from "@/db/schema";
 import { getExportGrammar, getExportKanji, getExportLibrary, getExportSessions } from "@/lib/export-queries";
+import { getSamples } from "@/lib/listening-store";
+import { getWordLists } from "@/lib/vocabulary-queries";
 import { getSession } from "@/lib/session";
 
 /**
@@ -27,6 +29,8 @@ export async function GET() {
     votesCast,
     grammar,
     kanji,
+    listeningSamples,
+    vocabulary,
   ] = await Promise.all([
     getExportSessions(userId),
     getExportLibrary(userId),
@@ -59,6 +63,8 @@ export async function GET() {
 
     getExportGrammar(userId),
     getExportKanji(userId),
+    getSamples(userId, new Date(0), new Date("2100-01-01")),
+    getWordLists(userId),
   ]);
 
   const payload = {
@@ -74,6 +80,8 @@ export async function GET() {
       updatedAt: session.user.updatedAt,
     },
     immersionSessions: sessions,
+    listeningSamples,
+    vocabulary,
     libraryEntries: entries,
     goals: userGoals,
     social: {

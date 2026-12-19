@@ -21,6 +21,14 @@ const fetchMock = vi.fn(async () => {
 vi.stubGlobal("fetch", fetchMock);
 const revalidated = vi.hoisted(() => [] as string[]);
 vi.mock("next/cache", () => ({ revalidatePath: (path: string) => void revalidated.push(path) }));
+// The tokenizer runs in a child process; a few readings are enough here.
+vi.mock("@/lib/japanese-words", () => {
+  const READINGS: Record<string, string> = { 分かる: "わかる", 食べる: "たべる", 猫: "ねこ" };
+  return {
+    wordReadings: async (words: string[]) => Object.fromEntries(words.flatMap((w) => (READINGS[w] ? [[w, READINGS[w]]] : []))),
+    contentWords: async () => ({ words: {}, readings: {} }),
+  };
+});
 
 const { buildMcpServer } = await import("../mcp-tools");
 const { estimateTime, fitLabel, levelFor, levelsOf, tasteOf } = await import("./learner");
@@ -440,5 +448,52 @@ describe("list tools", () => {
         throw new Error("no network in tools");
       });
     }
+  });
+});
+
+describe("word list tools", () => {
+  const WORDS = ["read", "vocabulary"];
+
+  it("need their own permission, and only removing is destructive", async () => {
+    for (const scopes of [["read"], ["read", "write", "lists"]]) {
+      const { client } = await connect({ id: "mina" }, scopes);
+      expect((await client.listTools()).tools.some((x) => x.name.includes("word_lists"))).toBe(false);
+    }
+    const { client } = await connect({ id: "mina" }, WORDS);
+    const tools = (await client.listTools()).tools.filter((x) => x.name.includes("word_lists"));
+    expect(tools.map((x) => [x.name, x.annotations?.readOnlyHint, x.annotations?.destructiveHint])).toEqual([
+      ["get_word_lists", true, false],
+      ["add_to_word_lists", false, false],
+      ["remove_from_word_lists", false, true],
+    ]);
+  });
+
+  it("adds, moves, checks and removes the user's own words", async () => {
+    const { call } = await connect({ id: "newbie" }, WORDS);
+    expect((await call("get_word_lists")).data).toMatchObject({ known: 0, studying: 0 });
+
+    const first = await call("add_to_word_lists", { known: ["食べる"], studying: ["分かる", "猫", "食べた。", "cat"] });
+    expect(first.data).toMatchObject({ added_to_known: ["食べる"], added_to_studying: ["分かる", "猫"], totals: { known: 1, studying: 2 } });
+    expect(first.data.not_added.map((x: Json) => x.word)).toEqual(["食べた。", "cat"]);
+    expect(revalidated).toContain("/stats/vocabulary");
+
+    // 猫 matured; 食べる is already known, so it isn't studied too.
+    const second = await call("add_to_word_lists", { known: ["猫"], studying: ["食べる"] });
+    expect(second.data).toMatchObject({ moved_from_studying_to_known: ["猫"], already_known: ["食べる"], totals: { known: 2, studying: 1 } });
+
+    const lists = await call("get_word_lists", { list: "known", check: ["わかる", "猫", "犬", "dog"] });
+    expect(lists.data).toMatchObject({ known: 2, studying: 1, list: "known", matching: 2, words: ["食べる", "猫"] });
+    expect(lists.data.check).toEqual([
+      { word: "わかる", on: "studying", listed_as: "分かる" },
+      { word: "猫", on: "known" },
+      { word: "犬", on: "neither" },
+      { word: "dog", on: "not a Japanese word" },
+    ]);
+
+    const removed = await call("remove_from_word_lists", { words: ["猫", "犬"], from: "known" });
+    expect(removed.data).toMatchObject({ removed: ["猫"], not_on_the_list: ["犬"], totals: { known: 1, studying: 1 } });
+
+    // Someone else's lists stay empty.
+    expect((await (await connect({ id: "mina" }, WORDS)).call("get_word_lists")).data).toMatchObject({ known: 0, studying: 0 });
   });
 });

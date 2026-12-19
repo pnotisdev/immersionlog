@@ -78,3 +78,49 @@ it("adds up lookups and amounts", async () => {
   expect(only.notes).toBe(`${AUTO} · 6 lookups (2.0/min)`);
   expect(only.amount).toBe(8);
 });
+
+it("keeps playback private, combines distinct ranges for completion and drops samples on deletion", async () => {
+  const { eq } = await import("drizzle-orm");
+  const { savePlayback, getSamples, indexVocabulary } = await import("./listening-store");
+  const { getWordHistory, getVocabularyPicks } = await import("./vocabulary-queries");
+  const { buildSample } = await import("./listening");
+  const [item] = await db
+    .insert(schema.mediaItems)
+    .values({
+      type: "youtube",
+      source: "youtube",
+      sourceId: "abcdefghijk",
+      title: "Sample",
+      metadata: { lengthSeconds: 100 },
+    })
+    .returning();
+  const start = await piece(0, 60, { mediaItemId: item.id });
+  if (!start.ok) throw new Error(start.error);
+  const entry = () => db.query.libraryEntries.findFirst({ where: eq(schema.libraryEntries.userId, uid) });
+  expect((await entry())?.status).toBe("active");
+  const raw = "WEBVTT\n\n00:00:01.000 --> 00:00:03.000\n猫";
+  const sample = await buildSample({ runtime: 100, runs: [[0, 60, 1, true]] }, 60, raw, 0);
+  await savePlayback(uid, "UTC", start.data.id, sample);
+  await piece(1, 60, { mediaItemId: item.id });
+  await savePlayback(uid, "UTC", start.data.id, sample);
+  expect((await entry())?.status).toBe("active");
+  expect(await getWordHistory(uid)).toMatchObject([{ word: "猫", count: 2, titles: 1 }]);
+  expect(await getWordHistory("u1")).toEqual([]);
+  expect(await getSamples("u1", new Date(0), new Date())).toEqual([]);
+  const later = await piece(12, 30, { mediaItemId: item.id });
+  if (!later.ok) throw new Error(later.error);
+  expect(later.data.id).not.toBe(start.data.id);
+  await savePlayback(uid, "UTC", later.data.id, await buildSample({ runtime: 100, runs: [[60, 90, 1, true]] }, 30));
+  expect((await entry())?.status).toBe("finished");
+  expect(await getSamples(uid, new Date(0), new Date())).toHaveLength(3);
+  await db.insert(schema.vocabularyLists).values({ userId: "u1", known: ["猫"], studying: ["犬"] });
+  await indexVocabulary(item.id, "猫 犬 ".repeat(20));
+  await db.update(schema.user).set({ publicProfile: false }).where(eq(schema.user.id, uid));
+  expect(await getVocabularyPicks("u1", "", new Set())).toEqual([]);
+  await db.update(schema.user).set({ publicProfile: true }).where(eq(schema.user.id, uid));
+  expect(await getVocabularyPicks("u1", "Studying", new Set())).toMatchObject([{ id: item.id, percent: 50 }]);
+  expect(await getVocabularyPicks("u1", "", new Set([item.id]))).toEqual([]);
+  await db.delete(schema.immersionSessions).where(eq(schema.immersionSessions.id, start.data.id));
+  expect(await getWordHistory(uid)).toEqual([]);
+  expect(await db.query.listeningSamples.findMany({ where: eq(schema.listeningSamples.sessionId, start.data.id) })).toEqual([]);
+});

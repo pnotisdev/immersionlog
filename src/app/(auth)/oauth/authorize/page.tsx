@@ -17,6 +17,7 @@ const CAN_READ = [
 ];
 const CAN_WRITE = ["Start, pause, resume, and stop your live timer", "Log new immersion sessions on your behalf"];
 const CAN_LIST = ["See, create and edit your lists, including private ones", "Add titles to your library as planned"];
+const CAN_VOCABULARY = ["See and edit your Known and Studying word lists"];
 const CANNOT = [
   "Delete your lists or your logged time",
   "Delete your account or change your settings",
@@ -51,7 +52,7 @@ export default async function AuthorizePage({ searchParams }: PageProps<"/oauth/
   const destination = new URL(request.redirectUri);
   const local = destination.protocol === "http:";
   const scopes = request.scope.split(" ");
-  const canItems = [...CAN_READ, ...(scopes.includes("write") ? CAN_WRITE : []), ...(scopes.includes("lists") ? CAN_LIST : [])];
+  const canItems = [...CAN_READ, ...(scopes.includes("write") ? CAN_WRITE : []), ...(scopes.includes("lists") ? CAN_LIST : []), ...(scopes.includes("vocabulary") ? CAN_VOCABULARY : [])];
 
   return (
     <AuthPanel

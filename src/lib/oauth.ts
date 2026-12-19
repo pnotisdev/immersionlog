@@ -15,8 +15,9 @@ import { getSiteUrl } from "@/lib/site";
  *   for local clients (Claude Desktop, Claude Code). Open registration with arbitrary
  *   redirect URIs would let anyone register a client named "Claude" that sends codes to
  *   their own server, and phish users with a real-looking consent screen.
- * - Three scopes: `read`; `write` (timers and logging time); `lists` (the user's own lists,
- *   private ones included, and planning titles). A connection keeps the scopes it was
+ * - Four scopes: `read`; `write` (timers and logging time); `lists` (the user's own lists,
+ *   private ones included, and planning titles); `vocabulary` (the Known and Studying
+ *   word lists, read and edited). A connection keeps the scopes it was
  *   approved with: what a scope allows never grows, a new ability gets a new scope.
  *
  * Tokens are random, prefixed (`ilo_` access, `ilr_` refresh) and stored only as SHA-256
@@ -24,8 +25,8 @@ import { getSiteUrl } from "@/lib/site";
  * a site session, so they can't open pages, call server actions or reach /api/ext.
  */
 
-export const SCOPES = ["read", "write", "lists"] as const;
-export const DEFAULT_SCOPE = "read write lists";
+export const SCOPES = ["read", "write", "lists", "vocabulary"] as const;
+export const DEFAULT_SCOPE = "read write lists vocabulary";
 
 const CODE_TTL_MS = 5 * 60_000;
 export const ACCESS_TTL_S = 60 * 60;

@@ -311,7 +311,18 @@ export const reports: Record<string, string> = {
   "Mature (21d+)": "定着したカード（21日以上）",
   "Reviews over the last {n} days": "過去{n}日間の復習",
   "{date}: {count} reviews": "{date}：{count}件",
-  "Setup AnkiConnect (2 steps)": "AnkiConnect の設定（2ステップ）",
+  "Setup AnkiConnect (3 steps)": "AnkiConnect の設定（3ステップ）",
+  "3. In Chrome, choose <b>Allow</b> when this site asks to access apps on your device. If you blocked it, click the icon left of the address bar, open <b>Site settings</b> and set <b>Local network access</b> to Allow.":
+    "3. Chrome でこのサイトがデバイス上のアプリへのアクセスを求めたら<b>許可</b>を選びます。ブロックした場合は、アドレスバー左のアイコンから<b>サイトの設定</b>を開き、<b>ローカル ネットワーク アクセス</b>を「許可」にしてください。",
+  "Chrome is blocking this site from reaching Anki. Click the icon left of the address bar, open Site settings, set Local network access to Allow, then try again.":
+    "Chrome がこのサイトから Anki への接続をブロックしています。アドレスバー左のアイコンから「サイトの設定」を開き、「ローカル ネットワーク アクセス」を「許可」にしてから、もう一度お試しください。",
+  "Chrome needs your permission for this site to reach Anki on this computer. Click Test connection and choose Allow when Chrome asks.":
+    "このサイトからこのパソコンの Anki に接続するには Chrome の許可が必要です。「接続を確認」をクリックし、Chrome に聞かれたら「許可」を選んでください。",
+  "Nothing answered at {url}. Make sure Anki is open with AnkiConnect (2055492159) installed, the port matches webBindPort in AnkiConnect's config (8765 unless you changed it), and https://immersionlog.com is in webCorsOriginList.":
+    "{url} から応答がありませんでした。Anki が起動していて AnkiConnect（2055492159）がインストールされていること、ポートが AnkiConnect の設定の webBindPort と一致していること（変更していなければ 8765）、webCorsOriginList に https://immersionlog.com が含まれていることを確認してください。",
+  "AnkiConnect URL must be http://127.0.0.1 or http://localhost.": "AnkiConnect の URL は http://127.0.0.1 または http://localhost にしてください。",
+  "Anki's review times couldn't be read, so study time isn't shown or logged. Try Refresh.":
+    "Anki の回答時間を読み取れなかったため、学習時間は表示も記録もしていません。「更新」をお試しください。",
   "1. In Anki Desktop, open <b>Tools → Add-ons → Get Add-ons…</b> and enter code <c>2055492159</c>.":
     "1. PC 版 Anki で<b>ツール → アドオン → 新しくアドオンを入手…</b>を開き、コード <c>2055492159</c> を入力します。",
   "2. Open <b>Tools → Add-ons → AnkiConnect → Config</b>, add <c>\"https://immersionlog.com\"</c> to <c2>webCorsOriginList</c2>, then restart Anki:":

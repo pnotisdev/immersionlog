@@ -29,6 +29,7 @@ import { jitenOf } from "@/lib/titles";
 import { cn } from "@/lib/utils";
 import { Panel } from "@/components/layout/panel";
 import { GrammarActivity } from "@/components/grammar/grammar-activity";
+import { ListeningPanel } from "@/components/reports/listening-panel";
 import { MonthCompare } from "@/components/progression/month-compare";
 import { DifficultyProfile } from "@/components/reports/difficulty-profile";
 import { Distribution } from "@/components/reports/distribution";
@@ -307,6 +308,10 @@ export default async function ReportsPage(props: PageProps<"/stats">) {
             <CategorySplit total={report.total} categories={report.categories} />
             <PeriodTitles sections={periodTitles} total={report.total} />
           </section>
+
+          {report.groups.listening > 0 && <Suspense fallback={null}>
+            <ListeningPanel userId={user.id} tz={tz} sessions={sessions} range={range} prev={prev} category={category} />
+          </Suspense>}
 
           {/* Side by side, the same height, so neither leaves a hole beside the other. */}
           <div className={report.elapsedDays >= 7 ? "grid gap-6 lg:grid-cols-2" : "grid gap-6"}>

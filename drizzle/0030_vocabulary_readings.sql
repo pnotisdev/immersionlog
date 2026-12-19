@@ -1,0 +1,2 @@
+ALTER TABLE "title_vocabulary" ADD COLUMN "readings" jsonb DEFAULT '{}'::jsonb NOT NULL;--> statement-breakpoint
+ALTER TABLE "vocabulary_lists" ADD COLUMN "readings" jsonb DEFAULT '{}'::jsonb NOT NULL;

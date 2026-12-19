@@ -31,6 +31,7 @@ export function parseItunesDuration(raw: string | null | undefined): number | nu
     const sec = Number(s);
     return sec > 0 ? sec : null;
   }
+  if (!/^\d+(?::[0-5]?\d){1,2}$/.test(s)) return null;
   const parts = s.split(":").map((p) => Number(p));
   if (parts.some((p) => !Number.isFinite(p) || p < 0)) return null;
   if (parts.length === 2) return parts[0] * 60 + parts[1] || null;
@@ -81,7 +82,7 @@ export function parsePodcastRssXml(xml: string, sourceId: string, canonicalUrl: 
   items.each((idx, el) => {
     const item = $(el);
     if (idx === 0) latestDate = item.children("pubDate").first().text().trim() || null;
-    const durRaw = item.children("itunes\\:duration").first().text() || item.find("enclosure").attr("length");
+    const durRaw = item.children("itunes\\:duration").first().text();
     const sec = parseItunesDuration(durRaw);
     if (sec && sec <= 12 * 3600) durations.push(sec);
   });
@@ -156,3 +157,38 @@ export const podcastRssImporter: UrlImporter = {
     return parsePodcastRssXml(xml, parsed.sourceId, parsed.canonicalUrl);
   },
 };
+
+export interface Episode {
+  title: string;
+  seconds: number;
+  transcript?: string;
+}
+
+/** RSS enclosure length is bytes. Only use explicit episode time fields. */
+export function podcastEpisodes(xml: string, base: string): Episode[] {
+  const $ = loadXml(xml);
+  const channel = $("rss > channel").first();
+  const language = channel.children("language").first().text().trim();
+  const episodes: Episode[] = [];
+  channel.children("item").each((_, el) => {
+    const item = $(el);
+    const title = item.children("title").first().text().trim();
+    const seconds = parseItunesDuration(
+      item.children("itunes\\:duration").first().text() || item.children("podcast\\:duration").first().text(),
+    );
+    if (!title || !seconds || seconds < 30 || seconds > 86400) return;
+    const episode: Episode = { title: title.slice(0, 200), seconds };
+    item.children("podcast\\:transcript").each((_, node) => {
+      const tag = $(node);
+      if (!/^ja(?:-|$)/i.test(tag.attr("language") || language)) return;
+      if (!["text/vtt", "application/x-subrip", "text/plain"].includes(tag.attr("type") || "")) return;
+      const link = absUrl(tag.attr("url"), base);
+      if (link && link.startsWith("https://") && IMPORT_HOSTS.podcast_rss.some((host) => host === new URL(link).hostname)) {
+        episode.transcript = link;
+        return false;
+      }
+    });
+    episodes.push(episode);
+  });
+  return episodes;
+}

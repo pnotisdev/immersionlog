@@ -17,6 +17,8 @@ import { createUserSession } from "@/lib/session-service";
 import { findImporter } from "@/lib/sources";
 import { getTrackerData } from "@/lib/tracker-data";
 import { analyzeJapaneseTranscript } from "@/lib/transcript-analyzer";
+import { buildSample, playbackSchema, type Playback } from "@/lib/listening";
+import { indexVocabulary, savePlayback } from "@/lib/listening-store";
 import { getActiveTimerView } from "@/lib/view-models";
 
 /**
@@ -35,7 +37,7 @@ import { getActiveTimerView } from "@/lib/view-models";
 
 const readLimit = createRateLimiter({ limit: 60, windowMs: 60_000 });
 const MAX_BODY = 8_000;
-const MAX_WEBHOOK_BODY = 64_000;
+const MAX_WEBHOOK_BODY = 320_000;
 
 const json = (data: unknown, status = 200) =>
   NextResponse.json(data, { status, headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
@@ -71,9 +73,10 @@ const schemas = {
     startedAt: z.string().datetime({ offset: true }).optional(),
     /** YouTube only: the extension heard Japanese, or the user said it is. */
     japanese: z.enum(["detected", "confirmed"]).nullable().optional(),
+    playback: playbackSchema.optional(),
     transcript: z
       .object({
-        text: z.string().min(15).max(40_000),
+        text: z.string().min(15).max(200_000),
         captionSource: z.enum(["youtube_manual", "youtube_auto", "pasted"]).default("youtube_auto"),
         speechSeconds: z.number().int().min(10).max(86_400).nullable().optional(),
         videoDurationSeconds: z.number().int().min(10).max(86_400).nullable().optional(),
@@ -264,6 +267,15 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ action
             console.warn("[ext webhook] language not saved:", err instanceof Error ? err.message : err);
           }
         }
+        if (res.ok && v.playback) {
+          try {
+            const raw = (v.transcript as {text: string} | undefined)?.text;
+            const sample = await buildSample(v.playback as Playback, seconds, raw, v.lookups as number | undefined);
+            await savePlayback(found.user.id, found.user.timezone || "UTC", res.data.id, sample);
+          } catch {
+            console.warn("[ext webhook] playback measurements skipped");
+          }
+        }
         if (res.ok && v.transcript && typeof v.transcript === "object") {
           const t = v.transcript as {
             text: string;
@@ -285,7 +297,7 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ action
                 const analysis = analyzeJapaneseTranscript({
                   raw: t.text,
                   captionSource: t.captionSource,
-                  durationSeconds: t.videoDurationSeconds ?? t.speechSeconds ?? null,
+                  durationSeconds: t.speechSeconds ?? null,
                 });
                 const existingMd = targetItem.metadata ?? {};
                 const patch: Record<string, unknown> = { transcriptAnalysis: analysis };
@@ -295,6 +307,9 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ action
                   .update(mediaItems)
                   .set({ metadata: sql`coalesce(${mediaItems.metadata}, '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb` })
                   .where(eq(mediaItems.id, targetItem.id));
+                if (t.captionSource !== "pasted" && targetItem.source === "youtube") {
+                  await indexVocabulary(targetItem.id, t.text);
+                }
                 const refreshed = await db.query.mediaItems.findFirst({ where: eq(mediaItems.id, targetItem.id) });
                 if (refreshed) await autoLinkJiten(db, refreshed);
               }

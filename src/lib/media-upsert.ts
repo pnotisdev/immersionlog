@@ -34,6 +34,7 @@ export interface ExternalItemInput {
 export function preservingMetadataSql(fresh: Record<string, unknown> | undefined) {
   const next = JSON.stringify(fresh ?? {});
   return sql`${next}::jsonb || jsonb_strip_nulls(jsonb_build_object(
+    'lengthSeconds', coalesce(${next}::jsonb->'lengthSeconds', ${mediaItems.metadata}->'lengthSeconds'),
     'jiten', ${mediaItems.metadata}->'jiten',
     'jitenUnlinked', ${mediaItems.metadata}->'jitenUnlinked',
     'transcriptAnalysis', ${mediaItems.metadata}->'transcriptAnalysis',
