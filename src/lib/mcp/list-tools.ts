@@ -19,6 +19,7 @@ import { ensureEntry, upsertExternalItem } from "@/lib/media-upsert";
 import type { McpPrincipal } from "@/lib/oauth";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { type LookupSource, lookupExternal, searchExternal } from "@/lib/sources";
+import { rememberedHit, rememberHits, upsertPending } from "@/lib/pending-details";
 import { vnSeries } from "@/lib/vn-series";
 import { getVnRecords, vndbIdOf } from "@/lib/vndb-catalog";
 import { loadLearner, type McpLearner, viewerFor } from "./learner";
@@ -73,7 +74,7 @@ const suggestions = (found: Found[] | undefined) => found?.slice(0, 5).map((f) =
 /** The shared row for each title, made from its source if nobody added it here yet. */
 async function resolveAll(titles: TitleInput[], learner: McpLearner, includeAdult: boolean | undefined) {
   const viewer = viewerFor(learner, includeAdult);
-  const items: { id: string; title: string; note?: string; type: keyof typeof MEDIA_TYPE_META; totalUnit: Parameters<typeof ensureEntry>[4] }[] = [];
+  const items: { id: string; title: string; note?: string; type: keyof typeof MEDIA_TYPE_META; totalUnit: Parameters<typeof ensureEntry>[4]; pending?: boolean }[] = [];
   const rejected: Rejected[] = [];
   for (const { title: ref, note } of titles) {
     const key = SOURCE_KEY.exec(ref);
@@ -82,10 +83,16 @@ async function resolveAll(titles: TitleInput[], learner: McpLearner, includeAdul
       const existing = await db.query.mediaItems.findFirst({ where: and(eq(mediaItems.source, source), eq(mediaItems.sourceId, sourceId)) });
       // Looked up by id at its source, so nothing the caller says about the title is stored.
       const hit = existing ? null : await lookupExternal(source, sourceId, type).catch(() => undefined);
-      const metadata = existing?.metadata ?? hit?.metadata;
-      if (!existing && !hit) rejected.push({ title: ref, reason: hit === undefined ? "Its source didn't answer. Try again in a moment." : "Its source has no such title. Use a key from search_new_titles." });
+      // Down now, but it answered the search that handed out this key: add it from that answer,
+      // and the nightly refresh fills in the rest.
+      const remembered = !existing && hit === undefined ? await rememberedHit(ref) : undefined;
+      const metadata = existing?.metadata ?? hit?.metadata ?? remembered?.metadata;
+      if (!existing && !hit && !remembered) rejected.push({ title: ref, reason: hit === undefined ? "Its source didn't answer. Try again in a moment." : "Its source has no such title. Use a key from search_new_titles." });
       else if (metadata?.adult === true && viewer.mode === "safe") rejected.push({ title: ref, reason: ADULT });
-      else {
+      else if (remembered) {
+        const row = await upsertPending(db, remembered, learner.userId);
+        items.push({ id: row.id, title: remembered.title, note, type: remembered.mediaType, totalUnit: remembered.totalUnit ?? null, pending: true });
+      } else {
         const row = existing ?? { ...hit!, ...(await upsertExternalItem(db, hit!, learner.userId)), type: hit!.mediaType };
         items.push({ id: row.id, title: row.title, note, type: row.type, totalUnit: row.totalUnit ?? null });
       }
@@ -208,6 +215,8 @@ export function registerListTools(server: McpServer, user: McpPrincipal["user"])
       titles_on_list: after.size,
       series: series.length ? series : undefined,
       no_series_found: noSeries.length ? noSeries : undefined,
+      // Added from the search's answer while the source was down; details follow overnight.
+      details_pending: unique.some((i) => i.pending) ? unique.filter((i) => i.pending).map((i) => i.title) : undefined,
     };
   }
 
@@ -253,8 +262,11 @@ export function registerListTools(server: McpServer, user: McpPrincipal["user"])
       const allowAdult = viewerFor(learner, a.include_adult).mode !== "safe";
       const res = await searchExternal(a.medium, a.query, { allowAdult }).catch(() => null);
       if (!res) return failure("The search didn't answer. Try again in a moment.");
+      const shown = res.results.slice(0, a.limit ?? 8);
+      // So a key still adds its title if the source stops answering before add_to_list.
+      await rememberHits(shown.map((r) => ({ key: sourceKey(r), result: r })));
       return titleResult({
-        titles: res.results.slice(0, a.limit ?? 8).map((r) => ({
+        titles: shown.map((r) => ({
           key: sourceKey(r),
           title: r.title,
           title_native: r.titleNative,

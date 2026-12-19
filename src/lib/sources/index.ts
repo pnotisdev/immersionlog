@@ -101,8 +101,12 @@ async function searchAnimeMangaLn(mediaType: "anime" | "manga" | "light_novel", 
     } catch (err) {
       // An outage is logged once by jikan.ts, not on every search.
       if (!isJikanOutage(err)) console.error("[search] jikan fallback failed", err);
-      if (anilistAttempt.status === "rejected" && syosetuAttempt.status !== "fulfilled") {
-        throw anilistAttempt.reason;
+      if (anilistAttempt.status === "rejected") {
+        // Both down: the local Jiten mirror still knows most anime and manga, with no network call.
+        const local = await searchJiten(mediaType, q).catch(() => null);
+        if (local?.results.length) results = local.results;
+        // Nobody answered: say so, rather than pass an outage off as "nothing found".
+        else if (!(includeSyosetu && syosetuAttempt.status === "fulfilled")) throw anilistAttempt.reason;
       }
     }
   }
