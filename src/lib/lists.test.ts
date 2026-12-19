@@ -21,7 +21,7 @@ import {
   updateListFor,
   updateNoteFor,
 } from "./list-service";
-import type { ListInput } from "./lists";
+import { listPlace, type ListInput } from "./lists";
 
 let db: Db;
 /** Media item ids by name. */
@@ -351,5 +351,21 @@ describe("directory and insights", () => {
       readingCounted: 2,
       progress: { finished: 1, active: 1, planning: 0, none: 2 },
     });
+  });
+});
+
+describe("listPlace", () => {
+  const it3 = (statuses: (string | null)[]) => statuses.map((status, position) => ({ position, status, id: String(position) }));
+  it("has no next title until something is started", () => {
+    expect(listPlace(it3([null, "planning", null])).nextUp).toBeNull();
+  });
+  it("points past the furthest started title and lists what's in progress", () => {
+    const place = listPlace(it3(["finished", "active", null, "finished", "planning", null]));
+    expect(place.current.map((i) => i.id)).toEqual(["1"]);
+    expect(place.nextUp?.id).toBe("4");
+  });
+  it("falls back to an earlier gap once the end is reached", () => {
+    expect(listPlace(it3(["finished", null, "finished"])).nextUp?.id).toBe("1");
+    expect(listPlace(it3(["finished", "dropped"])).nextUp).toBeNull();
   });
 });

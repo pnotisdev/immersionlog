@@ -15,6 +15,7 @@ import { getGrammarOverview } from "@/lib/grammar-queries";
 import { MEDIA_TYPE_META } from "@/lib/media";
 import { goodFirstAnime, type LearnerPick, recentlyFinishedByCommunity, shortReads } from "@/lib/learner-picks";
 import { exploreLists, getList, listInsights, popularListTags } from "@/lib/list-queries";
+import { listPlace } from "@/lib/lists";
 import type { McpPrincipal } from "@/lib/oauth";
 import { getCommunityTopItems } from "@/lib/queries";
 import { animeSeasonOf } from "@/lib/sources/anilist";
@@ -474,6 +475,7 @@ export function registerDiscoverTools(server: McpServer, user: McpPrincipal["use
       if (!detail || (detail.list.visibility === "private" && !opts.ownLists)) return failure("No such list.");
       if (detail.gated) return failure("This list has 18+ titles, which are off for this request.");
       const info = listInsights(detail.items);
+      const place = listPlace(detail.items);
       const byItem = new Map(l.entries.map((e) => [e.mediaItemId, e]));
       return titleResult({
         title: userText(detail.list.title),
@@ -482,7 +484,14 @@ export function registerDiscoverTools(server: McpServer, user: McpPrincipal["use
         yours: detail.isOwner ? { visibility: detail.list.visibility, ranked: detail.list.isRanked } : undefined,
         tags: detail.list.tags,
         url: site(`/lists/${detail.list.slug}`),
-        summary: { titles: detail.items.length, difficulty: info.difficulty, user_progress: info.progress },
+        summary: {
+          titles: detail.items.length,
+          difficulty: info.difficulty,
+          user_progress: info.progress,
+          // From the user's library, so it's current: what they're on and the next title after it.
+          user_on: place.current.length ? place.current.map((i) => i.title) : undefined,
+          user_next_up: place.nextUp?.title,
+        },
         items: detail.items.slice(0, a.limit ?? 60).map((i, n) => {
           const entry = byItem.get(i.mediaItemId);
           const medium = entry?.medium;
@@ -496,6 +505,7 @@ export function registerDiscoverTools(server: McpServer, user: McpPrincipal["use
             characters: i.characterCount,
             note: userText(i.note),
             in_user_library: i.status,
+            user_progress: i.status && i.progress ? `${i.progress}${i.totalAmount && i.totalUnit === i.progressUnit ? `/${i.totalAmount}` : ""} ${i.progressUnit}` : undefined,
           };
         }),
       });

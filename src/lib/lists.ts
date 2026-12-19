@@ -56,3 +56,24 @@ export const LIST_ITEM_SORT_LABELS: Record<ListItemSort, string> = {
   shortest: "Shortest first",
   rated: "Highest rated",
 };
+
+type PlaceItem = { position: number; status: string | null };
+
+/**
+ * Where the viewer is on a list, from their own library rather than notes that go stale:
+ * what they're on now (in progress or paused), and the next title after the furthest one
+ * they've started that they haven't started yet. Nothing is "next" until they've begun.
+ */
+export function listPlace<T extends PlaceItem>(items: T[]): { current: T[]; nextUp: T | null } {
+  const ordered = [...items].sort((a, b) => a.position - b.position);
+  const started = (i: T) => i.status === "active" || i.status === "paused" || i.status === "finished";
+  const fresh = (i: T) => i.status === null || i.status === "planning";
+  const current = ordered.filter((i) => i.status === "active" || i.status === "paused");
+  let last = -1;
+  ordered.forEach((i, k) => {
+    if (started(i)) last = k;
+  });
+  if (last < 0) return { current, nextUp: null };
+  const nextUp = ordered.slice(last + 1).find(fresh) ?? ordered.find(fresh) ?? null;
+  return { current, nextUp };
+}

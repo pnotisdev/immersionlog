@@ -8,7 +8,7 @@ import { isAdultCover, publicCover } from "@/lib/adult-cover";
 import { VN_LENGTH_LABELS } from "@/lib/discover-filters";
 import { formatCompact, formatDuration, formatNumber } from "@/lib/format";
 import { getList, listComments, listInsights, type ListItemView } from "@/lib/list-queries";
-import { LIST_ITEM_SORT_LABELS, LIST_ITEM_SORTS, type ListItemSort, listPath, VISIBILITY_META } from "@/lib/lists";
+import { LIST_ITEM_SORT_LABELS, LIST_ITEM_SORTS, type ListItemSort, listPath, listPlace, VISIBILITY_META } from "@/lib/lists";
 import { MEDIA_TYPE_META, STATUS_LABELS, unitLabel } from "@/lib/media";
 import { nsfwModeOf } from "@/lib/nsfw";
 import { getReadingMetrics } from "@/lib/progression-queries";
@@ -95,6 +95,7 @@ export default async function ListPage(props: PageProps<"/lists/[slug]">) {
   const { list, owner, items, isOwner } = data;
   const [comments, metrics] = await Promise.all([listComments(list.id), me ? getReadingMetrics(me.id, new Date(0), new Date()) : null]);
   const insights = listInsights(items);
+  const place = me ? listPlace(items) : { current: [], nextUp: null };
 
   const params = {
     q: str(sp.q).slice(0, 100),
@@ -228,6 +229,34 @@ export default async function ListPage(props: PageProps<"/lists/[slug]">) {
               {params.status === "none" ? "Show titles in my library" : "Hide titles in my library"}
             </Link>
           </div>
+          {(place.current.length > 0 || place.nextUp) && (
+            <p className="text-sm text-muted-foreground">
+              {place.current.length > 0 && (
+                <>
+                  You&rsquo;re on{" "}
+                  {place.current.slice(0, 2).map((c, k) => (
+                    <span key={c.id}>
+                      {k > 0 && " and "}
+                      <Link href={itemHref(c)} className="font-medium text-foreground hover:text-primary">
+                        {c.title}
+                      </Link>
+                      {progressText(c) && <span className="tabular-nums"> ({progressText(c)})</span>}
+                    </span>
+                  ))}
+                  {place.current.length > 2 && ` and ${place.current.length - 2} more`}
+                </>
+              )}
+              {place.current.length > 0 && place.nextUp && " · "}
+              {place.nextUp && (
+                <>
+                  Next up:{" "}
+                  <Link href={itemHref(place.nextUp)} className="font-medium text-foreground hover:text-primary">
+                    {place.nextUp.title}
+                  </Link>
+                </>
+              )}
+            </p>
+          )}
           <div className="flex h-2 overflow-hidden rounded-full bg-muted" role="img" aria-label={`${progress.finished} of ${items.length} finished`}>
             <span className="bg-primary" style={{ width: `${(progress.finished / items.length) * 100}%` }} />
             <span className="bg-primary/50" style={{ width: `${(progress.active / items.length) * 100}%` }} />
@@ -278,14 +307,20 @@ export default async function ListPage(props: PageProps<"/lists/[slug]">) {
                   {list.isRanked && <span className="text-muted-foreground tabular-nums">{i.position + 1}. </span>}
                   {i.title}
                 </Link>
-                {i.status && <p className="text-meta text-dim">{STATUS_LABELS[i.status]}</p>}
+                {i.status && (
+                  <p className="text-meta text-dim">
+                    {STATUS_LABELS[i.status]}
+                    {progressText(i) && <span className="tabular-nums"> · {progressText(i)}</span>}
+                  </p>
+                )}
+                {place.nextUp?.id === i.id && <p className="text-meta font-medium text-primary">Next up</p>}
               </li>
             ))}
           </ol>
         ) : (
           <ol className="grid divide-y divide-border">
             {shown.map((i) => (
-              <ItemRow key={i.id} item={i} href={itemHref(i)} rank={list.isRanked ? i.position + 1 : null} signedIn={!!me} />
+              <ItemRow key={i.id} item={i} href={itemHref(i)} rank={list.isRanked ? i.position + 1 : null} signedIn={!!me} nextUp={place.nextUp?.id === i.id} />
             ))}
           </ol>
         )}
@@ -321,7 +356,15 @@ export default async function ListPage(props: PageProps<"/lists/[slug]">) {
   );
 }
 
-function ItemRow({ item: i, href, rank, signedIn }: { item: ListItemView; href: string; rank: number | null; signedIn: boolean }) {
+/** "5/12 episodes" for a title the viewer has started, when there's progress to show. */
+function progressText(i: ListItemView): string | null {
+  if ((i.status !== "active" && i.status !== "paused") || !i.progressUnit || !i.progress) return null;
+  const unit = i.progressUnit as Parameters<typeof unitLabel>[0];
+  const total = i.totalAmount && i.totalUnit === i.progressUnit ? i.totalAmount : null;
+  return total ? `${formatNumber(i.progress)}/${formatNumber(total)} ${unitLabel(unit, total)}` : `${formatNumber(i.progress)} ${unitLabel(unit, i.progress)}`;
+}
+
+function ItemRow({ item: i, href, rank, signedIn, nextUp }: { item: ListItemView; href: string; rank: number | null; signedIn: boolean; nextUp: boolean }) {
   const length = i.characterCount
     ? `${formatCompact(i.characterCount)} characters`
     : i.vnLengthBucket
@@ -363,7 +406,13 @@ function ItemRow({ item: i, href, rank, signedIn }: { item: ListItemView; href: 
           </div>
           {i.note && <p className="mt-1.5 text-sm whitespace-pre-wrap text-muted-foreground">{i.note}</p>}
         </div>
-        {signedIn && <div className="shrink-0 pt-0.5">{i.status ? <Badge variant="secondary">{STATUS_LABELS[i.status]}</Badge> : <PlanButton mediaItemId={i.mediaItemId} title={i.title} />}</div>}
+        {signedIn && (
+          <div className="flex shrink-0 flex-col items-end gap-1 pt-0.5">
+            {i.status ? <Badge variant="secondary">{STATUS_LABELS[i.status]}</Badge> : <PlanButton mediaItemId={i.mediaItemId} title={i.title} />}
+            {progressText(i) && <span className="text-meta text-dim tabular-nums">{progressText(i)}</span>}
+            {nextUp && <span className="text-meta font-medium text-primary">Next up</span>}
+          </div>
+        )}
       </div>
     </li>
   );

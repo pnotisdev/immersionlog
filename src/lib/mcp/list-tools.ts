@@ -20,6 +20,7 @@ import type { McpPrincipal } from "@/lib/oauth";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { type LookupSource, lookupExternal, searchExternal } from "@/lib/sources";
 import { loadLearner, type McpLearner, viewerFor } from "./learner";
+import { matchListRefs } from "./list-refs";
 import { failure, READ_ONLY, round, titleResult, typeLabel, userText } from "./shared";
 import { type Found, resolveTitle, site } from "./titles";
 
@@ -112,6 +113,41 @@ export function registerListTools(server: McpServer, user: McpPrincipal["user"])
   const busy = () => !limiter(userId).allowed;
   const rowsOf = (listId: string) =>
     db.select({ id: mediaListItems.id, mediaItemId: mediaListItems.mediaItemId }).from(mediaListItems).where(eq(mediaListItems.listId, listId)).orderBy(asc(mediaListItems.position));
+
+  /**
+   * Turn keys, media_item_ids or exact titles into the list's own media_item_ids. Matched on
+   * the list first; a catalogue key the row was saved under another source falls back to the
+   * catalogue. Unmatched refs come back with why.
+   */
+  async function onList(listId: string, refs: string[]) {
+    const rows = await db
+      .select({
+        mediaItemId: mediaListItems.mediaItemId,
+        type: mediaItems.type,
+        source: mediaItems.source,
+        sourceId: mediaItems.sourceId,
+        title: mediaItems.title,
+        titleNative: mediaItems.titleNative,
+        metadata: mediaItems.metadata,
+      })
+      .from(mediaListItems)
+      .innerJoin(mediaItems, eq(mediaItems.id, mediaListItems.mediaItemId))
+      .where(eq(mediaListItems.listId, listId));
+    const { found, unmatched } = matchListRefs(refs, rows);
+    const ids = new Set(rows.map((r) => r.mediaItemId));
+    const problems: { title: string; reason: string }[] = [];
+    for (const u of unmatched) {
+      if (u.ambiguous) {
+        problems.push({ title: u.ref, reason: `Several titles on the list are called that (${u.ambiguous.slice(0, 4).join(", ")}). Use a key or media_item_id.` });
+        continue;
+      }
+      const r = await resolveTitle(u.ref, await learnerOf(), viewerFor(await learnerOf(), true));
+      const id = r.ok ? (r.title.media?.id ?? r.title.entry?.mediaItemId) : undefined;
+      if (id && ids.has(id)) found.set(u.ref, id);
+      else problems.push({ title: u.ref, reason: "Not on this list." });
+    }
+    return { found, problems };
+  }
 
   async function add(list: List, titles: TitleInput[], includeAdult: boolean | undefined) {
     const { items, rejected } = await resolveAll(titles, await learnerOf(), includeAdult);
@@ -270,16 +306,26 @@ export function registerListTools(server: McpServer, user: McpPrincipal["user"])
     },
   );
 
-  const itemIds = z.array(z.string().uuid());
+  const listRef = z.string().trim().min(1).max(200);
   server.registerTool(
     "arrange_list",
     {
       title: "Reorder a list and edit its notes",
-      description: "For one of the user's own lists: put titles in a new order and set the notes under them. Takes media_item_ids from get_community_list.",
+      description:
+        "For one of the user's own lists: put titles in a new order and set the notes under them. Name titles the way you added them: their keys (\"deck:123\", \"vndb:v11\", \"book:google_books:…\"), media_item_ids, or exact titles. No need to call get_community_list first.",
       inputSchema: {
         slug: slugArg,
-        order: itemIds.max(500).optional().describe("media_item_ids in the order wanted. Titles left out keep their order after these."),
-        notes: z.array(z.object({ media_item_id: z.string().uuid(), note: z.string().trim().max(LIST_NOTE_MAX).describe("Empty removes the note.") })).max(60).optional(),
+        order: z.array(listRef).max(500).optional().describe("Titles in the order wanted, as keys, media_item_ids or exact titles. Titles left out keep their order after these."),
+        notes: z
+          .array(
+            z.object({
+              title: listRef.optional().describe("A key, media_item_id or exact title."),
+              media_item_id: listRef.optional().describe("Older name for `title`."),
+              note: z.string().trim().max(LIST_NOTE_MAX).describe("Empty removes the note."),
+            }),
+          )
+          .max(60)
+          .optional(),
       },
       annotations: CHANGES,
     },
@@ -287,22 +333,24 @@ export function registerListTools(server: McpServer, user: McpPrincipal["user"])
       if (busy()) return failure(SLOW_DOWN);
       const list = await own(a.slug);
       if (!list) return failure(NOT_YOURS);
+      const notes = (a.notes ?? []).map((n) => ({ ref: n.title ?? n.media_item_id ?? "", note: n.note }));
+      if (notes.some((n) => !n.ref)) return failure("Each note needs the title it goes under. Nothing was changed.");
+      const { found, problems } = await onList(list.id, [...new Set([...(a.order ?? []), ...notes.map((n) => n.ref)])]);
+      if (problems.length) return failure(`Nothing was changed. ${problems.slice(0, 10).map((p) => `${p.title}: ${p.reason}`).join(" ")}`);
       const rows = await rowsOf(list.id);
       const rowId = new Map(rows.map((r) => [r.mediaItemId, r.id]));
-      const missing = [...new Set([...(a.order ?? []), ...(a.notes ?? []).map((n) => n.media_item_id)])].filter((id) => !rowId.has(id));
-      if (missing.length) return failure(`Not on this list: ${missing.slice(0, 10).join(", ")}. Nothing was changed.`);
       if (a.order?.length) {
-        const first = [...new Set(a.order)];
+        const first = [...new Set(a.order.map((ref) => found.get(ref)!))];
         const rest = rows.map((r) => r.mediaItemId).filter((id) => !first.includes(id));
         const res = await reorderFor(db, userId, list.id, [...first, ...rest].map((id) => rowId.get(id)!));
         if (!res.ok) return failure(res.error);
       }
-      for (const n of a.notes ?? []) {
-        const res = await updateNoteFor(db, userId, rowId.get(n.media_item_id)!, n.note);
+      for (const n of notes) {
+        const res = await updateNoteFor(db, userId, rowId.get(found.get(n.ref)!)!, n.note);
         if (!res.ok) return failure(res.error);
       }
       await refreshLists(list.slug);
-      return titleResult({ list: header(list), reordered: Boolean(a.order?.length), notes_set: a.notes?.length ?? 0 });
+      return titleResult({ list: header(list), reordered: Boolean(a.order?.length), notes_set: notes.length });
     },
   );
 
@@ -310,24 +358,30 @@ export function registerListTools(server: McpServer, user: McpPrincipal["user"])
     "remove_from_list",
     {
       title: "Take titles off a list",
-      description: "Remove titles from one of the user's own lists. Their library and logged time are not touched. Only when the user asked for it.",
-      inputSchema: { slug: slugArg, media_item_ids: itemIds.min(1).max(MAX_TITLES).describe("From get_community_list.") },
+      description: "Remove titles from one of the user's own lists, named by key, media_item_id or exact title. Their library and logged time are not touched. Only when the user asked for it.",
+      inputSchema: {
+        slug: slugArg,
+        titles: z.array(listRef).min(1).max(MAX_TITLES).optional().describe("Keys, media_item_ids or exact titles."),
+        media_item_ids: z.array(listRef).min(1).max(MAX_TITLES).optional().describe("Older name for `titles`."),
+      },
       annotations: CHANGES,
     },
     async (a) => {
       if (busy()) return failure(SLOW_DOWN);
       const list = await own(a.slug);
       if (!list) return failure(NOT_YOURS);
-      const on = new Set((await rowsOf(list.id)).map((r) => r.mediaItemId));
-      const going = [...new Set(a.media_item_ids)].filter((id) => on.has(id));
-      let left = on.size;
+      const refs = [...(a.titles ?? []), ...(a.media_item_ids ?? [])];
+      if (!refs.length) return failure("Name the titles to take off with `titles`.");
+      const { found, problems } = await onList(list.id, refs);
+      const going = [...new Set(found.values())];
+      let left = (await rowsOf(list.id)).length;
       for (const id of going) {
         const res = await removeItemFor(db, userId, list.id, id);
         if (!res.ok) return failure(res.error);
         left = res.data.itemCount;
       }
       await refreshLists(list.slug);
-      return titleResult({ list: header(list), removed: going.length, were_not_on_it: a.media_item_ids.length - going.length, titles_on_list: left });
+      return titleResult({ list: header(list), removed: going.length, were_not_on_it: problems.length, not_found: problems.length ? problems.slice(0, 10) : undefined, titles_on_list: left });
     },
   );
 

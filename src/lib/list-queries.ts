@@ -252,6 +252,9 @@ export interface ListItemView {
   rating: number | null;
   /** The viewer's own library status. */
   status: EntryStatus | null;
+  /** The viewer's progress on it, in progressUnit, when it's in their library. */
+  progress: number | null;
+  progressUnit: string | null;
 }
 
 export interface ListDetail {
@@ -288,7 +291,13 @@ export async function getList(slug: string, viewer: ListViewer, db: Db = default
   const isOwner = viewer.id === row.list.userId;
 
   const rows = await db
-    .select({ item: mediaListItems, media: mediaItems, status: viewer.id ? libraryEntries.status : sql<EntryStatus | null>`null` })
+    .select({
+      item: mediaListItems,
+      media: mediaItems,
+      status: viewer.id ? libraryEntries.status : sql<EntryStatus | null>`null`,
+      progress: viewer.id ? libraryEntries.progress : sql<number | null>`null`,
+      progressUnit: viewer.id ? libraryEntries.progressUnit : sql<string | null>`null`,
+    })
     .from(mediaListItems)
     .innerJoin(mediaItems, eq(mediaItems.id, mediaListItems.mediaItemId))
     .leftJoin(libraryEntries, and(eq(libraryEntries.mediaItemId, mediaItems.id), eq(libraryEntries.userId, viewer.id ?? "")))
@@ -306,7 +315,7 @@ export async function getList(slug: string, viewer: ListViewer, db: Db = default
   if (gated) return { ...base, items: [], liked: false, bookmarked: false };
 
   const vns = await getVnRecords(rows.filter((r) => r.media.source === "vndb" && r.media.sourceId).map((r) => r.media.sourceId!), db);
-  const items = rows.map(({ item, media, status }): ListItemView => {
+  const items = rows.map(({ item, media, status, progress, progressUnit }): ListItemView => {
     const jiten = (media.metadata?.jiten ?? null) as JitenStats | null;
     const vn = media.source === "vndb" && media.sourceId ? vns.get(media.sourceId) : undefined;
     return {
@@ -331,6 +340,8 @@ export async function getList(slug: string, viewer: ListViewer, db: Db = default
       vnLengthBucket: vn?.lengthBucket ?? num(media.metadata?.lengthBucket),
       rating: vn?.rating ?? sourceRating(media.metadata),
       status: status ?? null,
+      progress: status ? (progress ?? null) : null,
+      progressUnit: status ? (progressUnit ?? null) : null,
     };
   });
   const [liked, bookmarked] = viewer.id
