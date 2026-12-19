@@ -507,6 +507,7 @@ export function registerDiscoverTools(server: McpServer, user: McpPrincipal["use
               entry?.difficultyAsOf ?? l.catalogAsOf,
             ),
             characters: i.characterCount,
+            section: i.section ? userText(i.section) : undefined,
             note: userText(i.note),
             in_user_library: i.status,
             user_progress: i.status && i.progress ? `${i.progress}${i.totalAmount && i.totalUnit === i.progressUnit ? `/${i.totalAmount}` : ""} ${i.progressUnit}` : undefined,

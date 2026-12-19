@@ -27,6 +27,7 @@ export async function listForExport(slug: string, me: SessionUser | null): Promi
     type: i.type,
     year: i.year,
     note: i.note,
+    section: i.section,
     status: me ? i.status : null,
   }));
   return { detail, items, url: site + listPath(detail.list.slug) };

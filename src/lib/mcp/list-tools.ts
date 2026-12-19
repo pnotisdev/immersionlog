@@ -12,8 +12,8 @@ import { db } from "@/db";
 import { LIST_VISIBILITIES, mediaItems, mediaListItems, mediaLists, type MediaType } from "@/db/schema";
 import { myLists } from "@/lib/list-queries";
 import { refreshLists } from "@/lib/list-revalidate";
-import { addItemsFor, cloneListFor, createListFor, type List, removeItemFor, reorderFor, updateListFor, updateNoteFor } from "@/lib/list-service";
-import { LIST_DESCRIPTION_MAX, LIST_NOTE_MAX, LIST_TAGS_MAX, LIST_TITLE_MAX, listPath } from "@/lib/lists";
+import { addItemsFor, cloneListFor, createListFor, type List, removeItemFor, reorderFor, updateListFor, updateNoteFor, updateSectionFor } from "@/lib/list-service";
+import { LIST_DESCRIPTION_MAX, LIST_NOTE_MAX, LIST_SECTION_MAX, LIST_TAGS_MAX, LIST_TITLE_MAX, listPath } from "@/lib/lists";
 import { MEDIA_TYPE_META } from "@/lib/media";
 import { ensureEntry, upsertExternalItem } from "@/lib/media-upsert";
 import type { McpPrincipal } from "@/lib/oauth";
@@ -44,6 +44,12 @@ const titlesArg = z
     z.object({
       title: refArg,
       note: z.string().trim().max(LIST_NOTE_MAX).optional().describe("Shown under the title, e.g. why it's here."),
+      section: z
+        .string()
+        .trim()
+        .max(LIST_SECTION_MAX)
+        .optional()
+        .describe('A heading shown above this title, starting a section that runs to the next heading, e.g. "Phase 1". Set it on the first title of each section only.'),
       whole_series: z
         .boolean()
         .optional()
@@ -60,7 +66,7 @@ const SEARCHABLE = ["book", "graded_reader", "light_novel", "anime", "manga", "v
 const SOURCE_KEY = new RegExp(`^(${SEARCHABLE.join("|")}):(google_books|ndl|jiten|anilist|jikan|syosetu|vndb|tmdb):(.{1,120})$`);
 const sourceKey = (r: { mediaType: string; source: string; sourceId: string }) => `${r.mediaType}:${r.source}:${r.sourceId}`;
 
-type TitleInput = { title: string; note?: string; whole_series?: boolean };
+type TitleInput = { title: string; note?: string; section?: string; whole_series?: boolean };
 interface Rejected {
   title: string;
   reason: string;
@@ -74,9 +80,9 @@ const suggestions = (found: Found[] | undefined) => found?.slice(0, 5).map((f) =
 /** The shared row for each title, made from its source if nobody added it here yet. */
 async function resolveAll(titles: TitleInput[], learner: McpLearner, includeAdult: boolean | undefined) {
   const viewer = viewerFor(learner, includeAdult);
-  const items: { id: string; title: string; note?: string; type: keyof typeof MEDIA_TYPE_META; totalUnit: Parameters<typeof ensureEntry>[4]; pending?: boolean }[] = [];
+  const items: { id: string; title: string; note?: string; section?: string; type: keyof typeof MEDIA_TYPE_META; totalUnit: Parameters<typeof ensureEntry>[4]; pending?: boolean }[] = [];
   const rejected: Rejected[] = [];
-  for (const { title: ref, note } of titles) {
+  for (const { title: ref, note, section } of titles) {
     const key = SOURCE_KEY.exec(ref);
     if (key) {
       const [, type, source, sourceId] = key as unknown as [string, MediaType, LookupSource, string];
@@ -91,10 +97,10 @@ async function resolveAll(titles: TitleInput[], learner: McpLearner, includeAdul
       else if (metadata?.adult === true && viewer.mode === "safe") rejected.push({ title: ref, reason: ADULT });
       else if (remembered) {
         const row = await upsertPending(db, remembered, learner.userId);
-        items.push({ id: row.id, title: remembered.title, note, type: remembered.mediaType, totalUnit: remembered.totalUnit ?? null, pending: true });
+        items.push({ id: row.id, title: remembered.title, note, section, type: remembered.mediaType, totalUnit: remembered.totalUnit ?? null, pending: true });
       } else {
         const row = existing ?? { ...hit!, ...(await upsertExternalItem(db, hit!, learner.userId)), type: hit!.mediaType };
-        items.push({ id: row.id, title: row.title, note, type: row.type, totalUnit: row.totalUnit ?? null });
+        items.push({ id: row.id, title: row.title, note, section, type: row.type, totalUnit: row.totalUnit ?? null });
       }
       continue;
     }
@@ -107,7 +113,7 @@ async function resolveAll(titles: TitleInput[], learner: McpLearner, includeAdul
     if (media) {
       if (media.source === "manual") rejected.push({ title: ref, reason: "The user typed this title in by hand; those can't go on a list." });
       else if (media.metadata?.adult === true && viewer.mode === "safe") rejected.push({ title: ref, reason: ADULT });
-      else items.push({ id: media.id, title: media.title, note, type: media.type, totalUnit: media.totalUnit });
+      else items.push({ id: media.id, title: media.title, note, section, type: media.type, totalUnit: media.totalUnit });
       continue;
     }
     if (!found) {
@@ -118,7 +124,7 @@ async function resolveAll(titles: TitleInput[], learner: McpLearner, includeAdul
     // Its source has more detail than the catalogue row; the row does when the source is down.
     const full = (await lookupExternal(hit.source as LookupSource, hit.sourceId, hit.mediaType).catch(() => null)) ?? hit;
     const row = await upsertExternalItem(db, full, learner.userId);
-    items.push({ id: row.id, title: full.title, note, type: full.mediaType, totalUnit: full.totalUnit ?? null });
+    items.push({ id: row.id, title: full.title, note, section, type: full.mediaType, totalUnit: full.totalUnit ?? null });
   }
   return { items, rejected };
 }
@@ -203,7 +209,9 @@ export function registerListTools(server: McpServer, user: McpPrincipal["user"])
     const { items, rejected } = await resolveAll(titles, await learnerOf(), includeAdult);
     const before = new Set((await rowsOf(list.id)).map((r) => r.mediaItemId));
     if (items.length) {
-      const res = await addItemsFor(db, userId, list.id, items.map((i) => i.id), new Map(items.flatMap((i) => (i.note ? [[i.id, i.note] as const] : []))));
+      const res = await addItemsFor(db, userId, list.id, items.map((i) => i.id), new Map(items.flatMap((i) => (i.note ? [[i.id, i.note] as const] : []))),
+        new Map(items.flatMap((i) => (i.section ? [[i.id, i.section] as const] : []))),
+      );
       if (!res.ok) return { error: res.error };
     }
     const after = new Set((await rowsOf(list.id)).map((r) => r.mediaItemId));
@@ -367,9 +375,9 @@ export function registerListTools(server: McpServer, user: McpPrincipal["user"])
   server.registerTool(
     "arrange_list",
     {
-      title: "Reorder a list and edit its notes",
+      title: "Reorder a list and edit its notes and sections",
       description:
-        "For one of the user's own lists: put titles in a new order and set the notes under them. Name titles the way you added them: their keys (\"deck:123\", \"vndb:v11\", \"book:google_books:…\"), media_item_ids, or exact titles. No need to call get_community_list first.",
+        "For one of the user's own lists: put titles in a new order and set the notes under them and the section headings above them (a heading starts a section that runs to the next one). Name titles the way you added them: their keys (\"deck:123\", \"vndb:v11\", \"book:google_books:…\"), media_item_ids, or exact titles. No need to call get_community_list first.",
       inputSchema: {
         slug: slugArg,
         order: z.array(listRef).max(500).optional().describe("Titles in the order wanted, as keys, media_item_ids or exact titles. Titles left out keep their order after these."),
@@ -378,7 +386,8 @@ export function registerListTools(server: McpServer, user: McpPrincipal["user"])
             z.object({
               title: listRef.optional().describe("A key, media_item_id or exact title."),
               media_item_id: listRef.optional().describe("Older name for `title`."),
-              note: z.string().trim().max(LIST_NOTE_MAX).describe("Empty removes the note."),
+              note: z.string().trim().max(LIST_NOTE_MAX).optional().describe("Empty removes the note; left out keeps it."),
+              section: z.string().trim().max(LIST_SECTION_MAX).optional().describe('A heading above this title, e.g. "Phase 1". Empty removes it; left out keeps it.'),
             }),
           )
           .max(60)
@@ -390,7 +399,7 @@ export function registerListTools(server: McpServer, user: McpPrincipal["user"])
       if (busy()) return failure(SLOW_DOWN);
       const list = await own(a.slug);
       if (!list) return failure(NOT_YOURS);
-      const notes = (a.notes ?? []).map((n) => ({ ref: n.title ?? n.media_item_id ?? "", note: n.note }));
+      const notes = (a.notes ?? []).map((n) => ({ ref: n.title ?? n.media_item_id ?? "", note: n.note, section: n.section }));
       if (notes.some((n) => !n.ref)) return failure("Each note needs the title it goes under. Nothing was changed.");
       const { found, problems } = await onList(list.id, [...new Set([...(a.order ?? []), ...notes.map((n) => n.ref)])]);
       if (problems.length) return failure(`Nothing was changed. ${problems.slice(0, 10).map((p) => `${p.title}: ${p.reason}`).join(" ")}`);
@@ -403,11 +412,19 @@ export function registerListTools(server: McpServer, user: McpPrincipal["user"])
         if (!res.ok) return failure(res.error);
       }
       for (const n of notes) {
-        const res = await updateNoteFor(db, userId, rowId.get(found.get(n.ref)!)!, n.note);
-        if (!res.ok) return failure(res.error);
+        const row = rowId.get(found.get(n.ref)!)!;
+        const res = n.note === undefined ? null : await updateNoteFor(db, userId, row, n.note);
+        if (res && !res.ok) return failure(res.error);
+        const sec = n.section === undefined ? null : await updateSectionFor(db, userId, row, n.section);
+        if (sec && !sec.ok) return failure(sec.error);
       }
       await refreshLists(list.slug);
-      return titleResult({ list: header(list), reordered: Boolean(a.order?.length), notes_set: notes.length });
+      return titleResult({
+        list: header(list),
+        reordered: Boolean(a.order?.length),
+        notes_set: notes.filter((n) => n.note !== undefined).length,
+        sections_set: notes.filter((n) => n.section !== undefined).length,
+      });
     },
   );
 

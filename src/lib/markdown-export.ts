@@ -73,6 +73,8 @@ export interface ListMdItem {
   type: keyof typeof MEDIA_TYPE_META;
   year: number | null;
   note: string | null;
+  /** Starts a section under this heading. */
+  section?: string | null;
   status?: EntryStatus | null;
 }
 
@@ -85,6 +87,10 @@ export function listMarkdown(
   if (list.description?.trim()) out.push("", mdNote(list.description, ""));
   out.push("");
   items.forEach((i, k) => {
+    if (i.section?.trim()) {
+      if (out[out.length - 1] !== "") out.push("");
+      out.push(`${heading}# ${mdText(i.section.trim())}`, "");
+    }
     const native = i.titleNative && i.titleNative !== i.title ? ` (${mdText(i.titleNative)})` : "";
     const bits = [MEDIA_TYPE_META[i.type].label, i.year, i.status ? `you: ${STATUS_LABELS[i.status]}` : null].filter(Boolean);
     out.push(`${list.ranked ? `${k + 1}.` : "-"} [${mdText(i.title)}](${i.url})${native} · ${bits.join(" · ")}`);

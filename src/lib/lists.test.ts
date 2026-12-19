@@ -21,7 +21,7 @@ import {
   updateListFor,
   updateNoteFor,
 } from "./list-service";
-import { listPlace, type ListInput } from "./lists";
+import { listPlace, type ListInput, sectionRuns, sectionsOf } from "./lists";
 
 let db: Db;
 /** Media item ids by name. */
@@ -367,5 +367,35 @@ describe("listPlace", () => {
   it("falls back to an earlier gap once the end is reached", () => {
     expect(listPlace(it3(["finished", null, "finished"])).nextUp?.id).toBe("1");
     expect(listPlace(it3(["finished", "dropped"])).nextUp).toBeNull();
+  });
+});
+
+describe("sections", () => {
+  const items = [
+    { id: "a", section: null },
+    { id: "b", section: "Phase 1" },
+    { id: "c", section: null },
+    { id: "d", section: " Phase 2 " },
+    { id: "e", section: "" },
+  ];
+
+  it("runs each heading to the next one", () => {
+    expect([...sectionsOf(items)]).toEqual([
+      ["a", null],
+      ["b", "Phase 1"],
+      ["c", "Phase 1"],
+      ["d", "Phase 2"],
+      ["e", "Phase 2"],
+    ]);
+    expect(sectionRuns(items, sectionsOf(items)).map((r) => [r.heading, r.items.map((i) => i.id).join("")])).toEqual([
+      [null, "a"],
+      ["Phase 1", "bc"],
+      ["Phase 2", "de"],
+    ]);
+  });
+
+  it("repeats a heading over a filtered or later page that starts mid-section", () => {
+    const shown = items.filter((i) => i.id === "c" || i.id === "e");
+    expect(sectionRuns(shown, sectionsOf(items)).map((r) => r.heading)).toEqual(["Phase 1", "Phase 2"]);
   });
 });

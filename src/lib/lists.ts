@@ -4,6 +4,34 @@ import type { ListVisibility } from "@/db/schema";
 export const LIST_TITLE_MAX = 120;
 export const LIST_DESCRIPTION_MAX = 2000;
 export const LIST_NOTE_MAX = 600;
+/** A section heading inside a list ("Phase 1", "Season 2"). */
+export const LIST_SECTION_MAX = 80;
+
+/** The section each title is in, by id: a heading sits on a section's first title and runs to the next one. */
+export function sectionsOf<T extends { id: string; section?: string | null }>(items: T[]): Map<string, string | null> {
+  const out = new Map<string, string | null>();
+  let current: string | null = null;
+  for (const item of items) {
+    current = item.section?.trim() || current;
+    out.set(item.id, current);
+  }
+  return out;
+}
+
+/**
+ * The titles shown, in runs under their section headings. Works on a filtered or paged slice
+ * too: a section that continues from an earlier page gets its heading again.
+ */
+export function sectionRuns<T extends { id: string }>(shown: T[], sections: Map<string, string | null>): { heading: string | null; items: T[] }[] {
+  const runs: { heading: string | null; items: T[] }[] = [];
+  for (const item of shown) {
+    const heading = sections.get(item.id) ?? null;
+    const last = runs[runs.length - 1];
+    if (last && last.heading === heading) last.items.push(item);
+    else runs.push({ heading, items: [item] });
+  }
+  return runs;
+}
 export const LIST_COMMENT_MAX = 1500;
 export const LIST_TAGS_MAX = 8;
 export const LIST_ITEMS_MAX = 500;

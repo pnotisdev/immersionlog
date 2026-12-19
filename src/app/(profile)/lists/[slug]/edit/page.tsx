@@ -38,7 +38,7 @@ export default async function EditListPage(props: PageProps<"/lists/[slug]/edit"
         <ListItemsEditor
           listId={list.id}
           isRanked={list.isRanked}
-          items={items.map((i) => ({ id: i.id, mediaItemId: i.mediaItemId, title: i.title, titleNative: i.titleNative, coverUrl: i.coverUrl, type: i.type, year: i.year, note: i.note }))}
+          items={items.map((i) => ({ id: i.id, mediaItemId: i.mediaItemId, title: i.title, titleNative: i.titleNative, coverUrl: i.coverUrl, type: i.type, year: i.year, note: i.note, section: i.section }))}
         />
       </div>
     </div>

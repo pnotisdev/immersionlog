@@ -25,6 +25,7 @@ import {
   toggleLikeFor,
   updateListFor,
   updateNoteFor,
+  updateSectionFor,
 } from "@/lib/list-service";
 import { refreshLists } from "@/lib/list-revalidate";
 import type { ListInput } from "@/lib/lists";
@@ -111,6 +112,14 @@ export async function updateListItemNote(itemId: string, note: string): Promise<
   const me = await actor();
   if (!editLimiter(me.id).allowed) return SLOW_DOWN;
   const res = await updateNoteFor(db, me.id, itemId, String(note));
+  if (res.ok) await refreshLists();
+  return res;
+}
+
+export async function updateListItemSection(itemId: string, section: string): Promise<ActionResult> {
+  const me = await actor();
+  if (!editLimiter(me.id).allowed) return SLOW_DOWN;
+  const res = await updateSectionFor(db, me.id, itemId, String(section));
   if (res.ok) await refreshLists();
   return res;
 }

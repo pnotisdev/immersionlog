@@ -6,9 +6,9 @@ import { useRef, useState, useTransition, type FormEvent } from "react";
 import { ArrowDown, ArrowUp, ArrowUpToLine, Check, GripVertical, Library, Loader2, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { openMediaFromUrl } from "@/actions/discover";
-import { addListItem, bulkAddFromLibrary, createList, deleteList, removeListItem, reorderListItems, updateList, updateListItemNote } from "@/actions/lists";
+import { addListItem, bulkAddFromLibrary, createList, deleteList, removeListItem, reorderListItems, updateList, updateListItemNote, updateListItemSection } from "@/actions/lists";
 import { ENTRY_STATUSES, type EntryStatus, LIST_VISIBILITIES, type ListVisibility, type MediaType } from "@/db/schema";
-import { LIST_DESCRIPTION_MAX, LIST_NOTE_MAX, LIST_TAG_SUGGESTIONS, LIST_TAGS_MAX, LIST_TITLE_MAX, type ListInput, listPath, VISIBILITY_META } from "@/lib/lists";
+import { LIST_DESCRIPTION_MAX, LIST_NOTE_MAX, LIST_SECTION_MAX, LIST_TAG_SUGGESTIONS, LIST_TAGS_MAX, LIST_TITLE_MAX, type ListInput, listPath, VISIBILITY_META } from "@/lib/lists";
 import { MEDIA_TYPE_META, PICKABLE_MEDIA_TYPES, STATUS_LABELS } from "@/lib/media";
 import type { SearchResult } from "@/lib/sources/types";
 import { useMediaSearch } from "@/lib/use-media-search";
@@ -136,6 +136,7 @@ export interface EditorItem {
   type: MediaType;
   year: number | null;
   note: string | null;
+  section: string | null;
 }
 
 /** Add, order and annotate the titles. Every change saves itself. */
@@ -241,15 +242,7 @@ export function ListItemsEditor({ listId, items: initial, isRanked }: { listId: 
             </button>
             {isRanked && <span className="w-6 pt-0.5 text-right text-sm text-muted-foreground tabular-nums">{i + 1}</span>}
             <Thumb src={item.coverUrl} title={item.title} />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">{item.title}</p>
-              <p className="truncate text-xs text-muted-foreground">
-                {MEDIA_TYPE_META[item.type].label}
-                {item.year ? ` · ${item.year}` : ""}
-                {item.titleNative && <span lang="ja"> · {item.titleNative}</span>}
-              </p>
-              <NoteField item={item} />
-            </div>
+            <ItemText item={item} />
             <div className="flex flex-col gap-0.5 sm:flex-row">
               <IconButton label={`Move ${item.title} to the top`} disabled={i === 0} onClick={() => move(i, 0)}>
                 <ArrowUpToLine />
@@ -275,17 +268,76 @@ function IconButton({ label, ...props }: { label: string } & React.ComponentProp
   return <Button type="button" size="icon-sm" variant="ghost" aria-label={label} title={label} {...props} />;
 }
 
+/** Title, section heading and note. A heading starts a section here that runs to the next one. */
+function ItemText({ item }: { item: EditorItem }) {
+  const [sectionOpen, setSectionOpen] = useState(!!item.section);
+  const startSection = !sectionOpen && (
+    <button type="button" onClick={() => setSectionOpen(true)} className="mt-1 text-xs text-primary hover:underline">
+      Start a section here
+    </button>
+  );
+  return (
+    <div className="min-w-0 flex-1">
+      {sectionOpen && <SectionField item={item} />}
+      <p className="truncate text-sm font-medium">{item.title}</p>
+      <p className="truncate text-xs text-muted-foreground">
+        {MEDIA_TYPE_META[item.type].label}
+        {item.year ? ` · ${item.year}` : ""}
+        {item.titleNative && <span lang="ja"> · {item.titleNative}</span>}
+      </p>
+      <NoteField item={item} extra={startSection} />
+    </div>
+  );
+}
+
+/** A section heading above the title. Saves when you leave the box; empty removes it. */
+function SectionField({ item }: { item: EditorItem }) {
+  const [saved, setSaved] = useState(item.section ?? "");
+  const [value, setValue] = useState(saved);
+  const [pending, startTransition] = useTransition();
+  function save() {
+    const next = value.trim().replace(/\s+/g, " ");
+    if (next === saved) return;
+    startTransition(async () => {
+      const res = await updateListItemSection(item.id, next);
+      if (res.ok) setSaved(next);
+      else toast.error(res.error);
+    });
+  }
+  return (
+    <div className="mb-1.5">
+      <Input
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={save}
+        maxLength={LIST_SECTION_MAX}
+        aria-label={`Section heading above ${item.title}`}
+        placeholder="Section heading, e.g. Phase 1. Empty removes it."
+        className="h-8 text-sm font-semibold"
+      />
+      {(pending || value.trim() !== saved) && (
+        <p className="mt-0.5 text-[11px] text-muted-foreground" aria-live="polite">
+          {pending ? "Saving…" : "Not saved yet"}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** Saves when you leave the box, if it changed. */
-function NoteField({ item }: { item: EditorItem }) {
+function NoteField({ item, extra }: { item: EditorItem; extra?: React.ReactNode }) {
   const [saved, setSaved] = useState(item.note ?? "");
   const [value, setValue] = useState(saved);
   const [open, setOpen] = useState(!!item.note);
   const [pending, startTransition] = useTransition();
   if (!open)
     return (
-      <button type="button" onClick={() => setOpen(true)} className="mt-1 text-xs text-primary hover:underline">
-        Add a note
-      </button>
+      <div className="flex flex-wrap gap-x-3">
+        <button type="button" onClick={() => setOpen(true)} className="mt-1 text-xs text-primary hover:underline">
+          Add a note
+        </button>
+        {extra}
+      </div>
     );
   function save() {
     const next = value.trim();
@@ -302,6 +354,7 @@ function NoteField({ item }: { item: EditorItem }) {
       <p className="mt-0.5 text-[11px] text-muted-foreground" aria-live="polite">
         {pending ? "Saving…" : value.trim() !== saved ? "Not saved yet" : `${value.length}/${LIST_NOTE_MAX}`}
       </p>
+      {extra}
     </div>
   );
 }

@@ -37,3 +37,14 @@ describe("listMarkdown", () => {
     expect(md).toContain("1. [Frieren](https://x/titles/frieren) (葬送のフリーレン) · Anime · 2023 · you: In progress\n   > Jiten 0.40\n2. [Yotsuba](https://x/titles/yotsuba) · Manga");
   });
 });
+
+describe("listMarkdown sections", () => {
+  it("writes a heading where each section starts", () => {
+    const md = listMarkdown({ title: "Phases", description: null, url: "https://x/lists/phases", owner: "Mika", ranked: false }, [
+      { title: "A", titleNative: null, url: "https://x/a", type: "anime", year: null, note: null, section: "Phase 1" },
+      { title: "B", titleNative: null, url: "https://x/b", type: "anime", year: null, note: null },
+      { title: "C", titleNative: null, url: "https://x/c", type: "manga", year: null, note: null, section: "Phase *2*" },
+    ]);
+    expect(md).toContain("## Phase 1\n\n- [A](https://x/a) · Anime\n- [B](https://x/b) · Anime\n\n## Phase \\*2\\*\n\n- [C](https://x/c) · Manga\n");
+  });
+});

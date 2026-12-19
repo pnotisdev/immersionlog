@@ -389,6 +389,29 @@ describe("list tools", () => {
     expect((await call("remove_from_list", { slug, media_item_ids: [id("Gory match"), ids["title-5"]] })).data).toMatchObject({ removed: 1, were_not_on_it: 1, titles_on_list: 2 });
   });
 
+  it("adds and moves section headings without touching notes", async () => {
+    const { call } = await connect({ id: "newbie" }, LISTS);
+    const { slug } = (
+      await call("create_list", {
+        name: "Phases",
+        titles: [{ title: "deck:10", section: "Phase 1", note: "Start here" }, { title: "deck:13" }, { title: "deck:11", section: "Phase 2" }],
+      })
+    ).data.created;
+    expect((await call("get_community_list", { slug })).data.items).toMatchObject([
+      { title: "Cosy match", section: { user_text: "Phase 1" }, note: { user_text: "Start here" } },
+      { title: "Step up" },
+      { title: "Gory match", section: { user_text: "Phase 2" } },
+    ]);
+    const res = await call("arrange_list", { slug, notes: [{ title: "deck:11", section: "" }, { title: "deck:13", section: "Phase 2" }] });
+    expect(res.data).toMatchObject({ notes_set: 0, sections_set: 2 });
+    expect((await call("get_community_list", { slug })).data.items).toMatchObject([
+      { title: "Cosy match", section: { user_text: "Phase 1" }, note: { user_text: "Start here" } },
+      { title: "Step up", section: { user_text: "Phase 2" } },
+      { title: "Gory match" },
+    ]);
+    expect((await call("get_community_list", { slug })).data.items[2].section).toBeUndefined();
+  });
+
   it("can't touch or see other people's private lists, but can copy a public one", async () => {
     const { call } = await connect({ id: "newbie" }, LISTS);
     for (const slug of ["cosy-shows", "hidden-list", "my-private"]) {

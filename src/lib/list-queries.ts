@@ -235,6 +235,8 @@ export interface ListItemView {
   source: string;
   position: number;
   note: string | null;
+  /** A heading this title starts a section with. */
+  section: string | null;
   title: string;
   titleNative: string | null;
   coverUrl: string | null;
@@ -325,6 +327,7 @@ export async function getList(slug: string, viewer: ListViewer, db: Db = default
       source: media.source,
       position: item.position,
       note: item.note,
+      section: item.section ?? null,
       title: media.title,
       titleNative: media.titleNative,
       coverUrl: media.coverUrl,

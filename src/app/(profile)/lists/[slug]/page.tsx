@@ -8,7 +8,7 @@ import { isAdultCover, publicCover } from "@/lib/adult-cover";
 import { VN_LENGTH_LABELS } from "@/lib/discover-filters";
 import { formatCompact, formatDuration, formatNumber } from "@/lib/format";
 import { getList, listComments, listInsights, type ListItemView } from "@/lib/list-queries";
-import { LIST_ITEM_SORT_LABELS, LIST_ITEM_SORTS, type ListItemSort, listPath, listPlace, VISIBILITY_META } from "@/lib/lists";
+import { LIST_ITEM_SORT_LABELS, LIST_ITEM_SORTS, type ListItemSort, listPath, listPlace, sectionRuns, sectionsOf, VISIBILITY_META } from "@/lib/lists";
 import { MEDIA_TYPE_META, STATUS_LABELS, unitLabel } from "@/lib/media";
 import { nsfwModeOf } from "@/lib/nsfw";
 import { getReadingMetrics } from "@/lib/progression-queries";
@@ -121,6 +121,8 @@ export default async function ListPage(props: PageProps<"/lists/[slug]">) {
   const pages = Math.max(1, Math.ceil(matching.length / PER_PAGE));
   const page = Math.min(pages, Math.max(1, Number(str(sp.page)) || 1));
   const shown = matching.slice((page - 1) * PER_PAGE, page * PER_PAGE);
+  // Sections follow the list's own order; sorted another way they would only scatter.
+  const runs = params.sort === "order" ? sectionRuns(shown, sectionsOf(items)) : [{ heading: null, items: shown }];
 
   const { progress } = insights;
   const hours = metrics?.charsPerHour && insights.readingCharacters ? Math.round((insights.readingCharacters / metrics.charsPerHour) * 3600) : null;
@@ -292,37 +294,45 @@ export default async function ListPage(props: PageProps<"/lists/[slug]">) {
             }
           />
         ) : params.view === "grid" ? (
-          <ol className="grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-4 lg:grid-cols-6">
-            {shown.map((i) => (
-              <li key={i.id}>
-                <AdultReveal active={isAdultCover(i.coverUrl)}>
-                  <Link href={itemHref(i)} className="group block">
-                    <span className="relative block">
-                      <Poster src={i.coverUrl} title={i.title} type={i.type} />
-                      <PosterBadges badges={{ difficulty: i.difficulty, voicedLevel: i.voicedLevel, adult: i.adult }} />
-                    </span>
-                  </Link>
-                </AdultReveal>
-                <Link href={itemHref(i)} className="mt-1.5 line-clamp-2 text-h3 leading-snug font-semibold hover:text-primary">
-                  {list.isRanked && <span className="text-muted-foreground tabular-nums">{i.position + 1}. </span>}
-                  {i.title}
-                </Link>
-                {i.status && (
-                  <p className="text-meta text-dim">
-                    {STATUS_LABELS[i.status]}
-                    {progressText(i) && <span className="tabular-nums"> · {progressText(i)}</span>}
-                  </p>
-                )}
-                {place.nextUp?.id === i.id && <p className="text-meta font-medium text-primary">Next up</p>}
-              </li>
-            ))}
-          </ol>
+          runs.map((run, r) => (
+            <SectionRun key={r} heading={run.heading}>
+              <ol className="grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-4 lg:grid-cols-6">
+                {run.items.map((i) => (
+                  <li key={i.id}>
+                    <AdultReveal active={isAdultCover(i.coverUrl)}>
+                      <Link href={itemHref(i)} className="group block">
+                        <span className="relative block">
+                          <Poster src={i.coverUrl} title={i.title} type={i.type} />
+                          <PosterBadges badges={{ difficulty: i.difficulty, voicedLevel: i.voicedLevel, adult: i.adult }} />
+                        </span>
+                      </Link>
+                    </AdultReveal>
+                    <Link href={itemHref(i)} className="mt-1.5 line-clamp-2 text-h3 leading-snug font-semibold hover:text-primary">
+                      {list.isRanked && <span className="text-muted-foreground tabular-nums">{i.position + 1}. </span>}
+                      {i.title}
+                    </Link>
+                    {i.status && (
+                      <p className="text-meta text-dim">
+                        {STATUS_LABELS[i.status]}
+                        {progressText(i) && <span className="tabular-nums"> · {progressText(i)}</span>}
+                      </p>
+                    )}
+                    {place.nextUp?.id === i.id && <p className="text-meta font-medium text-primary">Next up</p>}
+                  </li>
+                ))}
+              </ol>
+            </SectionRun>
+          ))
         ) : (
-          <ol className="grid divide-y divide-border">
-            {shown.map((i) => (
-              <ItemRow key={i.id} item={i} href={itemHref(i)} rank={list.isRanked ? i.position + 1 : null} signedIn={!!me} nextUp={place.nextUp?.id === i.id} />
-            ))}
-          </ol>
+          runs.map((run, r) => (
+            <SectionRun key={r} heading={run.heading}>
+              <ol className="grid divide-y divide-border">
+                {run.items.map((i) => (
+                  <ItemRow key={i.id} item={i} href={itemHref(i)} rank={list.isRanked ? i.position + 1 : null} signedIn={!!me} nextUp={place.nextUp?.id === i.id} />
+                ))}
+              </ol>
+            </SectionRun>
+          ))
         )}
         {pages > 1 && (
           <nav aria-label="Pages" className="flex items-center justify-center gap-4 text-sm">
@@ -362,6 +372,17 @@ function progressText(i: ListItemView): string | null {
   const unit = i.progressUnit as Parameters<typeof unitLabel>[0];
   const total = i.totalAmount && i.totalUnit === i.progressUnit ? i.totalAmount : null;
   return total ? `${formatNumber(i.progress)}/${formatNumber(total)} ${unitLabel(unit, total)}` : `${formatNumber(i.progress)} ${unitLabel(unit, i.progress)}`;
+}
+
+/** A section's heading over its titles; titles before the first heading go without one. */
+function SectionRun({ heading, children }: { heading: string | null; children: React.ReactNode }) {
+  if (!heading) return <div>{children}</div>;
+  return (
+    <section aria-label={heading} className="grid gap-2">
+      <h2 className="border-b border-border pb-1.5 text-h2 font-semibold">{heading}</h2>
+      {children}
+    </section>
+  );
 }
 
 function ItemRow({ item: i, href, rank, signedIn, nextUp }: { item: ListItemView; href: string; rank: number | null; signedIn: boolean; nextUp: boolean }) {

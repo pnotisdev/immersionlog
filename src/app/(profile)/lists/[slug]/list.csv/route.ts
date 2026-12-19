@@ -9,8 +9,10 @@ export async function GET(_request: Request, ctx: { params: Promise<{ slug: stri
   const me = (await getSession())?.user ?? null;
   const data = await listForExport(slug, me);
   if (!data) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  let section = "";
   const rows = data.items.map((i, k) => ({
     position: k + 1,
+    section: (section = i.section?.trim() || section),
     title: i.title,
     title_native: i.titleNative ?? "",
     media_type: i.type,
@@ -19,7 +21,7 @@ export async function GET(_request: Request, ctx: { params: Promise<{ slug: stri
     your_status: i.status ?? "",
     url: i.url,
   }));
-  const csv = toCsv(rows, ["position", "title", "title_native", "media_type", "year", "note", "your_status", "url"]);
+  const csv = toCsv(rows, ["position", "section", "title", "title_native", "media_type", "year", "note", "your_status", "url"]);
   return new NextResponse(csv, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",

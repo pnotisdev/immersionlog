@@ -65,6 +65,8 @@ export const mediaListItems = pgTable(
     /** 0-based. */
     position: integer("position").notNull(),
     note: text("note"),
+    /** A heading shown above this title: it starts a section ("Phase 1") that runs to the next one. */
+    section: text("section"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

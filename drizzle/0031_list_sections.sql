@@ -1,0 +1,1 @@
+ALTER TABLE "media_list_items" ADD COLUMN "section" text;

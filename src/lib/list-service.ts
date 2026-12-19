@@ -23,7 +23,7 @@ import {
   user,
 } from "@/db/schema";
 import type { ActionResult } from "@/actions/types";
-import { LIST_COMMENT_MAX, LIST_ITEMS_MAX, LIST_NOTE_MAX, LIST_DESCRIPTION_MAX, LIST_TAGS_MAX, LIST_TITLE_MAX, type ListInput, LISTS_PER_USER_MAX, listTag, PLAN_BATCH } from "@/lib/lists";
+import { LIST_COMMENT_MAX, LIST_ITEMS_MAX, LIST_NOTE_MAX, LIST_SECTION_MAX, LIST_DESCRIPTION_MAX, LIST_TAGS_MAX, LIST_TITLE_MAX, type ListInput, LISTS_PER_USER_MAX, listTag, PLAN_BATCH } from "@/lib/lists";
 import { MEDIA_TYPE_META } from "@/lib/media";
 import { ensureEntry } from "@/lib/media-upsert";
 import { allowsAdult, type NsfwMode } from "@/lib/nsfw";
@@ -148,7 +148,7 @@ export async function deleteListFor(db: Db, userId: string, listId: string): Pro
  * Append titles at the end, skipping ones already there. Manual items are refused: they
  * belong to whoever typed them in and never appear on a shared page.
  */
-async function appendItems(tx: Tx, listId: string, mediaItemIds: string[], notes?: Map<string, string | null>) {
+async function appendItems(tx: Tx, listId: string, mediaItemIds: string[], notes?: Map<string, string | null>, sections?: Map<string, string | null>) {
   // Locked, so two adds at once can't hand out the same position or pass the size cap together.
   await tx.select({ id: mediaLists.id }).from(mediaLists).where(eq(mediaLists.id, listId)).for("update");
   const ids = [...new Set(mediaItemIds)];
@@ -161,18 +161,26 @@ async function appendItems(tx: Tx, listId: string, mediaItemIds: string[], notes
   const fresh = ids.filter((id) => allowed.has(id) && !have.has(id)).slice(0, Math.max(0, LIST_ITEMS_MAX - existing.length));
   const next = existing.reduce((max, e) => Math.max(max, e.position + 1), 0);
   if (fresh.length) {
-    await tx.insert(mediaListItems).values(fresh.map((mediaItemId, i) => ({ listId, mediaItemId, position: next + i, note: notes?.get(mediaItemId) ?? null })));
+    await tx.insert(mediaListItems).values(fresh.map((mediaItemId, i) => ({ listId, mediaItemId, position: next + i, note: notes?.get(mediaItemId) ?? null, section: sections?.get(mediaItemId) ?? null })));
   }
   const counts = await touchItems(tx, listId);
   return { added: fresh.length, alreadyThere: ids.filter((id) => have.has(id)).length, full: existing.length + fresh.length >= LIST_ITEMS_MAX, ...counts };
 }
 
-export async function addItemsFor(db: Db, userId: string, listId: string, mediaItemIds: string[], notes?: Map<string, string>): Promise<ActionResult<{ added: number; itemCount: number; isNsfw: boolean }>> {
+export async function addItemsFor(
+  db: Db,
+  userId: string,
+  listId: string,
+  mediaItemIds: string[],
+  notes?: Map<string, string>,
+  sections?: Map<string, string>,
+): Promise<ActionResult<{ added: number; itemCount: number; isNsfw: boolean }>> {
   if (!mediaItemIds.length || mediaItemIds.some((id) => !UUID.test(id))) return { ok: false, error: "Title not found" };
   if (notes && [...notes.values()].some((n) => n.length > LIST_NOTE_MAX)) return { ok: false, error: `Notes are at most ${LIST_NOTE_MAX} characters` };
+  if (sections && [...sections.values()].some((n) => n.length > LIST_SECTION_MAX)) return { ok: false, error: `Section headings are at most ${LIST_SECTION_MAX} characters` };
   return db.transaction(async (tx) => {
     if (!(await ownList(tx, listId, userId))) return NOT_FOUND;
-    const r = await appendItems(tx, listId, mediaItemIds, notes);
+    const r = await appendItems(tx, listId, mediaItemIds, notes, sections);
     if (!r.added && !r.alreadyThere) return { ok: false, error: r.full ? `A list holds at most ${LIST_ITEMS_MAX} titles.` : "Titles you added by hand can't go on a list." } as const;
     return ok({ added: r.added, itemCount: r.itemCount, isNsfw: r.isNsfw });
   });
@@ -199,6 +207,22 @@ export async function updateNoteFor(db: Db, userId: string, itemId: string, note
   const rows = await db
     .update(mediaListItems)
     .set({ note: text || null })
+    .where(and(eq(mediaListItems.id, itemId), inArray(mediaListItems.listId, owned)))
+    .returning({ listId: mediaListItems.listId });
+  if (!rows.length) return { ok: false, error: "Title not found" };
+  await db.update(mediaLists).set({ updatedAt: new Date() }).where(eq(mediaLists.id, rows[0].listId));
+  return done;
+}
+
+/** Start a section at this title, or with an empty heading, stop starting one there. */
+export async function updateSectionFor(db: Db, userId: string, itemId: string, section: string): Promise<ActionResult> {
+  const text = section.trim().replace(/\s+/g, " ");
+  if (text.length > LIST_SECTION_MAX) return { ok: false, error: `Section headings are at most ${LIST_SECTION_MAX} characters` };
+  if (!UUID.test(itemId)) return { ok: false, error: "Title not found" };
+  const owned = db.select({ id: mediaLists.id }).from(mediaLists).where(eq(mediaLists.userId, userId));
+  const rows = await db
+    .update(mediaListItems)
+    .set({ section: text || null })
     .where(and(eq(mediaListItems.id, itemId), inArray(mediaListItems.listId, owned)))
     .returning({ listId: mediaListItems.listId });
   if (!rows.length) return { ok: false, error: "Title not found" };
@@ -331,7 +355,7 @@ export async function planListFor(db: Db, actor: ListActor, listId: string): Pro
   return ok({ added: batch.length, remaining: rows.length - batch.length });
 }
 
-/** A private copy to start from, notes included. */
+/** A private copy to start from, notes and sections included. */
 export async function cloneListFor(db: Db, actor: ListActor, listId: string): Promise<ActionResult<{ id: string; slug: string }>> {
   const source = await viewableList(db, listId, actor);
   if (!source) return NOT_FOUND;
@@ -345,11 +369,11 @@ export async function cloneListFor(db: Db, actor: ListActor, listId: string): Pr
   });
   if (!created.ok) return created;
   const items = await db
-    .select({ id: mediaListItems.mediaItemId, note: mediaListItems.note })
+    .select({ id: mediaListItems.mediaItemId, note: mediaListItems.note, section: mediaListItems.section })
     .from(mediaListItems)
     .where(eq(mediaListItems.listId, listId))
     .orderBy(asc(mediaListItems.position));
-  await db.transaction((tx) => appendItems(tx, created.data.id, items.map((i) => i.id), new Map(items.map((i) => [i.id, i.note]))));
+  await db.transaction((tx) => appendItems(tx, created.data.id, items.map((i) => i.id), new Map(items.map((i) => [i.id, i.note])), new Map(items.map((i) => [i.id, i.section]))));
   return created;
 }
 
