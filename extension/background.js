@@ -66,9 +66,11 @@ async function getConfirmed() {
   return Array.isArray(confirmedJapanese) ? confirmedJapanese : [];
 }
 
-/** YouTube time is logged only when the video is in Japanese; other sites are always logged. */
+/** Sites whose time is logged only when the video is in Japanese; other sites are always logged. */
+const LANGUAGE_CHECKED = ["youtube", "netflix"];
+
 function isLoggable(session, confirmed) {
-  return session.site !== "youtube" || session.language === "japanese" || confirmed.includes(session.key);
+  return !LANGUAGE_CHECKED.includes(session.site) || session.language === "japanese" || confirmed.includes(session.key);
 }
 
 async function getSkipped() {
@@ -90,6 +92,7 @@ async function rememberSkipped(key, payload) {
           startedAt: before.payload.startedAt,
           durationSeconds: Math.min(86400, before.payload.durationSeconds + payload.durationSeconds),
           lookups: (before.payload.lookups || 0) + (payload.lookups || 0) || undefined,
+          playback: mergePlayback(before.payload.playback, payload.playback),
           transcript: payload.transcript || before.payload.transcript,
         }
       : payload,
@@ -183,7 +186,8 @@ async function flushCurrentSession(settings) {
     durationSeconds: Math.min(86400, Math.round(autoSession.activeSeconds)),
     amount: autoSession.amount > 0 ? Math.round(autoSession.amount) : undefined,
     amountUnit: autoSession.amount > 0 ? autoSession.amountUnit : undefined,
-    lookups: autoSession.lookups > 0 ? Math.round(autoSession.lookups) : undefined,
+    lookups: Math.round(autoSession.lookups),
+    playback: autoSession.playback,
     transcript: autoSession.pendingTranscript || undefined,
     startedAt: autoSession.startedAt,
     japanese: autoSession.site !== "youtube" ? undefined : isConfirmed ? "confirmed" : "detected",
@@ -195,6 +199,17 @@ async function flushCurrentSession(settings) {
   }
   await sendOrQueue(payload);
   return { flushed: true, seconds: payload.durationSeconds };
+}
+
+function mergePlayback(before, update) {
+  if (!update) return before;
+  const runs = [...(before?.runs || [])];
+  for (const run of update.runs) {
+    const last = runs.at(-1);
+    if (last && last[1] === run[0] && last[2] === run[2] && last[3] === run[3]) last[1] = run[1];
+    else if (runs.length < 600) runs.push(run);
+  }
+  return { runtime: update.runtime ?? before?.runtime ?? null, runs };
 }
 
 async function handleHeartbeat(msg) {
@@ -238,6 +253,7 @@ async function handleHeartbeat(msg) {
     lastTickAt: Date.now(),
   };
 
+  next.playback = mergePlayback(next.playback, msg.playback);
   next.title = msg.title || next.title;
   next.language = msg.language || next.language || null;
   if (msg.transcript && !next.pendingTranscript) {

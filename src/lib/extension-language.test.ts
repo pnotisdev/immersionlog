@@ -16,10 +16,11 @@ interface Track {
 }
 interface Verdict {
   classifyYouTube(v: { tracks: Track[] | null; title?: string | null; channel?: string | null }): string;
+  classifyAudio(lang: string | null | undefined): string;
   youTubeVideoId(href: string): string | null;
 }
 
-const { classifyYouTube, youTubeVideoId } = (() => {
+const { classifyYouTube, classifyAudio, youTubeVideoId } = (() => {
   const ctx = vm.createContext({ URL }) as vm.Context & { immersionlogLanguage: Verdict };
   vm.runInContext(script("language.js"), ctx);
   return ctx.immersionlogLanguage;
@@ -49,6 +50,15 @@ describe("classifyYouTube", () => {
   });
 });
 
+it("goes by the audio track's language on Netflix", () => {
+  expect(classifyAudio("ja")).toBe("japanese");
+  expect(classifyAudio("ja-JP")).toBe("japanese");
+  expect(classifyAudio("en")).toBe("other");
+  expect(classifyAudio("jav")).toBe("other");
+  expect(classifyAudio("")).toBe("unclear");
+  expect(classifyAudio(undefined)).toBe("unclear");
+});
+
 it("reads the video id from watch, Shorts and live addresses", () => {
   expect(youTubeVideoId("https://www.youtube.com/watch?v=aaaaaaaaaaa&t=3")).toBe("aaaaaaaaaaa");
   expect(youTubeVideoId("https://www.youtube.com/shorts/bbbbbbbbbbb?feature=share")).toBe("bbbbbbbbbbb");
@@ -76,7 +86,14 @@ function browser() {
     storage: {
       local: {
         get: async (keys: string | string[]) =>
-          structuredClone(Object.fromEntries([keys].flat().filter((k) => k in store).map((k) => [k, store[k]]))),
+          structuredClone(
+            Object.fromEntries(
+              [keys]
+                .flat()
+                .filter((k) => k in store)
+                .map((k) => [k, store[k]]),
+            ),
+          ),
         set: async (v: Record<string, unknown>) => void Object.assign(store, structuredClone(v)),
         remove: async (k: string) => void delete store[k],
       },
@@ -97,30 +114,44 @@ function browser() {
   const send = (msg: Message) => new Promise<Message>((resolve) => void onMessage(msg, null, (r) => resolve(r as Message)));
 
   /** Open a video and play it for `beats` heartbeats; the page's own data is for `pageVideo`. */
-  async function watch(path: string, title: string, tracks: Track[], { beats = 5, inPage = false } = {}) {
+  async function watch(path: string, title: string, tracks: Track[], { beats = 5, inPage = false, measured = false } = {}) {
     const id = youTubeVideoId(`https://www.youtube.com${path}`)!;
     const own = playerHtml(id, title, tracks);
     let tick = () => {};
+    let sample = () => {};
+    const video = { paused: false, ended: false, readyState: 4, duration: 300, playbackRate: 2, currentTime: 0 };
     let now = 1_000_000;
     const url = new URL(`https://www.youtube.com${path}`);
     const ctx = vm.createContext({
       URL,
       location: { href: url.href, hostname: url.hostname, pathname: url.pathname, origin: url.origin },
-      Date: { now: () => now },
+      Date: class extends Date {
+        static now() {
+          return now;
+        }
+      },
       MutationObserver: class {
         observe() {}
       },
-      setInterval: (fn: () => void) => void (tick = fn),
+      setInterval: (fn: () => void, ms: number) => {
+        if (ms === 1000) sample = fn;
+        else tick = fn;
+      },
       document: {
         hidden: false,
         title: `${title} - YouTube`,
         scripts: [{ textContent: inPage ? own : playerHtml("zzzzzzzzzzz", "An earlier video", [asr("ja")]) }],
         querySelector: () => null,
-        querySelectorAll: (sel: string) => (sel === "video" ? [{ paused: false, ended: false, readyState: 4 }] : []),
+        querySelectorAll: (sel: string) => (sel === "video" ? (measured ? [video] : [{ paused: false, ended: false, readyState: 4 }]) : []),
         addEventListener: () => {},
       },
       fetch: async (u: string) =>
-        u.includes("/watch?v=") ? { ok: true, text: async () => own } : { ok: true, json: async () => ({ events: [] }) },
+        u.includes("/watch?v=")
+          ? { ok: true, text: async () => own }
+          : {
+              ok: true,
+              json: async () => ({ events: [{ tStartMs: 1000, dDurationMs: 5000, segs: [{ utf8: "今日はいい天気ですね。" }] }] }),
+            },
       chrome: { runtime: { sendMessage: (m: Message) => void sent.push(send(structuredClone(m))) } },
     });
     const sent: Promise<unknown>[] = [];
@@ -129,7 +160,11 @@ function browser() {
     vm.runInContext(script("language.js"), ctx);
     vm.runInContext(script("content.js"), ctx);
     for (let i = 0; i < beats; i += 1) {
-      now += 15_000;
+      for (let j = 0; j < 15; j++) {
+        now += 1000;
+        video.currentTime += 2;
+        sample();
+      }
       tick();
       await settle();
     }
@@ -140,13 +175,26 @@ function browser() {
 }
 
 describe("auto-tracking YouTube", () => {
+  it("retains runtime and rate when captions are absent", async () => {
+    const b = browser();
+    await b.watch("/watch?v=aaaaaaaaaaa", "日本語の動画", [], { measured: true });
+    await b.send({ type: "flushAutoNow" });
+    expect(b.posts[0]).toMatchObject({ durationSeconds: 75, playback: { runtime: 300, runs: [[0, 150, 2, null]] } });
+    expect(b.posts[0].transcript).toBeUndefined();
+  });
+
   it("logs a Japanese video with an English title", async () => {
     const b = browser();
     await b.watch("/watch?v=aaaaaaaaaaa", "Let's Go Find Spring", [asr("ja"), uploaded("en")], { inPage: true });
     expect(b.badge()).toBe("1m");
     await b.send({ type: "flushAutoNow" });
     expect(b.posts).toHaveLength(1);
-    expect(b.posts[0]).toMatchObject({ title: "Let's Go Find Spring", durationSeconds: 75, japanese: "detected" });
+    expect(b.posts[0]).toMatchObject({
+      title: "Let's Go Find Spring",
+      durationSeconds: 75,
+      japanese: "detected",
+      transcript: { captionSource: "youtube_auto", text: expect.stringContaining("00:00:01.000 --> 00:00:06.000") },
+    });
   });
 
   it("keeps an English Short out, and logs it on request", async () => {
@@ -182,5 +230,39 @@ describe("auto-tracking YouTube", () => {
     expect(b.posts.map((p) => p.title)).toEqual(["無人島 Wi-Fi"]);
     await b.send({ type: "dismissSkipped", key: "youtube:https://www.youtube.com/watch?v=ddddddddddd" });
     expect((await b.send({ type: "getAutoStatus" })).skipped).toEqual([]);
+  });
+});
+
+describe("auto-tracking Netflix", () => {
+  const play = async (b: ReturnType<typeof browser>, id: string, language: string) => {
+    for (let i = 0; i < 4; i++) {
+      await b.send({
+        type: "heartbeat",
+        site: "netflix",
+        tool: "extension",
+        mediaType: "anime",
+        key: `netflix:${id}`,
+        url: `https://www.netflix.com/watch/${id}`,
+        title: `Show ${id}`,
+        language,
+        active: true,
+        deltaSeconds: 15,
+      });
+    }
+    await b.send({ type: "flushAutoNow" });
+  };
+
+  it("logs Japanese audio and holds the rest in the popup", async () => {
+    const b = browser();
+    await play(b, "1", "japanese");
+    expect(b.posts).toHaveLength(1);
+    expect(b.posts[0]).toMatchObject({ title: "Show 1", durationSeconds: 60 });
+
+    await play(b, "2", "other");
+    await play(b, "3", "unclear");
+    expect(b.posts).toHaveLength(1);
+    await b.send({ type: "logSkipped", key: "netflix:2" });
+    expect(b.posts).toHaveLength(2);
+    expect(b.posts[1]).toMatchObject({ title: "Show 2", durationSeconds: 60 });
   });
 });

@@ -22,7 +22,7 @@ if (!globalThis.__immersionlogTrackerLoaded) {
   let pendingDeltaAmount = 0;
   let lastTtsuChars = null;
   let lastSentAt = Date.now();
-  const { classifyYouTube, youTubeVideoId } = globalThis.immersionlogLanguage ?? {};
+  const { classifyYouTube, classifyAudio, youTubeVideoId } = globalThis.immersionlogLanguage ?? {};
   // video id -> { tracks, title, channel }: what YouTube says about the videos opened in this tab.
   const youTubeVideos = new Map();
   const MAX_CAPTION_TRIES = 3;
@@ -181,7 +181,7 @@ if (!globalThis.__immersionlogTrackerLoaded) {
 
       const chosen = jaTracks.find((t) => t.kind !== "asr") || jaTracks[0];
       const trackUrl = new URL(chosen.baseUrl, "https://www.youtube.com");
-      if (trackUrl.hostname !== "www.youtube.com") return;
+      if (trackUrl.protocol !== "https:" || trackUrl.hostname !== "www.youtube.com") return;
       trackUrl.searchParams.set("fmt", "json3");
 
       const capRes = await fetch(trackUrl.toString(), { credentials: "same-origin" });
@@ -189,29 +189,23 @@ if (!globalThis.__immersionlogTrackerLoaded) {
       const capJson = await capRes.json();
       if (!Array.isArray(capJson?.events)) return;
 
-      const lines = [];
-      let speechMs = 0;
+      // Preserve timing and complete cues. Never slice serialized captions mid-cue.
+      const clock = (ms) => new Date(ms).toISOString().slice(11, 23);
+      let text = "WEBVTT\n\n";
       for (const ev of capJson.events) {
-        const segText = Array.isArray(ev.segs) ? ev.segs.map((x) => x.utf8 || "").join("").trim() : "";
-        if (!segText) continue;
-        if (lines[lines.length - 1] !== segText) lines.push(segText);
-        if (typeof ev.dDurationMs === "number" && ev.dDurationMs > 0) {
-          speechMs += Math.min(15000, ev.dDurationMs);
-        }
+        const line = ev.segs?.map(x => x.utf8 || "").join("").trim();
+        if (!line || !(ev.tStartMs >= 0) || !(ev.dDurationMs > 0)) continue;
+        const end = Math.min(86399999, ev.tStartMs + ev.dDurationMs);
+        if (end <= ev.tStartMs) continue;
+        const cue = clock(ev.tStartMs) + " --> " + clock(end) + "\n" + line + "\n\n";
+        if (text.length + cue.length > 200000) return;
+        text += cue;
       }
-      const joined = lines.join("\n").slice(0, 35000);
-      if (joined.length < 15) return;
-
-      const videoEl = document.querySelector("video");
-      const videoDurationSeconds =
-        videoEl && Number.isFinite(videoEl.duration) && videoEl.duration > 0 ? Math.round(videoEl.duration) : null;
-
+      if (text.length < 15 || youTubeVideoId(location.href) !== vid) return;
       pendingTranscript = {
         videoKey: `youtube:https://www.youtube.com/watch?v=${vid}`,
-        text: joined,
+        text,
         captionSource: chosen.kind === "asr" ? "youtube_auto" : "youtube_manual",
-        speechSeconds: speechMs >= 10000 ? Math.round(speechMs / 1000) : null,
-        videoDurationSeconds,
         channelName: channelName || null,
         channelUrl: channelUrl || null,
       };
@@ -247,7 +241,8 @@ if (!globalThis.__immersionlogTrackerLoaded) {
       }
       info.pageChannel = channelName;
       info.pageChannelUrl = channelUrl;
-      if (!info.tracks && !info.loading && info.tries < MAX_CAPTION_TRIES) void collectYouTubeVideo(vid, info);
+      const needsCaptions = info.tracks?.some(track => track.languageCode?.startsWith("ja")) && !pendingTranscript && classifyYouTube(info) !== "other";
+      if ((!info.tracks || needsCaptions) && !info.loading && info.tries < MAX_CAPTION_TRIES) void collectYouTubeVideo(vid, info);
       const vidTitle = info.title || pageTitle;
       return {
         site: "youtube",
@@ -276,6 +271,8 @@ if (!globalThis.__immersionlogTrackerLoaded) {
         key: `netflix:${m[1]}`,
         url: location.origin + path,
         title: title || "Netflix",
+        // Left there by netflix-audio.js, which can reach Netflix's player.
+        language: classifyAudio(document.documentElement.dataset.immersionlogAudio),
         active: !document.hidden && hasPlayingVideo(),
       };
     }
@@ -459,6 +456,56 @@ if (!globalThis.__immersionlogTrackerLoaded) {
     return null;
   }
 
+  let previous = null;
+  let sampledPage = null;
+  let runs = [];
+  let runtime = null;
+  function samplePlayer() {
+    const videos = [...document.querySelectorAll("video")].filter(v => Number.isFinite(v.currentTime) && Number.isFinite(v.playbackRate));
+    const video = videos.find(v => !v.paused && !v.ended && v.readyState >= 2) ||
+      videos.find(v => v === previous?.video);
+    const page = youTubeVideoId?.(location.href) || location.origin + location.pathname;
+    if (sampledPage !== page) {
+      sampledPage = page;
+      previous = runtime = null;
+      runs = [];
+      if (pendingTranscript && !pendingTranscript.videoKey.endsWith("=" + page)) pendingTranscript = null;
+      const info = youTubeVideos.get(page);
+      if (info) info.tries = 0;
+    }
+    const ad = document.querySelector(".ad-showing, .ad-interrupting");
+    if (!video || document.hidden || video.seeking || video.readyState < 2 || ad) {
+      previous = null;
+      return;
+    }
+    const live = video.closest?.(".ytp-live") || document.querySelector(".ytp-live-badge[aria-pressed=true]");
+    if (Number.isFinite(video.duration) && video.duration > 0 && video.duration <= 86400 && !live) {
+      runtime = Math.ceil(video.duration);
+    } else runtime = null;
+    const cc = document.querySelector(".ytp-subtitles-button")?.getAttribute("aria-pressed");
+    const subtitles = cc != null ? cc === "true" : video.textTracks?.length
+      ? Array.from(video.textTracks).some(t => t.mode === "showing") : null;
+    const now = Date.now();
+    const pos = Math.round(video.currentTime * 1000) / 1000;
+    if (previous && previous.video === video) {
+      const wall = (now - previous.now) / 1000;
+      const delta = pos - previous.pos;
+      const rate = previous.rate;
+      if (delta > 0 && wall <= 3 && delta <= wall * rate + 0.25 && rate >= 0.1 && rate <= 16 && pos <= 86400) {
+        const last = runs.at(-1);
+        if (last && last[1] === previous.pos && last[2] === rate && last[3] === previous.subtitles) last[1] = pos;
+        else runs.push([previous.pos, pos, rate, previous.subtitles]);
+      }
+    }
+    previous = video.paused || video.ended ? null : { now, pos, video, rate: video.playbackRate, subtitles };
+  }
+  if (/youtube\.com$|netflix\.com$|crunchyroll\.com$|asbplayer\.dev$|killergerbah\.github\.io$/.test(location.hostname)) {
+    samplePlayer();
+    setInterval(samplePlayer, 1000);
+  }
+  document.addEventListener("seeking", () => { previous = null; }, true);
+  document.addEventListener("ended", e => { if (previous?.video === e.target) sendHeartbeat(true); }, true);
+
   function sendHeartbeat(forceFlush = false) {
     const ctx = detectContext();
     if (!ctx) return;
@@ -467,7 +514,13 @@ if (!globalThis.__immersionlogTrackerLoaded) {
     const elapsedSec = Math.min(30, Math.max(0, Math.round((now - lastSentAt) / 1000)));
     lastSentAt = now;
 
-    const deltaSeconds = ctx.active ? Math.max(1, elapsedSec) : 0;
+    const isVideo = ["youtube", "netflix", "crunchyroll", "asbplayer"].includes(ctx.site);
+    if (isVideo) samplePlayer();
+    const playback = isVideo && (runs.length || runtime) ? { runs, runtime } : undefined;
+    const measured = runs.reduce((n, [a,b,rate]) => n + (b-a)/rate, 0);
+    runs = [];
+    const deltaSeconds = isVideo && (previous || measured || runtime || document.querySelector(".ad-showing, .ad-interrupting"))
+      ? measured : ctx.active ? Math.max(1, elapsedSec) : 0;
     const deltaAmount = pendingDeltaAmount;
     const deltaLookups = pendingLookups;
     pendingDeltaAmount = 0;
@@ -478,12 +531,9 @@ if (!globalThis.__immersionlogTrackerLoaded) {
       transcript = {
         text: pendingTranscript.text,
         captionSource: pendingTranscript.captionSource,
-        speechSeconds: pendingTranscript.speechSeconds,
-        videoDurationSeconds: pendingTranscript.videoDurationSeconds,
         channelName: pendingTranscript.channelName,
         channelUrl: pendingTranscript.channelUrl,
       };
-      pendingTranscript = null;
     }
 
     try {
@@ -496,7 +546,8 @@ if (!globalThis.__immersionlogTrackerLoaded) {
         url: ctx.url,
         title: ctx.title,
         language: ctx.language || null,
-        active: ctx.active,
+        active: deltaSeconds > 0,
+        playback,
         deltaSeconds,
         deltaAmount,
         amountUnit: ctx.amountUnit || null,

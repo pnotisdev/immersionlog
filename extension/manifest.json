@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "immersionlog",
   "short_name": "immersionlog",
-  "version": "2.2.1",
+  "version": "2.3.0",
   "description": "Auto-track Japanese immersion across YouTube, Netflix, Crunchyroll, asbplayer, Ttsu Reader, Mokuro, Syosetu, Kakuyomu, and MangaDex, with automatic YouTube caption difficulty analysis.",
   "homepage_url": "https://immersionlog.com/",
   "action": {
@@ -41,6 +41,12 @@
       ],
       "js": ["language.js", "content.js"],
       "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://www.netflix.com/*"],
+      "js": ["netflix-audio.js"],
+      "run_at": "document_idle",
+      "world": "MAIN"
     }
   ],
   "content_security_policy": {

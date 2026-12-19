@@ -1,4 +1,4 @@
-# immersionlog browser extension (v2.2)
+# immersionlog browser extension (v2.3)
 
 Track Japanese immersion from the browser toolbar or automatically while you watch and read on curated Japanese immersion sites:
 
@@ -10,6 +10,11 @@ Track Japanese immersion from the browser toolbar or automatically while you wat
 - **YouTube caption difficulty analysis (v2.1):** while watching Japanese YouTube videos, reads Japanese subtitle tracks directly in your browser and computes vocabulary JLPT breakdown, kanji density, and speech speed (`mora/min`) on your Immersionlog video page.
 
 - **Japanese-only YouTube tracking (v2.2):** a video is logged only when it's in Japanese, going by the language YouTube's auto-generated captions say is spoken. Without those, Japanese-only uploaded captions or a Japanese title or channel name count (`language.js`). Anything else is listed in the popup for a day as "Not logged: doesn't look Japanese", with a **Log anyway** button.
+
+- **Japanese-only Netflix tracking (v2.3):** Netflix time is logged only when the audio track playing is Japanese. `netflix-audio.js` runs in Netflix's page, where its player is, and only reads the audio language; when it can't be read, the time waits in the popup with **Log anyway**, like YouTube.
+
+- **Listening reports (v2.3)** use visible playback intervals, speed, video length, available subtitle status and Japanese YouTube cue timing. A seek leaves a gap. Replaying a section adds time and word encounters while completion counts that section once. Immersionlog automatically marks individual YouTube videos finished at 90% unique coverage. This works across sessions.
+- Sessions with available timed captions contribute to the private vocabulary history. The server stores counts and matched grammar, and can use aggregate Japanese caption vocabulary for shared recommendations. Offline or skipped sessions may have caption data in browser storage until sent or removed.
 
 Works in Firefox (128+; the Firefox Add-ons package needs 140+, or 142+ on Android) and Chromium browsers (Chrome, Edge, Brave, Vivaldi). Manifest V3, no build step, no dependencies.
 
@@ -63,7 +68,7 @@ Pre-built store packages live in `extension/dist/`:
   - `authenticationInfo`: the connection key.
   - `browsingActivity`: links of the pages tracked.
   - `websiteContent`: titles, channel names and Japanese YouTube captions.
-  - `websiteActivity`: active time, characters or pages read, and dictionary lookups.
+  - `websiteActivity`: active time, video duration, played intervals, speed, subtitle status, characters or pages read, and dictionary lookup counts.
 
   Rebuild it with:
 

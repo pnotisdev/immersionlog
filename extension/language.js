@@ -1,7 +1,7 @@
 "use strict";
 
 /*
- * Is this YouTube video in Japanese? Pure functions, loaded before content.js and
+ * Is this YouTube video (or Netflix audio track) in Japanese? Pure functions, loaded before content.js and
  * covered by src/lib/extension-language.test.ts.
  *
  * YouTube's auto-generated ("asr") caption track is in the language being spoken, so it
@@ -29,6 +29,16 @@ globalThis.immersionlogLanguage = (() => {
     return JAPANESE_TEXT.test(text) ? "japanese" : "unclear";
   }
 
+  /**
+   * A streaming site's audio track language (a BCP 47 tag such as "ja" or "en-US").
+   * Returns "japanese", "other", or "unclear" when it couldn't be read.
+   */
+  function classifyAudio(lang) {
+    const tag = String(lang ?? "").trim();
+    if (!tag) return "unclear";
+    return /^ja\b/i.test(tag) ? "japanese" : "other";
+  }
+
   /** The video id of a /watch, /shorts/ or /live/ address, or null. */
   function youTubeVideoId(href) {
     try {
@@ -40,5 +50,5 @@ globalThis.immersionlogLanguage = (() => {
     }
   }
 
-  return { classifyYouTube, youTubeVideoId };
+  return { classifyYouTube, classifyAudio, youTubeVideoId };
 })();
