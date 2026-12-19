@@ -170,7 +170,7 @@ export function fromLibrary(learner: McpLearner, statuses: LearnerEntry["status"
       medium: e.medium ?? e.type,
       status: e.status,
       progress: e.progress && e.progressUnit ? { value: e.progress, unit: e.progressUnit, total: e.totalAmount } : null,
-      difficulty: e.medium ? describeDifficulty(e.difficulty, levelFor(e.medium, learner.levels, told)) : null,
+      difficulty: e.medium ? describeDifficulty(e.difficulty, levelFor(e.medium, learner.levels, told), e.difficultyAsOf) : null,
       hours_so_far: e.seconds ? hours(e.seconds) : null,
     }));
 }

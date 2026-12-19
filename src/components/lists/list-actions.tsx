@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { Bookmark, Check, Copy, Heart, Link2, Loader2, Pencil, Plus } from "lucide-react";
+import { Bookmark, Check, Copy, Download, Heart, Link2, Loader2, Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { addExistingToLibrary } from "@/actions/library";
 import { addListToPlanning, cloneList, toggleListBookmark, toggleListLike } from "@/actions/lists";
@@ -11,6 +11,7 @@ import { listPath, PLAN_BATCH } from "@/lib/lists";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 export function ListActions({
   listId,
@@ -117,6 +118,16 @@ export function ListActions({
           <Plus /> Plan all
         </Button>
       )}
+      {/* For Obsidian, Notion or a spreadsheet: what this page shows, as a file. */}
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<Button variant="outline" />}>
+          <Download /> Export
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start">
+          <DropdownMenuItem render={<a href={`${listPath(slug)}/list.md`} download />}>Markdown</DropdownMenuItem>
+          <DropdownMenuItem render={<a href={`${listPath(slug)}/list.csv`} download />}>CSV</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
       {isOwner && (
         <Button render={<Link href={`${listPath(slug)}/edit`} />} nativeButton={false}>
           <Pencil /> Edit

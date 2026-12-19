@@ -89,6 +89,8 @@ export interface LearnerEntry {
   key: string | null;
   deckId: number | null;
   difficulty: number | null;
+  /** When those difficulty numbers were last taken from Jiten. */
+  difficultyAsOf: string | null;
   characters: number | null;
   tags: string[];
   seconds: number;
@@ -175,6 +177,7 @@ async function loadEntries(userId: string): Promise<LearnerEntry[]> {
       key: series ? `deck:${series.deckId}` : item.source === "vndb" && item.sourceId ? `vndb:${item.sourceId}` : null,
       deckId: series?.deckId ?? null,
       difficulty: j?.difficulty ?? deck?.difficultyRaw ?? series?.difficultyRaw ?? null,
+      difficultyAsOf: j?.difficulty != null ? (j.fetchedAt ?? null) : null,
       characters: j?.characterCount ?? deck?.characterCount ?? null,
       tags: series ? deckTags(series) : (vn?.tags ?? []).filter((t) => t.category === "cont" && t.spoiler === 0).slice(0, 15).map((t) => t.name),
       seconds: seconds.get(item.id) ?? 0,
@@ -257,11 +260,17 @@ export function fitLabel(difficulty: number, level: number): string {
   return d < -0.6 ? "easy" : d < -0.2 ? "comfortable" : d <= 0.3 ? "at level" : d <= 1 ? "a stretch" : "hard";
 }
 
-export const describeDifficulty = (difficulty: number | null, level: UsedLevel | null) =>
+/**
+ * A difficulty for the tools to show: Jiten.moe's estimate, never mixed with members' votes, with
+ * the day its numbers were taken so two readings of the same title can be told apart.
+ */
+export const describeDifficulty = (difficulty: number | null, level: UsedLevel | null, asOf?: string | Date | null) =>
   difficulty == null
     ? null
     : {
         score: round(difficulty),
+        source: "Jiten.moe estimate",
+        ...(asOf ? { as_of: (typeof asOf === "string" ? asOf : asOf.toISOString()).slice(0, 10) } : {}),
         jlpt_rough: jlptBandForDifficulty(difficulty).jlpt,
         ...(level && level.source !== "unknown, assuming a beginner" ? { vs_user_level: `${difficulty >= level.value ? "+" : ""}${round(difficulty - level.value)}`, fit: fitLabel(difficulty, level.value) } : {}),
       };
@@ -507,10 +516,12 @@ export interface McpLearner {
   dailySeconds: number;
   /** Does the account allow 18+ titles at all? */
   allowsAdult: boolean;
+  /** When the catalogue's copy of Jiten was last refreshed: how recent its difficulty numbers are. */
+  catalogAsOf: string | null;
 }
 
 export async function loadLearner(user: McpPrincipal["user"]): Promise<McpLearner> {
-  const [viewer, entries, speed, stats, kanji, recent] = await Promise.all([
+  const [viewer, entries, speed, stats, kanji, recent, mirror] = await Promise.all([
     getCatalogViewer(user),
     loadEntries(user.id),
     loadSpeed(user.id),
@@ -520,6 +531,7 @@ export async function loadLearner(user: McpPrincipal["user"]): Promise<McpLearne
       .select({ seconds: sql<number>`coalesce(sum(${immersionSessions.durationSeconds}), 0)`.mapWith(Number) })
       .from(immersionSessions)
       .where(and(eq(immersionSessions.userId, user.id), sql`${immersionSessions.startedAt} > now() - interval '30 days'`)),
+    db.select({ at: sql<string | null>`max(${jitenDecks.syncedAt})::text` }).from(jitenDecks),
   ]);
   return {
     userId: user.id,
@@ -532,6 +544,7 @@ export async function loadLearner(user: McpPrincipal["user"]): Promise<McpLearne
     kanjiStudied: kanji,
     dailySeconds: (recent[0]?.seconds ?? 0) / 30,
     allowsAdult: viewer.mode !== "safe",
+    catalogAsOf: mirror[0]?.at ?? null,
   };
 }
 

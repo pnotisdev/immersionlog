@@ -19,6 +19,8 @@ import { ensureEntry, upsertExternalItem } from "@/lib/media-upsert";
 import type { McpPrincipal } from "@/lib/oauth";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { type LookupSource, lookupExternal, searchExternal } from "@/lib/sources";
+import { vnSeries } from "@/lib/vn-series";
+import { getVnRecords, vndbIdOf } from "@/lib/vndb-catalog";
 import { loadLearner, type McpLearner, viewerFor } from "./learner";
 import { matchListRefs } from "./list-refs";
 import { failure, READ_ONLY, round, titleResult, typeLabel, userText } from "./shared";
@@ -36,7 +38,19 @@ const SLOW_DOWN = "That's a lot of changes at once. Wait a minute, then go on.";
 
 const slugArg = z.string().trim().min(1).max(200).describe("The list's slug, from get_my_lists or create_list.");
 const refArg = z.string().trim().min(1).max(200).describe('A `key` from another tool ("deck:123", "vndb:v11", "book:google_books:…"), a media_item_id, or a title. Prefer keys: a name can match several titles.');
-const titlesArg = z.array(z.object({ title: refArg, note: z.string().trim().max(LIST_NOTE_MAX).optional().describe("Shown under the title, e.g. why it's here.") })).min(1).max(MAX_TITLES);
+const titlesArg = z
+  .array(
+    z.object({
+      title: refArg,
+      note: z.string().trim().max(LIST_NOTE_MAX).optional().describe("Shown under the title, e.g. why it's here."),
+      whole_series: z
+        .boolean()
+        .optional()
+        .describe("Add every part of its series in release order (prequels and sequels, not fandiscs), from any one part. Visual novels only for now."),
+    }),
+  )
+  .min(1)
+  .max(MAX_TITLES);
 const adultArg = z.boolean().optional().describe("Allow 18+ titles. Only when the user asks for them; has no effect unless they also turned them on in immersionlog's settings.");
 const visibilityArg = z.enum(LIST_VISIBILITIES).optional();
 
@@ -45,7 +59,7 @@ const SEARCHABLE = ["book", "graded_reader", "light_novel", "anime", "manga", "v
 const SOURCE_KEY = new RegExp(`^(${SEARCHABLE.join("|")}):(google_books|ndl|jiten|anilist|jikan|syosetu|vndb|tmdb):(.{1,120})$`);
 const sourceKey = (r: { mediaType: string; source: string; sourceId: string }) => `${r.mediaType}:${r.source}:${r.sourceId}`;
 
-type TitleInput = { title: string; note?: string };
+type TitleInput = { title: string; note?: string; whole_series?: boolean };
 interface Rejected {
   title: string;
   reason: string;
@@ -149,7 +163,36 @@ export function registerListTools(server: McpServer, user: McpPrincipal["user"])
     return { found, problems };
   }
 
-  async function add(list: List, titles: TitleInput[], includeAdult: boolean | undefined) {
+  /**
+   * Stand in each `whole_series` title for every part of its run, in release order, where the
+   * named part keeps its own reference and note. Only visual novels have series data yet.
+   */
+  async function expandSeries(titles: TitleInput[], includeAdult: boolean | undefined) {
+    const out: TitleInput[] = [];
+    const series: { title: string; parts: number }[] = [];
+    const noSeries: string[] = [];
+    for (const t of titles) {
+      if (!t.whole_series) {
+        out.push(t);
+        continue;
+      }
+      const { items } = await resolveAll([t], await learnerOf(), includeAdult);
+      const media = items[0] ? await db.query.mediaItems.findFirst({ where: eq(mediaItems.id, items[0].id) }) : undefined;
+      const vnId = media && (media.type === "visual_novel" || media.type === "game") ? await vndbIdOf(media) : null;
+      const parts = vnId ? await vnSeries(vnId, (ids) => getVnRecords(ids)) : [];
+      if (!vnId || parts.length <= 1) {
+        out.push(t);
+        if (items[0]) noSeries.push(items[0].title);
+        continue;
+      }
+      series.push({ title: items[0].title, parts: parts.length });
+      for (const id of parts) out.push(id === vnId ? t : { title: `visual_novel:vndb:${id}` });
+    }
+    return { titles: out, series, noSeries };
+  }
+
+  async function add(list: List, input: TitleInput[], includeAdult: boolean | undefined) {
+    const { titles, series, noSeries } = await expandSeries(input, includeAdult);
     const { items, rejected } = await resolveAll(titles, await learnerOf(), includeAdult);
     const before = new Set((await rowsOf(list.id)).map((r) => r.mediaItemId));
     if (items.length) {
@@ -163,6 +206,8 @@ export function registerListTools(server: McpServer, user: McpPrincipal["user"])
       already_on_it: unique.filter((i) => before.has(i.id)).map((i) => i.title),
       not_added: [...rejected, ...unique.filter((i) => !after.has(i.id)).map((i) => ({ title: i.title, reason: "The list is full." }))],
       titles_on_list: after.size,
+      series: series.length ? series : undefined,
+      no_series_found: noSeries.length ? noSeries : undefined,
     };
   }
 

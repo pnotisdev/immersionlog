@@ -86,6 +86,12 @@ export function JitenCard({
                 {t("View deck on Jiten.moe")}{" "}<ExternalLink className="size-3" />
               </a>
             )}
+            {/* So a number that differs from Jiten's site today can be told apart from a wrong one. */}
+            {stats.fetchedAt && (
+              <span className="text-xs text-muted-foreground" title={t("Refreshed from Jiten.moe on each catalogue sync")}>
+                {t("Numbers from {date}", { date: t.date(stats.fetchedAt.slice(0, 10)) })}
+              </span>
+            )}
             <span className="flex-1" />
             {!readOnly && (
               <>

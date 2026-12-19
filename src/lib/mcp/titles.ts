@@ -257,7 +257,7 @@ export function brief({ item, medium }: Found, learner: McpLearner, opts: BriefO
     title_native: item.result.titleNative,
     medium,
     year: item.result.year,
-    difficulty: describeDifficulty(item.difficulty, level),
+    difficulty: describeDifficulty(item.difficulty, level, learner.catalogAsOf),
     length: {
       ...(listening ? { episodes: item.episodes, subtitle_characters: item.characterCount } : { characters: item.characterCount, volumes_or_parts: item.episodes }),
       vn_length: item.vnLengthBucket ? VN_LENGTH_LABELS[item.vnLengthBucket] : null,
@@ -346,7 +346,7 @@ export async function describeTitle({ found, media, entry }: Resolved, learner: 
     media ? communityOf(media.id, learner, viewer, opts.spoilers) : null,
   ]);
   const neighbours = async (picks: LearnerPick[] | undefined) =>
-    (await hydrate((picks ?? []).slice(0, 5).map(keyOfPick), viewer)).map(({ item, medium: m }) => ({ key: item.key, title: item.result.title, difficulty: describeDifficulty(item.difficulty, levelFor(m, learner.levels)), characters: item.characterCount, in_user_library: learner.entries.find((e) => e.key === item.key)?.status }));
+    (await hydrate((picks ?? []).slice(0, 5).map(keyOfPick), viewer)).map(({ item, medium: m }) => ({ key: item.key, title: item.result.title, difficulty: describeDifficulty(item.difficulty, levelFor(m, learner.levels), learner.catalogAsOf), characters: item.characterCount, in_user_library: learner.entries.find((e) => e.key === item.key)?.status }));
   const [easier, similar, harder] = await Promise.all([neighbours(comparison?.easier), neighbours(comparison?.similar), neighbours(comparison?.harder)]);
 
   const page = media ? { id: media.id, url: site(mediaPath(media)) } : undefined;
@@ -409,7 +409,7 @@ export async function describeTitle({ found, media, entry }: Resolved, learner: 
       title: item.result.title,
       medium: m,
       relation: relationLabel(relations.find((r) => `deck:${r.targetDeckId}` === item.key) ?? { relationshipType: 0, isInverse: false }),
-      difficulty: describeDifficulty(item.difficulty, levelFor(m, learner.levels)),
+      difficulty: describeDifficulty(item.difficulty, levelFor(m, learner.levels), learner.catalogAsOf),
       in_user_library: learner.entries.find((e) => e.key === item.key)?.status,
     })),
     stepping_stones: { easier, similar, harder },

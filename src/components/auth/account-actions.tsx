@@ -99,9 +99,12 @@ export function ExportDataButton() {
 }
 
 const CSV_EXPORTS = [
-  { key: "sessions", label: "Sessions CSV", url: "/api/account/export/sessions.csv" },
-  { key: "library", label: "Library CSV", url: "/api/account/export/library.csv" },
-  { key: "milestones", label: "Milestones CSV", url: "/api/account/export/milestones.csv" },
+  { key: "sessions", label: "Sessions CSV", url: "/api/account/export/sessions.csv", file: "immersionlog-sessions.csv" },
+  { key: "library", label: "Library CSV", url: "/api/account/export/library.csv", file: "immersionlog-library.csv" },
+  { key: "milestones", label: "Milestones CSV", url: "/api/account/export/milestones.csv", file: "immersionlog-milestones.csv" },
+  // For Obsidian, Notion or a notes file.
+  { key: "library-md", label: "Library Markdown", url: "/api/account/export/library.md", file: "immersionlog-library.md" },
+  { key: "lists-md", label: "Lists Markdown", url: "/api/account/export/lists.md", file: "immersionlog-lists.md" },
 ] as const;
 
 /** One CSV per category, same download mechanics as ExportDataButton — see src/lib/csv.ts for the format. */
@@ -128,7 +131,7 @@ export function CsvExportButtons() {
           type="button"
           variant="outline"
           size="sm"
-          onClick={() => download(e.key, e.url, `immersionlog-${e.key}.csv`)}
+          onClick={() => download(e.key, e.url, e.file)}
           disabled={pending !== null}
         >
           {pending === e.key ? <Loader2 className="animate-spin" /> : <Download />}

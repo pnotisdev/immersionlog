@@ -37,6 +37,7 @@ export async function getExportLibrary(userId: string) {
     .select({
       mediaItemId: libraryEntries.mediaItemId,
       mediaTitle: mediaItems.title,
+      mediaSlug: mediaItems.slug,
       mediaSource: mediaItems.source,
       mediaSourceId: mediaItems.sourceId,
       mediaType: mediaItems.type,

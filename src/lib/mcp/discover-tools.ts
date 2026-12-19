@@ -501,7 +501,11 @@ export function registerDiscoverTools(server: McpServer, user: McpPrincipal["use
             title: i.title,
             title_native: i.titleNative,
             medium: typeLabel(i.type),
-            difficulty: describeDifficulty(i.difficulty, medium ? levelFor(medium, l.levels) : l.levels.overall ? { value: l.levels.overall.level, source: "all media" } : null),
+            difficulty: describeDifficulty(
+              i.difficulty,
+              medium ? levelFor(medium, l.levels) : l.levels.overall ? { value: l.levels.overall.level, source: "all media" } : null,
+              entry?.difficultyAsOf ?? l.catalogAsOf,
+            ),
             characters: i.characterCount,
             note: userText(i.note),
             in_user_library: i.status,
