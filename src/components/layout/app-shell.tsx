@@ -16,11 +16,12 @@ import { QuickAddHost } from "@/components/tracker/quick-add";
  * bottom tab bar below lg. The running timer is fetched here so every page can show
  * and stop it.
  */
-export async function AppShell({ user, nsfwMode, children }: { user: NavUser; nsfwMode: NsfwMode; children: ReactNode }) {
+export async function AppShell({ user, nsfwMode, banner, children }: { user: NavUser; nsfwMode: NsfwMode; banner?: ReactNode; children: ReactNode }) {
   const t = await getT();
   const [timer, notifications] = t.titles(await Promise.all([getActiveTimerView(user.id), getNotifications(user.id)]));
   return (
     <I18nProvider locale={t.locale}>
+    {banner}
     <div className="flex flex-1" data-ui-locale={t.locale}>
       {/* Each piece of chrome fails on its own: a broken sidebar must not take the page with it. */}
       <SectionBoundary name="sidebar" fallback={<FallbackNav />}>

@@ -10,6 +10,11 @@
  * difficulty 難易度 · captions 字幕 · label メモ書きの名前 → 「名前」
  */
 export const core: Record<string, string> = {
+  // --- Extension banner -----------------------------------------------------------------
+  "The immersionlog extension is on Firefox Add-ons. It logs YouTube, Netflix, Crunchyroll and asbplayer for you, Japanese only. Chrome is coming soon.":
+    "immersionlogの拡張機能がFirefox Add-onsで公開されました。YouTube・Netflix・Crunchyroll・asbplayerでの視聴を、日本語のものだけ自動で記録します。Chrome版は準備中です。",
+  "Get it for Firefox": "Firefoxに追加",
+  "Hide this": "閉じる",
   // --- Menu -----------------------------------------------------------------------------
   Track: "記録",
   Media: "作品",
