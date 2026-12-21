@@ -9,10 +9,10 @@ import { getLibraryPicks } from "./view-models";
  * logged (offered first inside WhatPicker), and `ongoing` — strictly active ongoing
  * series (never one-off YouTube videos) for the "Currently immersing" shelf.
  */
-export async function getTrackerData(userId: string, tz: string): Promise<TrackerData> {
+export async function getTrackerData(userId: string, tz: string, library = getLibrary(userId)): Promise<TrackerData> {
   const [entries, libraryRows, sessions] = await Promise.all([
-    getLibraryPicks(userId),
-    getLibrary(userId),
+    getLibraryPicks(userId, library),
+    library,
     getRecentSessions(userId, 60),
   ]);
   const libByItem = new Map(libraryRows.map((r) => [r.mediaItemId, r]));

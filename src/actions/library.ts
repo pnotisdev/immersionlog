@@ -4,7 +4,8 @@ import { and, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db";
-import { ENTRY_STATUSES, MEDIA_TYPES, UNITS, libraryEntries, mediaItems, type MediaType } from "@/db/schema";
+import { ENTRY_STATUSES, MEDIA_TYPES, UNITS, libraryEntries, mediaItems, type MediaType, type Unit } from "@/db/schema";
+import { dayKey } from "@/lib/dates";
 import { canEditItemTotal, httpsUrl } from "@/lib/item-access";
 import { MEDIA_TYPE_META, SOURCE_LABELS } from "@/lib/media";
 import { generateUniqueSlug } from "@/lib/media-slug";
@@ -25,13 +26,11 @@ const pickedHitSchema = z.object({
   mediaType: z.enum(MEDIA_TYPES),
 });
 
-/** Put a search hit (search box, Discover tile) in the user's library, creating the shared item if needed. */
-export async function addFromSearch(
-  // Typed wide for callers; only source, sourceId and mediaType are read.
-  input: Pick<SearchResult, "source" | "sourceId" | "mediaType">,
-  status: (typeof ENTRY_STATUSES)[number] = "planning",
-): Promise<ActionResult<{ mediaItemId: string; slug: string | null; mediaType: MediaType }>> {
-  const user = await requireUser();
+type PickedHit = Pick<SearchResult, "source" | "sourceId" | "mediaType">;
+type ResolvedHit = { mediaItemId: string; slug: string | null; mediaType: MediaType; unit: Unit | null };
+
+/** The shared media row for a picked search hit, read from its source and created if we don't have it yet. */
+async function resolvePickedHit(input: PickedHit, userId: string): Promise<ActionResult<ResolvedHit>> {
   const parsed = pickedHitSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Invalid search result" };
   const { source, sourceId, mediaType } = parsed.data;
@@ -40,70 +39,54 @@ export async function addFromSearch(
   const existing = await db.query.mediaItems.findFirst({
     where: and(eq(mediaItems.source, source), eq(mediaItems.sourceId, sourceId)),
   });
-  let itemId = existing?.id;
-  let itemSlug = existing?.slug ?? null;
-  let type = existing?.type ?? mediaType;
-  let unit = existing ? (existing.totalUnit ?? MEDIA_TYPE_META[existing.type].defaultUnit) : null;
-  if (existing && !itemSlug) {
-    itemSlug = await generateUniqueSlug(db, { ...existing, excludeId: existing.id });
-    await db.update(mediaItems).set({ slug: itemSlug }).where(and(eq(mediaItems.id, existing.id), sql`${mediaItems.slug} is null`));
-  }
-  if (!existing) {
-    let r: SearchResult | null;
-    try {
-      r = await lookupExternal(source, sourceId, mediaType);
-    } catch (err) {
-      console.warn("[library] lookup failed:", source, sourceId, err instanceof Error ? err.message : err);
-      return { ok: false, error: `Couldn't reach ${SOURCE_LABELS[source]}. Try again in a moment.` };
+  if (existing) {
+    let slug = existing.slug;
+    if (!slug) {
+      slug = await generateUniqueSlug(db, { ...existing, excludeId: existing.id });
+      await db.update(mediaItems).set({ slug }).where(and(eq(mediaItems.id, existing.id), sql`${mediaItems.slug} is null`));
     }
-    if (!r) return { ok: false, error: `${SOURCE_LABELS[source]} doesn't have that title any more.` };
-    const upserted = await upsertExternalItem(db, r, user.id);
-    itemId = upserted.id;
-    itemSlug = upserted.slug;
-    type = r.mediaType;
-    unit = r.totalUnit ?? MEDIA_TYPE_META[r.mediaType].defaultUnit;
+    const unit = existing.totalUnit ?? MEDIA_TYPE_META[existing.type].defaultUnit;
+    return { ok: true, data: { mediaItemId: existing.id, slug, mediaType: existing.type, unit } };
   }
 
-  await ensureEntry(db, user.id, itemId!, status, unit);
+  let hit: SearchResult | null;
+  try {
+    hit = await lookupExternal(source, sourceId, mediaType);
+  } catch (err) {
+    console.warn("[library] lookup failed:", source, sourceId, err instanceof Error ? err.message : err);
+    return { ok: false, error: `Couldn't reach ${SOURCE_LABELS[source]}. Try again in a moment.` };
+  }
+  if (!hit) return { ok: false, error: `${SOURCE_LABELS[source]} doesn't have that title any more.` };
+  const item = await upsertExternalItem(db, hit, userId);
+  const unit = hit.totalUnit ?? MEDIA_TYPE_META[hit.mediaType].defaultUnit;
+  return { ok: true, data: { mediaItemId: item.id, slug: item.slug, mediaType: hit.mediaType, unit } };
+}
+
+/** Put a search hit (search box, Discover tile) in the user's library, creating the shared item if needed. */
+export async function addFromSearch(
+  // Typed wide for callers; only source, sourceId and mediaType are read.
+  input: PickedHit,
+  status: (typeof ENTRY_STATUSES)[number] = "planning",
+): Promise<ActionResult<{ mediaItemId: string; slug: string | null; mediaType: MediaType }>> {
+  const user = await requireUser();
+  if (!z.enum(ENTRY_STATUSES).safeParse(status).success) return { ok: false, error: "Invalid input" };
+  const hit = await resolvePickedHit(input, user.id);
+  if (!hit.ok) return hit;
+  const { mediaItemId, slug, mediaType, unit } = hit.data;
+  await ensureEntry(db, user.id, mediaItemId, status, unit, user.timezone ?? "UTC");
   revalidatePath("/", "layout");
-  return { ok: true, data: { mediaItemId: itemId!, slug: itemSlug, mediaType: type } };
+  return { ok: true, data: { mediaItemId, slug, mediaType } };
 }
 
 /**
  * Resolve an external search result into a shared media item row without adding it to the
  * signed-in user's library, used by Discover tiles, Spotlight, and guide recommendations to open `/media/[id]`.
  */
-export async function openMediaFromSource(
-  input: Pick<SearchResult, "source" | "sourceId" | "mediaType">,
-): Promise<ActionResult<{ mediaItemId: string; slug: string | null }>> {
+export async function openMediaFromSource(input: PickedHit): Promise<ActionResult<{ mediaItemId: string; slug: string | null }>> {
   const user = await requireUser();
-  const parsed = pickedHitSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: "Invalid search result" };
-  const { source, sourceId, mediaType } = parsed.data;
-
-  const existing = await db.query.mediaItems.findFirst({
-    where: and(eq(mediaItems.source, source), eq(mediaItems.sourceId, sourceId)),
-  });
-  if (existing) {
-    let itemSlug = existing.slug;
-    if (!itemSlug) {
-      itemSlug = await generateUniqueSlug(db, { ...existing, excludeId: existing.id });
-      await db.update(mediaItems).set({ slug: itemSlug }).where(and(eq(mediaItems.id, existing.id), sql`${mediaItems.slug} is null`));
-    }
-    return { ok: true, data: { mediaItemId: existing.id, slug: itemSlug } };
-  }
-
-  let r: SearchResult | null;
-  try {
-    r = await lookupExternal(source, sourceId, mediaType);
-  } catch (err) {
-    console.warn("[library] lookup failed:", source, sourceId, err instanceof Error ? err.message : err);
-    return { ok: false, error: `Couldn't reach ${SOURCE_LABELS[source]}. Try again in a moment.` };
-  }
-  if (!r) return { ok: false, error: `${SOURCE_LABELS[source]} doesn't have that title any more.` };
-
-  const item = await upsertExternalItem(db, r, user.id);
-  return { ok: true, data: { mediaItemId: item.id, slug: item.slug } };
+  const hit = await resolvePickedHit(input, user.id);
+  if (!hit.ok) return hit;
+  return { ok: true, data: { mediaItemId: hit.data.mediaItemId, slug: hit.data.slug } };
 }
 
 const manualSchema = z.object({
@@ -148,7 +131,7 @@ export async function addManual(input: z.infer<typeof manualSchema>): Promise<Ac
     })
     .returning({ id: mediaItems.id, slug: mediaItems.slug });
 
-  await ensureEntry(db, user.id, item.id, v.status, v.totalUnit || MEDIA_TYPE_META[v.type].defaultUnit);
+  await ensureEntry(db, user.id, item.id, v.status, v.totalUnit || MEDIA_TYPE_META[v.type].defaultUnit, user.timezone ?? "UTC");
   revalidatePath("/", "layout");
   return { ok: true, data: { mediaItemId: item.id, slug: item.slug } };
 }
@@ -165,6 +148,7 @@ const entryPatchSchema = z.object({
 
 export async function updateEntry(mediaItemId: string, patch: z.infer<typeof entryPatchSchema>): Promise<ActionResult> {
   const user = await requireUser();
+  if (!z.string().uuid().safeParse(mediaItemId).success) return { ok: false, error: "Not in your library" };
   const parsed = entryPatchSchema.safeParse(patch);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
   const p = parsed.data;
@@ -174,7 +158,7 @@ export async function updateEntry(mediaItemId: string, patch: z.infer<typeof ent
   });
   if (!existing) return { ok: false, error: "Not in your library" };
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = dayKey(new Date(), user.timezone ?? "UTC");
   const set: Partial<typeof libraryEntries.$inferInsert> = { ...p, updatedAt: new Date() };
   // Never let progress exceed a known total in the same unit.
   const item = await db.query.mediaItems.findFirst({ where: eq(mediaItems.id, mediaItemId) });
@@ -193,6 +177,7 @@ export async function updateEntry(mediaItemId: string, patch: z.infer<typeof ent
 
 export async function removeEntry(mediaItemId: string): Promise<ActionResult> {
   const user = await requireUser();
+  if (!z.string().uuid().safeParse(mediaItemId).success) return { ok: false, error: "Not in your library" };
   await db
     .delete(libraryEntries)
     .where(and(eq(libraryEntries.userId, user.id), eq(libraryEntries.mediaItemId, mediaItemId)));

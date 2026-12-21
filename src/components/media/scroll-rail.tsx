@@ -152,7 +152,8 @@ export function Rail({
           onClickCapture={onClickCapture}
           className={cn(
             "no-scrollbar flex snap-x gap-5 overflow-x-auto pb-1 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 [&>*]:snap-start",
-            edgeToEdge && "-mx-4 px-4 sm:mx-0 sm:px-0",
+            // scroll-px: without it snapping pulls the first tile out to the screen edge.
+            edgeToEdge && "-mx-4 scroll-px-4 px-4 sm:mx-0 sm:scroll-px-0 sm:px-0",
             dragging ? "cursor-grabbing snap-none select-none" : "snap-mandatory",
           )}
         >

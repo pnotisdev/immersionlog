@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { TZDate } from "@date-fns/tz";
 import { toast } from "sonner";
 import { dayStart } from "@/lib/dates";
+import { shiftDayKey } from "@/lib/day-key";
 import { typeColor } from "@/lib/categories";
 import { useT } from "@/lib/i18n/client";
 import { MEDIA_TYPE_META } from "@/lib/media";
@@ -15,13 +16,6 @@ import type { SessionView } from "@/components/sessions/types";
 import { useNow } from "./use-now";
 
 const HOUR = 44; // px per hour
-const utc = (key: string) => new Date(`${key}T00:00:00Z`);
-
-function shiftKey(key: string, days: number) {
-  const d = utc(key);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
 
 interface Block {
   session: SessionView;
@@ -88,7 +82,7 @@ export function WeekCalendar({
   const now = useNow(60_000);
   const [editing, setEditing] = useState<SessionView | null>(null);
   const [creating, setCreating] = useState<Partial<SessionFormValues> | null>(null);
-  const days = useMemo(() => Array.from({ length: 7 }, (_, i) => shiftKey(weekStart, i)), [weekStart]);
+  const days = useMemo(() => Array.from({ length: 7 }, (_, i) => shiftDayKey(weekStart, i)), [weekStart]);
 
   const { blocks, totals } = useMemo(() => {
     const raw: Omit<Block, "lane" | "lanes">[] = [];

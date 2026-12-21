@@ -2,6 +2,7 @@ import "server-only";
 import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { findJitenMatch, findJitenYouTubeChannelFallback } from "@/lib/jiten-catalog";
+import { dayKey } from "@/lib/dates";
 import { MEDIA_TYPE_META } from "@/lib/media";
 import { generateUniqueSlug } from "@/lib/media-slug";
 import type { JitenStats } from "@/lib/sources/types";
@@ -157,9 +158,19 @@ export async function autoLinkJiten(
   return applied ? match.stats : null;
 }
 
-/** Create the library entry if the user doesn't have one yet. */
-export async function ensureEntry(db: Db, userId: string, mediaItemId: string, status: EntryStatus, progressUnit: Unit | null) {
-  const today = new Date().toISOString().slice(0, 10);
+/**
+ * Create the library entry if the user doesn't have one yet. `tz` decides which day an
+ * active or finished entry is dated; planned ones have no date.
+ */
+export async function ensureEntry(
+  db: Db,
+  userId: string,
+  mediaItemId: string,
+  status: EntryStatus,
+  progressUnit: Unit | null,
+  tz = "UTC",
+) {
+  const today = dayKey(new Date(), tz);
   await db
     .insert(libraryEntries)
     .values({

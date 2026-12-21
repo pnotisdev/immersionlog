@@ -79,7 +79,7 @@ export default async function TitlesPage() {
   }).filter((g) => g.items.length > 0);
 
   return (
-    <div className="mx-auto grid max-w-5xl gap-8">
+    <div className="mx-auto grid max-w-[1080px] gap-8">
       <JsonLd
         data={[
           {

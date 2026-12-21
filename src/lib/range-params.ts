@@ -1,5 +1,7 @@
+import { TZDate } from "@date-fns/tz";
 import { addDays, addMonths, addYears } from "date-fns";
-import { dayEnd, dayKey, dayStart, presetRange, type DateRange, type RangePreset } from "./dates";
+import { dayEnd, dayKey, dayStart, presetRange, safeTimeZone, type DateRange, type RangePreset } from "./dates";
+import { keyDate } from "./day-key";
 
 const PRESETS: RangePreset[] = ["today", "week", "month", "year", "7d", "30d", "1m", "3m", "6m", "365d", "all"];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -17,7 +19,9 @@ export interface ResolvedRange extends DateRange {
 /** How far back ‹ can go: ten years of weeks is more than anyone will click through. */
 const MAX_BACK = 520;
 
-function shiftNow(preset: RangePreset, now: Date, offset: number): Date {
+/** `at` moved back by whole periods on the member's own calendar, not the server's. */
+function shiftNow(preset: RangePreset, at: Date, offset: number, tz: string): Date {
+  const now = new TZDate(at, safeTimeZone(tz));
   switch (preset) {
     case "today":
       return addDays(now, offset);
@@ -42,24 +46,22 @@ function shiftNow(preset: RangePreset, now: Date, offset: number): Date {
   }
 }
 
-const utc = (key: string) => new Date(`${key}T00:00:00Z`);
-
 /** "Nov 3 – 9", "Oct 27 – Nov 2", "Dec 29, 2025 – Jan 4, 2026" for an inclusive pair of day keys. */
 export function formatKeyRange(fromKey: string, toKey: string, nowKey: string, locale: "en" | "ja" = "en"): string {
   const sameYear = fromKey.slice(0, 4) === toKey.slice(0, 4);
   const showYear = !sameYear || fromKey.slice(0, 4) !== nowKey.slice(0, 4);
   const md = new Intl.DateTimeFormat(locale, { timeZone: "UTC", month: "short", day: "numeric" });
   const mdy = new Intl.DateTimeFormat(locale, { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
-  if (fromKey === toKey) return (showYear ? mdy : md).format(utc(fromKey));
+  if (fromKey === toKey) return (showYear ? mdy : md).format(keyDate(fromKey));
   if (locale === "ja") {
-    const to = fromKey.slice(0, 7) === toKey.slice(0, 7) ? `${Number(toKey.slice(8))}日` : (sameYear ? md : mdy).format(utc(toKey));
-    return `${(showYear ? mdy : md).format(utc(fromKey))}～${to}`;
+    const to = fromKey.slice(0, 7) === toKey.slice(0, 7) ? `${Number(toKey.slice(8))}日` : (sameYear ? md : mdy).format(keyDate(toKey));
+    return `${(showYear ? mdy : md).format(keyDate(fromKey))}～${to}`;
   }
-  const left = (sameYear ? md : mdy).format(utc(fromKey));
+  const left = (sameYear ? md : mdy).format(keyDate(fromKey));
   const right =
     fromKey.slice(0, 7) === toKey.slice(0, 7) && sameYear
       ? `${Number(toKey.slice(8))}${showYear ? `, ${toKey.slice(0, 4)}` : ""}`
-      : (showYear ? mdy : md).format(utc(toKey));
+      : (showYear ? mdy : md).format(keyDate(toKey));
   return `${left} – ${right}`;
 }
 
@@ -70,7 +72,7 @@ function shiftedLabel(preset: RangePreset, offset: number, range: DateRange, tz:
   if (preset === "today" && offset === -1) return "Yesterday";
   if (preset === "week" && offset === -1) return "Last week";
   if (preset === "month") {
-    return new Intl.DateTimeFormat(locale, { timeZone: "UTC", month: "long", year: "numeric" }).format(utc(fromKey));
+    return new Intl.DateTimeFormat(locale, { timeZone: "UTC", month: "long", year: "numeric" }).format(keyDate(fromKey));
   }
   if (preset === "year") return locale === "ja" ? `${fromKey.slice(0, 4)}年` : fromKey.slice(0, 4);
   return formatKeyRange(fromKey, lastKey, nowKey, locale);
@@ -105,7 +107,7 @@ export function resolveRange(
   const steppable = preset !== "all";
   const raw = Number.parseInt(params.offset ?? "0", 10);
   const offset = steppable && Number.isFinite(raw) ? Math.max(-MAX_BACK, Math.min(0, raw)) : 0;
-  const range = presetRange(preset, tz, shiftNow(preset, now, offset));
+  const range = presetRange(preset, tz, shiftNow(preset, now, offset, tz));
   return {
     preset,
     ...range,

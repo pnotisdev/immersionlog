@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { Check, Eye, EyeOff, ListPlus, Loader2, Mic, MicVocal, MoreHorizontal, Plus, Scale, X } from "lucide-react";
+import { Eye, EyeOff, ListPlus, Loader2, Mic, MicVocal, MoreHorizontal, Plus, Scale, X } from "lucide-react";
 import { toast } from "sonner";
 import { dismissTitle, undoDismiss } from "@/actions/discover";
 import { addFromSearch, openMediaFromSource } from "@/actions/library";
@@ -16,7 +16,7 @@ import { mediaPath } from "@/lib/title-path";
 import { cn } from "@/lib/utils";
 import { useCompare } from "./compare-tray";
 import { AddToList } from "@/components/lists/add-to-list";
-import { Poster } from "@/components/media/poster";
+import { InLibraryBadge, Poster } from "@/components/media/poster";
 
 /** Resolves an external title to its `/media/[slug]` page without adding it to the user's library. */
 export function useOpenMedia(item: Pick<SearchResult, "source" | "sourceId" | "mediaType">) {
@@ -177,11 +177,7 @@ export function DiscoverTile({
         <div className="relative">
           <Poster src={item.coverUrl} title={item.title} type={item.mediaType} sizes={sizes} className={comparing ? "ring-2 ring-primary" : undefined} />
           <PosterBadges badges={item.badges} />
-          {owned && (
-            <span className="absolute top-1.5 left-1.5 inline-flex items-center gap-0.5 rounded bg-background/85 px-1.5 py-0.5 text-[10px] font-medium text-foreground shadow-sm backdrop-blur-xs">
-              <Check className="size-2.5 text-primary" /> {t("In library")}
-            </span>
-          )}
+          {owned && <InLibraryBadge />}
           {pending && (
             <span
               className="absolute right-1.5 bottom-1.5 flex size-7 items-center justify-center rounded-full bg-background/90 text-foreground shadow-sm"

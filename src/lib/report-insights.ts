@@ -1,5 +1,6 @@
 import type { MediaType, Unit } from "@/db/schema";
 import { dayKey } from "./dates";
+import { shiftDayKey, weekStartKey } from "./day-key";
 import type { Bucketing, ReportBucket } from "./report";
 
 export interface InsightSession {
@@ -42,12 +43,6 @@ export interface ReadingInsights {
   totalCharacters: number;
   novelEquivalents: number;
   lookups: { count: number; perMinute: number | null };
-}
-
-function weekStartKey(key: string): string {
-  const d = new Date(`${key}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
-  return d.toISOString().slice(0, 10);
 }
 
 function bucketKeyFor(day: string, bucketing: Bucketing): string {
@@ -356,9 +351,7 @@ export function buildPaceInsights({
   let longestStreakInRange = sortedDays.length > 0 ? 1 : 0;
   let run = sortedDays.length > 0 ? 1 : 0;
   for (let i = 1; i < sortedDays.length; i++) {
-    const prevMs = Date.parse(`${sortedDays[i - 1]}T00:00:00Z`);
-    const curMs = Date.parse(`${sortedDays[i]}T00:00:00Z`);
-    if (Math.round((curMs - prevMs) / 86_400_000) === 1) {
+    if (sortedDays[i] === shiftDayKey(sortedDays[i - 1], 1)) {
       run += 1;
       if (run > longestStreakInRange) longestStreakInRange = run;
     } else {
@@ -374,12 +367,11 @@ export function buildPaceInsights({
   let nextMilestone: PaceInsights["nextMilestone"] = null;
   if (targetHours != null) {
     const targetSec = targetHours * 3600;
-    const prevMilestone = [...HOUR_MILESTONES].reverse().find((m) => m <= lifetimeHours) ?? 0;
-    const span = targetHours - prevMilestone;
-    const progressPct = span > 0 ? Math.max(0, Math.min(99, Math.round(((lifetimeHours - prevMilestone) / span) * 100))) : 0;
+    // Of the whole target, because it's shown beside the hours logged: 909h of 1,000h is 90%.
+    const progressPct = Math.floor((lifetimeHours / targetHours) * 100);
     const remainingSec = Math.max(0, targetSec - lifetimeSeconds);
     const daysRemaining = rollingDailySeconds >= 300 ? Math.max(1, Math.ceil(remainingSec / rollingDailySeconds)) : null;
-    const etaDate = daysRemaining != null ? new Date(now.getTime() + daysRemaining * 86_400_000).toISOString().slice(0, 10) : null;
+    const etaDate = daysRemaining != null ? shiftDayKey(dayKey(now, tz), daysRemaining) : null;
     nextMilestone = {
       targetHours,
       currentHours: Math.round(lifetimeHours * 10) / 10,

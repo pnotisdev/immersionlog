@@ -128,7 +128,7 @@ const COMPARE_FAQ: { q: string; a: string }[] = [
 
 export default function ComparePage() {
   return (
-    <article className="mx-auto grid max-w-5xl gap-10">
+    <article className="mx-auto grid max-w-[1080px] gap-10">
       <JsonLd
         data={[
           {

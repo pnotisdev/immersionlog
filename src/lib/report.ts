@@ -2,6 +2,7 @@ import { TZDate } from "@date-fns/tz";
 import type { MediaType, Unit } from "@/db/schema";
 import { CATEGORY_ORDER, categoryOf, type Category } from "./categories";
 import { dayKey, eachDayKey } from "./dates";
+import { keyDate, weekStartKey } from "./day-key";
 import { MEDIA_TYPE_META } from "./media";
 
 /**
@@ -80,7 +81,6 @@ export function chooseBucketing(days: number): Bucketing {
   return "month";
 }
 
-const utc = (key: string) => new Date(`${key}T00:00:00Z`);
 const axisFormats = (locale: "en" | "ja") => {
   const fmt = (opts: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale, { timeZone: "UTC", ...opts });
   return {
@@ -91,13 +91,6 @@ const axisFormats = (locale: "en" | "ja") => {
     MONTH_YEAR: fmt({ month: "long", year: "numeric" }),
   };
 };
-
-/** Monday of the week containing a day key. */
-function weekStart(key: string): string {
-  const d = utc(key);
-  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
-  return d.toISOString().slice(0, 10);
-}
 
 export function displayTitle(s: { title: string | null; label: string | null; mediaType: MediaType }): string {
   return s.title ?? s.label ?? MEDIA_TYPE_META[s.mediaType].label;
@@ -126,7 +119,7 @@ export function buildReport({
   const bucketing = chooseBucketing(dayKeys.length);
 
   // --- buckets -------------------------------------------------------------
-  const bucketOf = (key: string) => (bucketing === "day" ? key : bucketing === "week" ? weekStart(key) : key.slice(0, 7));
+  const bucketOf = (key: string) => (bucketing === "day" ? key : bucketing === "week" ? weekStartKey(key) : key.slice(0, 7));
   const spansYears = dayKeys.length > 0 && dayKeys[0].slice(0, 4) !== dayKeys[dayKeys.length - 1].slice(0, 4);
   const buckets: ReportBucket[] = [];
   const bucketIndex = new Map<string, number>();
@@ -142,16 +135,16 @@ export function buildReport({
     let title: string;
     if (bucketing === "day") {
       if (dayKeys.length <= 14) {
-        label = WEEKDAY.format(utc(k));
+        label = WEEKDAY.format(keyDate(k));
         sublabel = String(Number(k.slice(8)));
       } else label = String(Number(k.slice(8)));
-      title = DAY_TITLE.format(utc(k));
+      title = DAY_TITLE.format(keyDate(k));
     } else if (bucketing === "week") {
-      label = MONTH_DAY.format(utc(b));
-      title = locale === "ja" ? `${MONTH_DAY.format(utc(b))}の週` : `Week of ${MONTH_DAY.format(utc(b))}`;
+      label = MONTH_DAY.format(keyDate(b));
+      title = locale === "ja" ? `${MONTH_DAY.format(keyDate(b))}の週` : `Week of ${MONTH_DAY.format(keyDate(b))}`;
     } else {
-      label = spansYears && b.slice(5) === "01" ? b.slice(0, 4) : MONTH.format(utc(`${b}-01`));
-      title = MONTH_YEAR.format(utc(`${b}-01`));
+      label = spansYears && b.slice(5) === "01" ? b.slice(0, 4) : MONTH.format(keyDate(`${b}-01`));
+      title = MONTH_YEAR.format(keyDate(`${b}-01`));
     }
     buckets.push({ key: b, label, sublabel, title, total: 0, byCategory: {}, current: k === todayKey, future: k > todayKey });
   }
@@ -242,7 +235,7 @@ export function buildReport({
   const weekdayCounts = new Array<number>(7).fill(0);
   for (const k of dayKeys) {
     if (k > todayKey) break;
-    const dow = (utc(k).getUTCDay() + 6) % 7;
+    const dow = (keyDate(k).getUTCDay() + 6) % 7;
     weekdayCounts[dow]++;
     weekdayTotals[dow] += days.get(k) ?? 0;
   }

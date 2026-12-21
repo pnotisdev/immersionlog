@@ -62,21 +62,23 @@ export default async function ReportPage(props: PageProps<"/u/[username]/report/
     getTypeBreakdown(u.id, range.from, range.to),
     getTopItems(u.id, range.from, range.to, 8),
     getDailyTotals(u.id, range.from, range.to, tz),
-    getProgression(u.id, tz, now),
+    getProgression(u.id, tz, now, u.streakGraceEnabled),
     getLibrary(u.id),
     listMilestonesInRange(u.id, range.from, range.to, tz),
   ]);
 
   const heatDays = buildHeatmapDays(dailyTotals, range.from, range.to, tz);
   const activeDayKeys = heatDays.filter((d) => d.seconds > 0).map((d) => d.key);
-  const streak = longestStreak(activeDayKeys);
+  const streak = longestStreak(activeDayKeys, u.streakGraceEnabled);
 
   const levelNow = progression.overall;
   const totalBeforeRange = Math.max(0, progression.totals.total - totals.total);
   const levelBefore = levelFromSeconds(totalBeforeRange);
   const levelsGained = levelNow.level - levelBefore.level;
 
-  const finishedInRange = library.filter((e) => e.status === "finished" && e.finishedAt && e.finishedAt >= range.from.toISOString().slice(0, 10) && e.finishedAt < range.to.toISOString().slice(0, 10));
+  // finishedAt is a calendar day in the member's timezone, so compare it with day keys.
+  const [fromKey, toKey] = [dayKey(range.from, tz), dayKey(range.to, tz)];
+  const finishedInRange = library.filter((e) => e.status === "finished" && e.finishedAt && e.finishedAt >= fromKey && e.finishedAt < toKey);
 
   // Every year they've tracked, so the report can be flipped back through.
   const thisYear = Number(dayKey(now, tz).slice(0, 4));

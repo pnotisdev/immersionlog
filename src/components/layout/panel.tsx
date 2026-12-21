@@ -40,7 +40,7 @@ export function Panel({
     return (
       <section id={id} className={cn("min-w-0", className)}>
         {hasHeader && (
-          <header className="mb-3 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+          <header className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
             <div className="min-w-0">
               {title != null && <h2 className="section-title">{title}</h2>}
               {description != null && <div className="mt-0.5 text-meta text-dim">{description}</div>}

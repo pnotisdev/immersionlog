@@ -55,7 +55,7 @@ export function Footer({
                 {t("Personal Japanese immersion diary for anime, books, visual novels, and listening.")}
               </p>
               <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-                <span className="inline-flex items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 py-0.5">
+                <span className="hidden items-center gap-1.5 rounded-sm border border-border bg-surface px-2.5 py-0.5 sm:inline-flex">
                   <span>{rich(t("Press <k>N</k> to track"), { k: (c) => <kbd className="font-mono font-medium text-foreground">{c}</kbd> })}</span>
                 </span>
                 <a

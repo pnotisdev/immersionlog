@@ -34,7 +34,8 @@ export default async function ProfileLayout({ children }: LayoutProps<"/">) {
     <>
       <PublicNavbar />
       <AdultCoversPref mode={nsfwMode} />
-      <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 pt-8 pb-10">
+      {/* The header's and footer's column (public-navbar.tsx), so a page starts under the wordmark. */}
+      <main className="mx-auto w-full max-w-[1140px] flex-1 px-4 pt-8 pb-10 sm:px-8">
         {children}
       </main>
       <Footer variant="marketing" homeHref="/" />

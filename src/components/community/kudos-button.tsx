@@ -45,7 +45,7 @@ export function KudosButton({
 
   if (disabled) {
     return (
-      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" title={t("Kudos received")}>
+      <span className="-my-0.5 inline-flex items-center gap-1 px-1.5 py-0.5 text-xs text-muted-foreground" title={t("Kudos received")}>
         <Heart className={cn("size-3.5", count > 0 && "fill-rose-500/70 text-rose-500/70")} />
         {count > 0 && <span className="tabular-nums">{count}</span>}
       </span>

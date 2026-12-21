@@ -363,7 +363,7 @@ export default async function ProfilePage(props: PageProps<"/u/[username]">) {
         ]}
       />
 
-      {sections.heatmap && <ActivityHeatmap activity={heat} />}
+      {sections.heatmap && <ActivityHeatmap activity={heat} grace={u.streakGraceEnabled} />}
 
       {sections.favorites && favorites.length > 0 && (
         cfg.favoritesLayout === "grid3x3" ? (

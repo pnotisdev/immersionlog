@@ -1,3 +1,5 @@
+import { shiftDayKey } from "./day-key";
+
 /**
  * XP and levels are derived purely from logged time so every medium is worth the same
  * and nothing can be gamed by inflating amounts: 1 XP per minute of immersion.
@@ -77,7 +79,7 @@ export function streakBack(active: ReadonlySet<string>, start: string, grace: bo
       lastMissIdx = idx;
     }
     idx++;
-    cursor = shiftDay(cursor, -1);
+    cursor = shiftDayKey(cursor, -1);
   }
   return streak;
 }
@@ -90,12 +92,6 @@ export function longestStreak(activeDays: Iterable<string>, grace = false): numb
   const set = new Set(activeDays);
   let best = 0;
   // Every streak ends on an active day followed by a missed one; walk back from each.
-  for (const k of set) if (!set.has(shiftDay(k, 1))) best = Math.max(best, streakBack(set, k, grace));
+  for (const k of set) if (!set.has(shiftDayKey(k, 1))) best = Math.max(best, streakBack(set, k, grace));
   return best;
-}
-
-function shiftDay(key: string, days: number): string {
-  const d = new Date(key + "T00:00:00Z");
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
 }

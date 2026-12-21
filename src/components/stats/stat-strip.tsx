@@ -24,10 +24,7 @@ export async function StatStrip({ stats, className }: { stats: StripStat[]; clas
     // Rules are drawn per cell rather than with divide-*: on the 2×2 phone grid a
     // divide-x also rules the left edge of row two, and first:pl-0 only un-indents one
     // of the two cells that start a row. Here each row starts flush and gets its own rules.
-    // Rules are drawn per cell rather than with divide-*: on the 2×2 phone grid a
-    // divide-x also rules the left edge of row two, and first:pl-0 only un-indents one
-    // of the two cells that start a row. Here each row starts flush and gets its own rules.
-    <dl className={cn("grid grid-cols-2 border-y border-border sm:grid-cols-4", className)}>
+    <dl className={cn("grid grid-cols-2 border-y border-border", stats.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-4", className)}>
       {stats.map((s) => (
         <div
           key={s.label}

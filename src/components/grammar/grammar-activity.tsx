@@ -1,3 +1,4 @@
+import { shiftDayKey } from "@/lib/day-key";
 import { getT } from "@/lib/i18n/server";
 import { rich } from "@/lib/i18n/rich";
 import type { HeatmapActivity } from "@/lib/queries";
@@ -7,12 +8,6 @@ import { StatStrip } from "@/components/stats/stat-strip";
 import { Heatmap, HeatmapLegend, type HeatmapDay } from "@/components/stats/heatmap";
 
 const DAYS = 365;
-
-function shiftKey(key: string, days: number): string {
-  const d = new Date(key + "T00:00:00Z");
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
 
 /**
  * Grammar reviews on the stats page: their own numbers and heatmap, kept apart from the
@@ -35,7 +30,7 @@ export async function GrammarActivity({
   const byKey = new Map(activity.days.map(([k, reviews, correct]) => [k, { reviews, correct }]));
   const days: HeatmapDay[] = [];
   for (let i = DAYS - 1; i >= 0; i--) {
-    const key = shiftKey(activity.today, -i);
+    const key = shiftDayKey(activity.today, -i);
     const d = byKey.get(key);
     days.push({ key, seconds: d?.reviews ?? 0, sessions: d?.correct ?? 0 });
   }

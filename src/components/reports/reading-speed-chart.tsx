@@ -10,7 +10,7 @@ import { useWidth } from "./use-width";
 
 export function ReadingSpeedChart({ insights }: { insights: ReadingInsights }) {
   const t = useT();
-  const [ref, width] = useWidth<HTMLDivElement>(480);
+  const [ref, width, svgSize] = useWidth<HTMLDivElement>(480);
   const [hover, setHover] = useState<number | null>(null);
 
   const pts = insights.trend;
@@ -41,8 +41,7 @@ export function ReadingSpeedChart({ insights }: { insights: ReadingInsights }) {
       {pts.length >= 2 && (
         <div ref={ref} className="relative w-full min-w-0" style={{ height }} onMouseLeave={() => setHover(null)}>
           <svg
-            width={width}
-            height={height}
+            {...svgSize(height)}
             className="absolute top-0 left-0 block text-[10px]"
             role="img"
             aria-label={t("Reading speed trend in characters per hour")}

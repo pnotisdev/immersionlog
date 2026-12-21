@@ -294,7 +294,7 @@ export async function addFromUrl(url: string, options: z.input<typeof addFromUrl
   const r = { ...out.result, mediaType: o.data.typeOverride ?? out.result.mediaType };
 
   const item = await upsertExternalItem(db, r, user.id);
-  await ensureEntry(db, user.id, item.id, o.data.status, r.totalUnit ?? MEDIA_TYPE_META[r.mediaType].defaultUnit);
+  await ensureEntry(db, user.id, item.id, o.data.status, r.totalUnit ?? MEDIA_TYPE_META[r.mediaType].defaultUnit, user.timezone ?? "UTC");
   revalidatePath("/", "layout");
   return { ok: true, data: { mediaItemId: item.id, slug: item.slug } };
 }

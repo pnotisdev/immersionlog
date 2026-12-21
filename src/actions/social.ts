@@ -6,10 +6,16 @@ import { db } from "@/db";
 import { follows, immersionSessions, sessionKudos, user } from "@/db/schema";
 import { sendEmail } from "@/lib/email";
 import { newFollowerEmail } from "@/lib/emails";
+import { createRateLimiter } from "@/lib/rate-limit";
 import { requireUser } from "@/lib/session";
 import { getSiteUrl } from "@/lib/site";
 import { createUnsubscribeToken } from "@/lib/unsubscribe-token";
 import type { ActionResult } from "./types";
+
+const socialLimit = createRateLimiter({ limit: 60, windowMs: 5 * 60_000 });
+/** One email a day per follower and member, however often they unfollow and follow again. */
+const followEmailLimit = createRateLimiter({ limit: 1, windowMs: 86_400_000 });
+const TOO_MANY = { ok: false, error: "Too many attempts. Try again in a few minutes." } as const;
 
 /**
  * Fire-and-forget: a slow or failing email provider must never break the follow action
@@ -28,6 +34,7 @@ async function sendNewFollowerEmail(target: { id: string; name: string; email: s
 export async function followUser(targetId: string): Promise<ActionResult<{ following: true }>> {
   const me = await requireUser();
   if (targetId === me.id) return { ok: false, error: "You can't follow yourself" };
+  if (!socialLimit(me.id).allowed) return TOO_MANY;
 
   const [target] = await db
     .select({
@@ -45,11 +52,15 @@ export async function followUser(targetId: string): Promise<ActionResult<{ follo
   if (!target) return { ok: false, error: "User not found" };
   if (!target.publicProfile) return { ok: false, error: "This profile is private" };
 
-  await db.insert(follows).values({ followerId: me.id, followingId: targetId }).onConflictDoNothing();
+  const added = await db
+    .insert(follows)
+    .values({ followerId: me.id, followingId: targetId })
+    .onConflictDoNothing()
+    .returning({ followingId: follows.followingId });
   revalidatePath("/community");
   if (target.username) revalidatePath(`/u/${target.username}`);
 
-  if (target.emailNotifications && !target.isDemo) {
+  if (added.length && target.emailNotifications && !target.isDemo && followEmailLimit(`${me.id}:${targetId}`).allowed) {
     sendNewFollowerEmail(target, { name: me.name, username: me.username ?? null }).catch((err) => {
       console.error(`[social] failed to send new-follower email to ${target.id}:`, err);
     });
@@ -71,22 +82,23 @@ export async function unfollowUser(targetId: string): Promise<ActionResult<{ fol
 export async function toggleKudos(sessionId: string): Promise<ActionResult<{ given: boolean }>> {
   const me = await requireUser();
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sessionId)) return { ok: false, error: "Session not found" };
+  if (!socialLimit(me.id).allowed) return TOO_MANY;
+
+  const removed = await db
+    .delete(sessionKudos)
+    .where(and(eq(sessionKudos.sessionId, sessionId), eq(sessionKudos.userId, me.id)))
+    .returning({ sessionId: sessionKudos.sessionId });
+  if (removed.length) return { ok: true, data: { given: false } };
+
+  // Same rule as replies (comments.ts): only what the giver can see.
   const [session] = await db
-    .select({ id: immersionSessions.id })
+    .select({ userId: immersionSessions.userId, hidden: immersionSessions.hidden, publicProfile: user.publicProfile })
     .from(immersionSessions)
+    .innerJoin(user, eq(immersionSessions.userId, user.id))
     .where(eq(immersionSessions.id, sessionId))
     .limit(1);
-  if (!session) return { ok: false, error: "Session not found" };
-
-  const [existing] = await db
-    .select({ userId: sessionKudos.userId })
-    .from(sessionKudos)
-    .where(and(eq(sessionKudos.sessionId, sessionId), eq(sessionKudos.userId, me.id)))
-    .limit(1);
-
-  if (existing) {
-    await db.delete(sessionKudos).where(and(eq(sessionKudos.sessionId, sessionId), eq(sessionKudos.userId, me.id)));
-    return { ok: true, data: { given: false } };
+  if (!session || session.hidden || (!session.publicProfile && session.userId !== me.id)) {
+    return { ok: false, error: "Session not found" };
   }
   await db.insert(sessionKudos).values({ sessionId, userId: me.id }).onConflictDoNothing();
   return { ok: true, data: { given: true } };

@@ -1,11 +1,9 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Check } from "lucide-react";
 import type { MediaType } from "@/db/schema";
-import { getT } from "@/lib/i18n/server";
 import { mediaPath } from "@/lib/title-path";
 import { cn } from "@/lib/utils";
-import { Poster } from "./poster";
+import { InLibraryBadge, Poster } from "./poster";
 import { Rail } from "./scroll-rail";
 
 export interface RailItem {
@@ -19,7 +17,7 @@ export interface RailItem {
 }
 
 /** Section heading + horizontally scrollable poster rail for items already in the database. */
-export async function MediaRail({
+export function MediaRail({
   items,
   title,
   description,
@@ -35,7 +33,6 @@ export async function MediaRail({
   action?: ReactNode;
   className?: string;
 }) {
-  const t = await getT();
   return (
     <Rail title={title} description={description} label={label} action={action} className={className}>
       {items.map((item) => (
@@ -46,11 +43,7 @@ export async function MediaRail({
         >
           <div className="relative">
             <Poster src={item.coverUrl} title={item.title} type={item.type} sizes="132px" />
-            {item.inLibrary && (
-              <span className="absolute top-1.5 left-1.5 inline-flex items-center gap-0.5 rounded bg-background/85 px-1.5 py-0.5 text-[10px] font-medium text-foreground shadow-sm backdrop-blur-xs">
-                <Check className="size-2.5 text-primary" /> {t("In library")}
-              </span>
-            )}
+            {item.inLibrary && <InLibraryBadge />}
           </div>
           <p className="mt-1.5 line-clamp-2 h-10 text-h3 leading-snug font-semibold group-hover:text-primary">
             {item.title}

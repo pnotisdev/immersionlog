@@ -5,6 +5,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, List } from "lucide-react";
 import { isRestrictedCover } from "@/lib/adult-cover";
 import { coverTint } from "@/lib/cover-tint";
 import { dayKey, dayStart, eachDayKey, presetRange } from "@/lib/dates";
+import { shiftDayKey, shiftMonthKey, weekStartKey } from "@/lib/day-key";
 import type { Translate } from "@/lib/i18n";
 import { rich } from "@/lib/i18n/rich";
 import { getT } from "@/lib/i18n/server";
@@ -49,21 +50,6 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-function shiftKey(key: string, days: number) {
-  const d = new Date(`${key}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-function shiftMonths(key: string, months: number) {
-  const [y, m, d] = key.split("-").map(Number);
-  const out = new Date(Date.UTC(y, m - 1 + months, 1));
-  // The 31st of a shorter month lands on its last day.
-  out.setUTCDate(Math.min(d, new Date(Date.UTC(out.getUTCFullYear(), out.getUTCMonth() + 1, 0)).getUTCDate()));
-  return out.toISOString().slice(0, 10);
-}
-function mondayOf(key: string) {
-  return shiftKey(key, -((new Date(`${key}T00:00:00Z`).getUTCDay() + 6) % 7));
-}
 
 async function pickNextUp(userId: string): Promise<LearnerPick | null> {
   try {
@@ -96,32 +82,32 @@ export default async function TimerPage(props: PageProps<"/dashboard">) {
   const sp = await props.searchParams;
   const now = new Date();
   const todayKey = dayKey(now, tz);
-  const thisMonday = mondayOf(todayKey);
-  const lastMonday = shiftKey(thisMonday, -7);
+  const thisMonday = weekStartKey(todayKey);
+  const lastMonday = shiftDayKey(thisMonday, -7);
 
   const view = sp.view === "calendar" ? "calendar" : "list";
-  const weekParam = typeof sp.week === "string" && DATE_RE.test(sp.week) ? mondayOf(sp.week) : thisMonday;
+  const weekParam = typeof sp.week === "string" && DATE_RE.test(sp.week) ? weekStartKey(sp.week) : thisMonday;
   const calWeek = weekParam > thisMonday ? thisMonday : weekParam;
 
   // The list shows this week and last; the calendar its own week.
   const listFrom = dayStart(lastMonday, tz);
   const rangeFrom = view === "calendar" ? dayStart(calWeek, tz) : listFrom;
-  const rangeTo = view === "calendar" ? dayStart(shiftKey(calWeek, 7), tz) : dayStart(shiftKey(todayKey, 1), tz);
+  const rangeTo = view === "calendar" ? dayStart(shiftDayKey(calWeek, 7), tz) : dayStart(shiftDayKey(todayKey, 1), tz);
   const monthRange = presetRange("month", tz, now);
   // Last week up to the same point, as Reports' previousRange does: on Monday this
   // week's one day is compared with last Monday, not with all seven days.
   const lastWeekFrom = dayStart(lastMonday, tz);
   const lastWeekTo = new Date(lastWeekFrom.getTime() + (now.getTime() - dayStart(thisMonday, tz).getTime()));
 
-  const yearAgoKey = shiftMonths(todayKey, -12);
-  const monthAgoKey = shiftMonths(todayKey, -1);
-  const dayRange = (key: string) => [dayStart(key, tz), dayStart(shiftKey(key, 1), tz)] as const;
+  const yearAgoKey = shiftMonthKey(todayKey, -12);
+  const monthAgoKey = shiftMonthKey(todayKey, -1);
+  const dayRange = (key: string) => [dayStart(key, tz), dayStart(shiftDayKey(key, 1), tz)] as const;
 
   const [tracker, sessions, weekDaily, progression, goals, grammarDue, kanjiDue, rawTimer, lastWeekSec, monthRank, followingFeed, nextUp, yearAgo, monthAgo] = t.titles(
     await Promise.all([
       getTrackerData(user.id, tz),
       getSessionsInRange(user.id, rangeFrom, rangeTo),
-      getAllTimeDailyTotals(user.id, tz, shiftKey(todayKey, 1)),
+      getAllTimeDailyTotals(user.id, tz, shiftDayKey(todayKey, 1)),
       getProgression(user.id, tz, now, user.streakGraceEnabled ?? true),
       getGoalsWithProgress(user.id, tz),
       getGrammarDueCount(user.id, now),
@@ -156,7 +142,7 @@ export default async function TimerPage(props: PageProps<"/dashboard">) {
     null;
   const tint = tintCover ? await coverTint(tintCover) : null;
 
-  const weekDays = eachDayKey(dayStart(thisMonday, tz), dayStart(shiftKey(thisMonday, 7), tz), tz).map((k) => ({
+  const weekDays = eachDayKey(dayStart(thisMonday, tz), dayStart(shiftDayKey(thisMonday, 7), tz), tz).map((k) => ({
     key: k,
     seconds: weekDaily.get(k)?.seconds ?? 0,
     current: k === todayKey,
@@ -196,7 +182,7 @@ export default async function TimerPage(props: PageProps<"/dashboard">) {
       {tint && <div aria-hidden className="cover-wash pointer-events-none absolute inset-x-0 -top-8 -z-10 h-[34rem]" />}
 
       {/* Top Study Journal Masthead + Perched Pixel Cat Companion */}
-      <div className="grid gap-1">
+      <div className="grid gap-3 sm:gap-1">
         <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
           <div className="grid gap-1.5">
             <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-[1.75rem]">
@@ -351,14 +337,14 @@ export default async function TimerPage(props: PageProps<"/dashboard">) {
             {view === "calendar" ? (
               <div className="flex items-center gap-1">
                 <Link
-                  href={calHref(shiftKey(calWeek, -7))}
+                  href={calHref(shiftDayKey(calWeek, -7))}
                   aria-label={t("Previous week")}
                   className="flex size-8 items-center justify-center rounded-md border border-border bg-surface hover:bg-muted"
                 >
                   <ChevronLeft className="size-4" />
                 </Link>
                 <Link
-                  href={calHref(shiftKey(calWeek, 7))}
+                  href={calHref(shiftDayKey(calWeek, 7))}
                   aria-label={t("Next week")}
                   aria-disabled={calWeek >= thisMonday}
                   className={cn(
@@ -371,9 +357,9 @@ export default async function TimerPage(props: PageProps<"/dashboard">) {
                 <h2 className="ml-2 text-xl font-semibold">
                   {calWeek === thisMonday
                     ? t("This week")
-                    : calWeek === shiftKey(thisMonday, -7)
+                    : calWeek === shiftDayKey(thisMonday, -7)
                       ? t("Last week")
-                      : formatKeyRange(calWeek, shiftKey(calWeek, 6), todayKey, t.locale)}
+                      : formatKeyRange(calWeek, shiftDayKey(calWeek, 6), todayKey, t.locale)}
                 </h2>
                 {calWeek !== thisMonday && (
                   <Link href={calHref(thisMonday)} className="ml-2 text-xs text-muted-foreground hover:text-foreground">
@@ -436,7 +422,7 @@ export default async function TimerPage(props: PageProps<"/dashboard">) {
         {hasRail && (
           <aside className="grid divide-y divide-border/70 border-t border-border/70 xl:sticky xl:top-6 xl:border-t-0">
             {(grammarDue > 0 || kanjiDue > 0) && (
-              <div className="grid gap-2.5 py-5 first:pt-0">
+              <div className="grid gap-2.5 py-5 xl:first:pt-0">
                 <p className="text-xs font-medium text-muted-foreground">{t("Reviews due")}</p>
                 <div className="flex flex-wrap gap-2">
                   {grammarDue > 0 && (
@@ -460,7 +446,7 @@ export default async function TimerPage(props: PageProps<"/dashboard">) {
             )}
 
             {memory && (
-              <div className="py-5 first:pt-0">
+              <div className="py-5 xl:first:pt-0">
                 <Panel
                   plain
                   title={memory.year ? t("A year ago today") : t("A month ago today")}
@@ -494,7 +480,7 @@ export default async function TimerPage(props: PageProps<"/dashboard">) {
             )}
 
             {extraGoals.length > 0 && (
-              <div className="py-5 first:pt-0">
+              <div className="py-5 xl:first:pt-0">
                 <Panel plain title={t("Active goals")} action={<PanelLink href="/goals">{t("link::All")}</PanelLink>}>
                   <ul className="grid gap-3">
                     {extraGoals.map((g) => (
@@ -514,7 +500,7 @@ export default async function TimerPage(props: PageProps<"/dashboard">) {
             )}
 
             {pulseFeed.items.length > 0 && (
-              <div className="py-5 first:pt-0">
+              <div className="py-5 xl:first:pt-0">
                 <Panel plain title={t("Community activity")} action={<PanelLink href="/community">{t("link::All")}</PanelLink>}>
                   <ul className="grid gap-3.5">
                     {pulseFeed.items.slice(0, 4).map((item) => {
@@ -548,12 +534,14 @@ export default async function TimerPage(props: PageProps<"/dashboard">) {
                               ) : (
                                 <span className="truncate text-muted-foreground">{what}</span>
                               )}
-                              <KudosButton
-                                sessionId={item.sessionId}
-                                initialCount={item.kudos}
-                                initialGiven={item.kudosByViewer}
-                                disabled={item.userId === user.id}
-                              />
+                              {(item.userId !== user.id || item.kudos > 0) && (
+                                <KudosButton
+                                  sessionId={item.sessionId}
+                                  initialCount={item.kudos}
+                                  initialGiven={item.kudosByViewer}
+                                  disabled={item.userId === user.id}
+                                />
+                              )}
                             </div>
                           </div>
                         </li>
@@ -565,7 +553,7 @@ export default async function TimerPage(props: PageProps<"/dashboard">) {
             )}
 
             {nextUp && (
-              <div className="py-5 first:pt-0">
+              <div className="py-5 xl:first:pt-0">
                 <Panel plain title={t("Up next at your level")} action={<PanelLink href="/discover">{t("Discover")}</PanelLink>}>
                   <div className="max-w-[168px]">
                     <DiscoverTile

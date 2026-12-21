@@ -13,6 +13,7 @@
  *   translates t("Images must be under 2MB"). The values themselves are looked up too.
  */
 import type { Unit } from "@/db/schema";
+import { keyDate } from "@/lib/day-key";
 import { formatCompact, formatDate, formatDueIn, formatDuration, formatMonthYear, formatNumber, relativeTime } from "@/lib/format";
 import { GOAL_METRIC_LABELS, unitLabel } from "@/lib/media";
 import { localTitles } from "./titles";
@@ -48,6 +49,8 @@ export interface Translate {
   monthYear(key: string): string;
   /** "12 episodes" / "12話" */
   amount(n: number, unit: Unit): string;
+  /** How far into a title: "12 / 24 episodes" / "12 / 24話". Null when there is nothing to count. */
+  progress(p: { progress?: number | null; progressUnit: Unit | null; totalAmount?: number | null; totalUnit?: Unit | null }): string | null;
   /** What a goal counts, after a number: "hours" / "時間", "episodes" / "話". */
   unit(metric: Unit | "time"): string;
   /** "1.2M" / "120万" */
@@ -85,7 +88,7 @@ function japaneseValue(value: string): string {
   const date = value.match(/^([A-Z][a-z]{2}) (\d{1,2}), (\d{4})$/);
   const month = date ? MONTHS.indexOf(date[1]) + 1 : 0;
   if (date && month) return formatDate(`${date[3]}-${String(month).padStart(2, "0")}-${date[2].padStart(2, "0")}`, "ja");
-  const time = value.match(/^(?:(\d+)h)? ?(?:(\d+)m)?$/);
+  const time = value.match(/^(?:([\d,]+)h)? ?(?:(\d+)m)?$/);
   if (time && value) return `${time[1] ? `${time[1]}時間` : ""}${time[2] ? `${time[2]}分` : ""}`;
   const compact = value.match(/^([\d.]+)([KM])$/);
   return compact ? formatCompact(Number(compact[1]) * (compact[2] === "M" ? 1e6 : 1e3), "ja") : value;
@@ -139,6 +142,13 @@ export function createTranslator(locale: Locale, messages: Messages = {}): Trans
   t.monthYear = (key) => formatMonthYear(key, locale);
   t.compact = (n) => formatCompact(n, locale);
   t.amount = (n, unit) => (locale === "ja" ? `${formatNumber(n)}${JA_COUNTERS[unit]}` : `${formatNumber(n)} ${unitLabel(unit, n)}`);
+  t.progress = ({ progress, progressUnit, totalAmount, totalUnit }) => {
+    const done = progress ?? 0;
+    const total = totalUnit === progressUnit ? totalAmount : null;
+    if (!progressUnit || (done <= 0 && !total)) return null;
+    const count = total ? `${t.compact(done)} / ${t.compact(total)}` : t.compact(done);
+    return locale === "ja" ? `${count}${JA_COUNTERS[progressUnit]}` : `${count} ${unitLabel(progressUnit, total ?? done)}`;
+  };
   t.unit = (metric) => (locale === "ja" ? (metric === "time" ? "時間" : JA_COUNTERS[metric]) : GOAL_METRIC_LABELS[metric]);
   t.day = (key, { weekday = true, year = false } = {}) =>
     new Intl.DateTimeFormat(locale, {
@@ -147,7 +157,7 @@ export function createTranslator(locale: Locale, messages: Messages = {}): Trans
       day: "numeric",
       ...(weekday ? { weekday: "short" } : {}),
       ...(year ? { year: "numeric" } : {}),
-    }).format(new Date(`${key}T00:00:00Z`));
-  t.weekday = (key) => new Intl.DateTimeFormat(locale, { timeZone: "UTC", weekday: "short" }).format(new Date(`${key}T00:00:00Z`));
+    }).format(keyDate(key));
+  t.weekday = (key) => new Intl.DateTimeFormat(locale, { timeZone: "UTC", weekday: "short" }).format(keyDate(key));
   return t;
 }

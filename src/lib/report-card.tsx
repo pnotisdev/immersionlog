@@ -58,7 +58,10 @@ export async function renderReportCard(
   const today = dayKey(new Date(), user.timezone);
   const active = days.filter((d) => d.seconds > 0);
   const sessions = active.reduce((n, d) => n + d.sessions, 0);
-  const streak = longestStreak(active.map((d) => d.key));
+  const streak = longestStreak(
+    active.map((d) => d.key),
+    user.streakGraceEnabled,
+  );
   const step = quantileStep(days.map((d) => d.seconds));
 
   // Weeks as columns, Monday first — the same grid as the in-app heatmap.

@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { clientIp } from "@/lib/oauth-http";
 import { createRateLimiter } from "@/lib/rate-limit";
 
 /**
@@ -39,8 +40,7 @@ function clip(v: unknown, n: number): string {
 }
 
 export async function POST(request: NextRequest) {
-  // The first hop nginx adds is the client; anything before it is caller-supplied.
-  const ip = request.headers.get("x-forwarded-for")?.split(",").pop()?.trim() || "unknown";
+  const ip = clientIp(request.headers);
   if (!outerLimiter(ip).allowed) return new NextResponse(null, { status: 429 });
 
   const text = await request.text();

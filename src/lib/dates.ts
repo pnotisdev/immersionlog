@@ -115,6 +115,14 @@ export function yearRange(year: number, tz: string): DateRange {
   return { from, to, label: `${year}` };
 }
 
+/**
+ * The same local time `months` earlier, on the member's calendar. Subtracting from a plain
+ * Date uses the server's (UTC) one, where the 1st in Tokyo is still the last of the month.
+ */
+export function monthsBefore(date: Date, months: number, tz: string): Date {
+  return new Date(subMonths(new TZDate(date, safeTimeZone(tz)), months).getTime());
+}
+
 /** Every "YYYY-MM-DD" from `from` up to (excluding) `to`, in tz. */
 export function eachDayKey(from: Date, to: Date, tz: string): string[] {
   const zone = safeTimeZone(tz);

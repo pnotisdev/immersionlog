@@ -7,6 +7,7 @@ import { Copy, MoreHorizontal, Pencil, Play, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { createSession, deleteSession, startTimer } from "@/actions/sessions";
 import { dayKey } from "@/lib/dates";
+import { shiftDayKey, weekStartKey } from "@/lib/day-key";
 import { formatKeyRange } from "@/lib/range-params";
 import { useT } from "@/lib/i18n/client";
 import { MEDIA_TYPE_META } from "@/lib/media";
@@ -17,17 +18,6 @@ import type { LibraryPick } from "@/components/library/types";
 import { SessionDialog } from "@/components/sessions/session-dialog";
 import type { SessionView } from "@/components/sessions/types";
 import { TypeDot } from "./type-menu";
-
-const utc = (key: string) => new Date(`${key}T00:00:00Z`);
-
-function shiftKey(key: string, days: number) {
-  const d = utc(key);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-function mondayOf(key: string) {
-  return shiftKey(key, -((utc(key).getUTCDay() + 6) % 7));
-}
 
 interface DayGroup {
   key: string;
@@ -70,7 +60,7 @@ export function EntryList({
     const out: WeekGroup[] = [];
     for (const s of sessions) {
       const dk = dayKey(new Date(s.startedAt), tz);
-      const wk = groupByWeek ? mondayOf(dk) : "";
+      const wk = groupByWeek ? weekStartKey(dk) : "";
       let w = out[out.length - 1];
       if (!w || w.key !== wk) {
         w = { key: wk, seconds: 0, days: [] };
@@ -88,16 +78,16 @@ export function EntryList({
     return out;
   }, [sessions, tz, groupByWeek]);
 
-  const thisMonday = mondayOf(todayKey);
+  const thisMonday = weekStartKey(todayKey);
   function weekLabel(key: string) {
     if (key === thisMonday) return t("This week");
-    if (key === shiftKey(thisMonday, -7)) return t("Last week");
-    if (t.locale === "ja") return formatKeyRange(key, shiftKey(key, 6), todayKey, "ja");
-    return `${t.day(key, { weekday: false })} – ${t.day(shiftKey(key, 6), { weekday: false })}`;
+    if (key === shiftDayKey(thisMonday, -7)) return t("Last week");
+    if (t.locale === "ja") return formatKeyRange(key, shiftDayKey(key, 6), todayKey, "ja");
+    return `${t.day(key, { weekday: false })} – ${t.day(shiftDayKey(key, 6), { weekday: false })}`;
   }
   function dayLabel(key: string) {
     if (key === todayKey) return t("Today");
-    if (key === shiftKey(todayKey, -1)) return t("Yesterday");
+    if (key === shiftDayKey(todayKey, -1)) return t("Yesterday");
     return t.day(key, { year: key.slice(0, 4) !== todayKey.slice(0, 4) });
   }
 
@@ -262,7 +252,8 @@ function EntryRow({
 
   return (
     <li
-      className="group -mx-2 flex min-h-14 cursor-pointer items-center gap-3 rounded-md px-2 py-2.5 transition-colors hover:bg-surface/85"
+      // The hover fill reaches past the column; the row and its rule stay inside it.
+      className="group relative isolate flex min-h-14 cursor-pointer items-center gap-3 py-2.5 before:absolute before:-inset-x-2 before:inset-y-0 before:-z-10 before:rounded-md before:transition-colors hover:before:bg-surface/85"
       onClick={(e) => {
         if ((e.target as HTMLElement).closest("a,button,[role=menu]")) return;
         onEdit();
@@ -293,16 +284,20 @@ function EntryRow({
           <span className="min-w-0 truncate">
             {t(MEDIA_TYPE_META[s.mediaType].label)}
             {amount && <> · {amount}</>}
-            <span className="font-mono font-normal tabular-nums sm:hidden"> · {range}</span>
+            {/* Phones have room for when it began; the whole range was cut off mid-time. */}
+            <span className="tabular-nums sm:hidden"> · {range.split(" – ")[0]}</span>
             {s.notes && <span className="text-foreground/80 italic"> — {s.notes}</span>}
           </span>
         </div>
       </div>
-      <span className="hidden shrink-0 font-mono text-xs font-normal text-dim tabular-nums sm:block">{range}</span>
+      {/* From sm up the actions take the time range's place on hover, so the durations line up with the day's total. */}
+      <span className="hidden shrink-0 font-mono text-xs font-normal text-dim tabular-nums transition-opacity group-focus-within:opacity-0 group-hover:opacity-0 group-has-aria-expanded:opacity-0 sm:block">
+        {range}
+      </span>
       <span className="shrink-0 text-right text-sm font-medium text-foreground tabular-nums sm:w-20">
         {t.duration(s.durationSeconds)}
       </span>
-      <div className="flex shrink-0 items-center transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 sm:has-aria-expanded:opacity-100">
+      <div className="flex shrink-0 items-center transition-opacity sm:absolute sm:right-[5.75rem] sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 sm:has-aria-expanded:opacity-100">
         <Button variant="ghost" size="icon-sm" aria-label={t("Continue {title}", { title: what })} title={t("Continue: start a timer for this")} onClick={onContinue} disabled={pending}>
           <Play className="fill-current" />
         </Button>

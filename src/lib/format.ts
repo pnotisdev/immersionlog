@@ -1,20 +1,21 @@
 /**
  * The one duration format used everywhere (redesign.md §6): under an hour is just
  * minutes, under ten hours shows both units, ten and up drops minutes, and zero is
- * an em dash rather than "0m". Never decimal hours.
- * 5400 -> "1h 30m"; 90 -> "1m"; 37800 -> "10h"; 0 -> "—". In Japanese: "1時間30分".
+ * an em dash rather than "0m". Anything under a minute counts as one (a session can be
+ * 30 seconds). Never decimal hours.
+ * 5400 -> "1h 30m"; 90 -> "1m"; 40 -> "1m"; 37800 -> "10h"; 0 -> "—". In Japanese: "1時間30分".
  */
 export function formatDuration(seconds: number, locale: "en" | "ja" = "en"): string {
   const total = Math.max(0, Math.round(seconds));
   if (total === 0) return "—";
   const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
+  const m = total < 60 ? 1 : Math.floor((total % 3600) / 60);
   if (locale === "ja") {
     if (h === 0) return `${m}分`;
     return h >= 10 || m === 0 ? `${formatNumber(h)}時間` : `${h}時間${m}分`;
   }
   if (h === 0) return `${m}m`;
-  if (h >= 10 || m === 0) return `${h}h`;
+  if (h >= 10 || m === 0) return `${formatNumber(h)}h`;
   return `${h}h ${m}m`;
 }
 
@@ -85,13 +86,13 @@ export function relativeTime(date: Date | string, now = new Date(), locale: "en"
 /** "2026-09-20" -> "Sep 2026". Used for "tracking since" style copy — never a raw ISO date in UI. */
 export function formatMonthYear(dateKey: string, locale: "en" | "ja" = "en"): string {
   const [y, m] = dateKey.slice(0, 7).split("-").map(Number);
-  return new Intl.DateTimeFormat(locale, { month: "short", year: "numeric" }).format(new Date(Date.UTC(y, m - 1, 1)));
+  return new Intl.DateTimeFormat(locale, { timeZone: "UTC", month: "short", year: "numeric" }).format(new Date(Date.UTC(y, m - 1, 1)));
 }
 
 /** "2026-09-20" -> "Sep 20, 2026". Milestone dates — a day, not just a month, matters there. */
 export function formatDate(dateKey: string, locale: "en" | "ja" = "en"): string {
   const [y, m, d] = dateKey.slice(0, 10).split("-").map(Number);
-  return new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", year: "numeric" }).format(new Date(Date.UTC(y, m - 1, d)));
+  return new Intl.DateTimeFormat(locale, { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" }).format(new Date(Date.UTC(y, m - 1, d)));
 }
 
 /**

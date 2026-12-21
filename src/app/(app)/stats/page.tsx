@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { subDays, subMonths } from "date-fns";
+import { subDays } from "date-fns";
 import type { Translate } from "@/lib/i18n";
 import { getT } from "@/lib/i18n/server";
 import { rich } from "@/lib/i18n/rich";
-import { dayKey, presetRange } from "@/lib/dates";
+import { dayKey, monthsBefore, presetRange } from "@/lib/dates";
 import { formatNumber } from "@/lib/format";
 import { getGrammarHeatmap, getGrammarProgress } from "@/lib/grammar-queries";
 import { getKanjiProgress } from "@/lib/kanji-queries";
@@ -76,8 +76,8 @@ export default async function ReportsPage(props: PageProps<"/stats">) {
 
   const monthRange = presetRange("month", tz, now);
   // Same slice of last month (1st -> now) so the comparison is like-for-like.
-  const lastMonthFrom = subMonths(monthRange.from, 1);
-  const lastMonthTo = subMonths(now, 1);
+  const lastMonthFrom = monthsBefore(monthRange.from, 1, tz);
+  const lastMonthTo = monthsBefore(now, 1, tz);
   const lastMonthLabel = formatKeyRange(dayKey(lastMonthFrom, tz), dayKey(lastMonthTo, tz), dayKey(now, tz), t.locale);
 
   const [
@@ -421,7 +421,7 @@ export default async function ReportsPage(props: PageProps<"/stats">) {
       )}
 
       <div className="grid gap-2">
-        <ActivityHeatmap activity={heat} />
+        <ActivityHeatmap activity={heat} grace={user.streakGraceEnabled ?? true} />
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-muted-foreground">
           <p>
             {t("{n} active day all time|{n} active days all time", { n: progression.activeDays })} · {t("{time} in {n} session|{time} in {n} sessions", { time: t.duration(lifetime.seconds), n: lifetime.count })}

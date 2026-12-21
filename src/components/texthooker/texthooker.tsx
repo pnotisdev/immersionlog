@@ -349,7 +349,7 @@ export function Texthooker({ entries }: { entries: LibraryPick[] }) {
         </Card>
       </div>
 
-      <div className="grid gap-6">
+      <div className="grid grid-rows-[auto_1fr] gap-6">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
           <Stat label={t("Characters")} value={formatNumber(chars)} />
           <Stat label={t("Active time")} value={formatClock(active)} hint={idle ? t("paused (idle)") : undefined} />
@@ -380,7 +380,7 @@ export function Texthooker({ entries }: { entries: LibraryPick[] }) {
           <CardContent className="flex flex-1 flex-col">
             <div ref={listRef} className="flex-1 space-y-1 overflow-y-auto rounded-md border bg-muted/30 p-3 font-[system-ui] text-base leading-relaxed" lang="ja" style={{ maxHeight: 480 }}>
               {lines.length === 0 ? (
-                <p className="text-sm text-muted-foreground">{t("Waiting for text… start reading with the hooker running.")}</p>
+                <p className="font-sans text-sm text-muted-foreground" lang={t.locale}>{t("Waiting for text… start reading with the hooker running.")}</p>
               ) : (
                 lines.map((l) => (
                   <button
@@ -426,16 +426,16 @@ function useNowTick(enabled: boolean) {
 }
 
 function Stat({ label, value, hint, action }: { label: string; value: string; hint?: string; action?: React.ReactNode }) {
-  const t = useT();
   return (
     <Card className="py-3">
       <CardContent className="px-3">
-        <div className="flex items-center justify-between gap-1">
-          <span className="text-xs text-muted-foreground">{t(label)}</span>
+        {/* Fixed height, so the label beside a button sits level with the others. */}
+        <div className="flex h-5 items-center justify-between gap-1">
+          <span className="truncate text-xs text-muted-foreground">{label}</span>
           {action}
         </div>
         <div className="text-xl font-semibold tabular-nums tracking-tight">{value}</div>
-        {hint && <div className="text-[11px] text-muted-foreground">{t(hint)}</div>}
+        {hint && <div className="text-[11px] text-muted-foreground">{hint}</div>}
       </CardContent>
     </Card>
   );

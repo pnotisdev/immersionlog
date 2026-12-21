@@ -265,7 +265,7 @@ export default async function TitlePage(props: PageProps<"/titles/[slug]">) {
 
   return (
     // isolate: the cover wash sits at z -10 inside this page, never behind the layout's own background.
-    <div className="relative isolate mx-auto grid max-w-5xl gap-10" style={tint ? ({ "--tint": tint } as CSSProperties) : undefined}>
+    <div className="relative isolate mx-auto grid max-w-[1080px] gap-10" style={tint ? ({ "--tint": tint } as CSSProperties) : undefined}>
       {tint && <div aria-hidden className="cover-wash pointer-events-none absolute inset-x-0 -top-10 -z-10 h-[42rem]" />}
       <JsonLd
         data={[

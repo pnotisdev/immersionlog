@@ -87,7 +87,7 @@
 }
 
 /*
- * Palette: paper and ink. A warm off-white page with white cards (light) or a soft
+ * Palette: paper and ink. A cool off-white page with white cards (light) or a soft
  * graphite with one-step-up cards (dark), charcoal text rather than near-black, and a
  * single accent that does all the CTA/focus/selected-state work. Pure black on pure
  * white, and pure white on near-black, are what make a page glare; both themes stay a
@@ -95,10 +95,9 @@
  * secondary fills) stays neutral; colour elsewhere (the --d-* media categories, the
  * --viz-* data ramp) is reserved for what the user did, not decoration.
  *
- * The accent is ai-iro (藍色), Japanese indigo (#2F5A8C light, #93B4DC dark): calm to
- * read against for long sessions, and well clear of the violet "vibecode purple"
- * family (ai-slop.md #2). The vermillion brand mark (components/layout/mark.tsx) is
- * kept as it is, the way a red seal sits on a page written in indigo.
+ * The accent is shu-iro (朱色), vermillion (#CF3F24 light, #E55335 dark), the colour of
+ * the brand seal (components/layout/mark.tsx). Members can pick another for their own
+ * profile (src/lib/profile-config.ts).
  */
 :root {
   --background: #f7f8fa;
@@ -177,7 +176,7 @@
      colorblind-safety mechanism for stacked charts, not decoration: it is the
      validated 8-slot order, checked with the dataviz validator against this
      theme's white card surface (adjacent CVD ΔE ≥ 8.8; dark: ≥ 9.3 on #1c1f23), softened
-     from the first set so charts sit quietly beside the indigo UI. Light mode takes the light
+     from the first set so charts sit quietly beside the rest of the UI. Light mode takes the light
      steps; .dark below re-steps the same hues for the dark surface. Two light
      steps (ln, book) sit under 3:1 on white, so every chart that uses them also lists the
      values in a legend table. */
@@ -331,7 +330,21 @@
   /* Standard poster ratio, so mixed sources (AniList 2:3, VNDB, TMDB) line up. */
   /* 2:3 frame, r-md, a 1px inset ring to hide bad source-art edges (redesign.md §4.5). */
   .poster {
-    @apply relative aspect-[2/3] w-full overflow-hidden rounded-md bg-muted ring-1 ring-border ring-inset;
+    @apply relative aspect-[2/3] w-full overflow-hidden rounded-md bg-muted;
+  }
+  /* Drawn over the artwork: an inset shadow on the frame itself sits under the image,
+     which left pale covers without an edge on the light background. */
+  .poster::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 12%, transparent);
+    transition: box-shadow 200ms;
+    pointer-events: none;
+  }
+  .group:hover .poster::after {
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 28%, transparent);
   }
   /*
    * redesign.md: "retire uppercase section labels completely." One level of
@@ -698,17 +711,19 @@ rt {
  * lightness, so the same mix works on paper and graphite; it only ever colours the
  * background, never text, buttons or the accent.
  */
+/* Widths: the ellipse's radius times where the colour runs out must stay under half the
+   box, or the wash ends in a straight edge down either side. */
 .cover-wash {
-  background: radial-gradient(ellipse 75% 100% at 50% 0%, color-mix(in oklab, var(--tint) 16%, transparent), transparent 72%);
+  background: radial-gradient(ellipse 69% 100% at 50% 0%, color-mix(in oklab, var(--tint) 16%, transparent), transparent 72%);
 }
 .dark .cover-wash {
-  background: radial-gradient(ellipse 75% 100% at 50% 0%, color-mix(in oklab, var(--tint) 24%, transparent), transparent 72%);
+  background: radial-gradient(ellipse 69% 100% at 50% 0%, color-mix(in oklab, var(--tint) 24%, transparent), transparent 72%);
 }
 [data-profile-theme] .cover-wash {
-  background: radial-gradient(ellipse 80% 100% at 50% 0%, color-mix(in oklab, var(--tint) 24%, transparent), transparent 75%);
+  background: radial-gradient(ellipse 66% 100% at 50% 0%, color-mix(in oklab, var(--tint) 24%, transparent), transparent 75%);
 }
 .dark [data-profile-theme] .cover-wash {
-  background: radial-gradient(ellipse 80% 100% at 50% 0%, color-mix(in oklab, var(--tint) 32%, transparent), transparent 75%);
+  background: radial-gradient(ellipse 66% 100% at 50% 0%, color-mix(in oklab, var(--tint) 32%, transparent), transparent 75%);
 }
 .cover-glow {
   box-shadow: 0 28px 56px -24px color-mix(in oklab, var(--tint, #000) 65%, transparent);

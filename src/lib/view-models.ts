@@ -9,9 +9,13 @@ function episodeMinutesOf(mediaItem: { metadata: Record<string, unknown> | null 
   return typeof v === "number" ? v : null;
 }
 
-/** Library entries in the compact shape client pickers need. */
-export async function getLibraryPicks(userId: string): Promise<LibraryPick[]> {
-  const [rows, lastByItem] = await Promise.all([getLibrary(userId), getLastSessionByItem(userId)]);
+/**
+ * Library entries in the compact shape client pickers need. Pages can leave `library` out:
+ * their request shares one query. Route handlers and server actions have no such cache, so
+ * a caller there that also needs the rows passes them in.
+ */
+export async function getLibraryPicks(userId: string, library = getLibrary(userId)): Promise<LibraryPick[]> {
+  const [rows, lastByItem] = await Promise.all([library, getLastSessionByItem(userId)]);
   return rows.map((r) => {
     const last = lastByItem.get(r.mediaItemId);
     return {

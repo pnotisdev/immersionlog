@@ -141,6 +141,7 @@ export async function resolveLinkLabel<T extends { mediaItemId: string | null; m
 
 export async function applyProgress(
   userId: string,
+  tz: string,
   mediaItemId: string | null,
   amountDelta: number,
   unit: string | null,
@@ -150,7 +151,7 @@ export async function applyProgress(
   const item = await q.query.mediaItems.findFirst({ where: eq(mediaItems.id, mediaItemId) });
   if (!item) return;
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = dayKey(new Date(), tz);
   await q
     .insert(libraryEntries)
     .values({
@@ -228,7 +229,7 @@ async function extendAutoTrackedSession(
     .update(immersionSessions)
     .set({ durationSeconds, amount, amountUnit: prev.amountUnit ?? v.amountUnit, notes, updatedAt: new Date() })
     .where(eq(immersionSessions.id, prev.id));
-  await applyProgress(userId, v.mediaItemId, v.amount ?? 0, v.amountUnit);
+  await applyProgress(userId, tz, v.mediaItemId, v.amount ?? 0, v.amountUnit);
   return { ok: true, data: { id: prev.id } };
 }
 
@@ -257,7 +258,7 @@ export async function createUserSession(
     .values({ userId, ...v })
     .returning({ id: immersionSessions.id });
 
-  await applyProgress(userId, v.mediaItemId, v.amount ?? 0, v.amountUnit);
+  await applyProgress(userId, tz, v.mediaItemId, v.amount ?? 0, v.amountUnit);
 
   const rawTx = parsed.data.transcriptRaw?.trim();
   if (rawTx && rawTx.length >= 15 && v.mediaItemId) {
@@ -327,7 +328,7 @@ export async function stopUserTimer(
         })
         .returning({ id: immersionSessions.id });
 
-      await applyProgress(userId, timer.mediaItemId, amount ?? 0, amountUnit, tx);
+      await applyProgress(userId, tz, timer.mediaItemId, amount ?? 0, amountUnit, tx);
       return { ok: true as const, data: { id: row.id, durationSeconds } };
     });
   } catch (err) {

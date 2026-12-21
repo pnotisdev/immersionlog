@@ -292,7 +292,7 @@ function IdleBar({
     startTransition(async () => {
       const res = await startTimer(p);
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(t(res.error));
         return;
       }
       reset();
@@ -329,7 +329,7 @@ function IdleBar({
         transcriptRaw: pendingTranscriptRaw ?? undefined,
       });
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(t(res.error));
         return;
       }
       toast.success(t("Logged {time} · {what}", { time: t.duration(seconds), what }));
@@ -606,7 +606,7 @@ function RunningBar({ timer, variant, data }: { timer: ActiveTimerView; variant:
   function togglePause() {
     startTransition(async () => {
       const res = paused ? await resumeTimer() : await pauseTimer();
-      if (!res.ok) toast.error(res.error);
+      if (!res.ok) toast.error(t(res.error));
       router.refresh();
     });
   }
@@ -615,7 +615,7 @@ function RunningBar({ timer, variant, data }: { timer: ActiveTimerView; variant:
     if (!confirm(t("Discard this timer? Nothing will be saved."))) return;
     startTransition(async () => {
       const res = await discardTimer();
-      if (!res.ok) toast.error(res.error);
+      if (!res.ok) toast.error(t(res.error));
       else {
         toast(t("Timer discarded"));
         router.refresh();

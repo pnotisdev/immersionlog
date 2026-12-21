@@ -40,6 +40,7 @@ export async function createSession(input: SessionInput): Promise<ActionResult<{
 
 export async function updateSession(id: string, input: SessionInput): Promise<ActionResult> {
   const user = await requireUser();
+  const tz = user.timezone || "UTC";
   if (!UUID.safeParse(id).success) return { ok: false, error: "Session not found" };
   const limited = checkWriteRateLimit(user.id);
   if (limited) return limited;
@@ -54,7 +55,7 @@ export async function updateSession(id: string, input: SessionInput): Promise<Ac
   if (v.mediaItemId && v.mediaItemId !== existing.mediaItemId && !(await canUseItem(user.id, v.mediaItemId))) {
     return { ok: false, error: "Media item not found" };
   }
-  const timeError = await checkTimes(user.id, user.timezone || "UTC", v.startedAt, v.durationSeconds, id);
+  const timeError = await checkTimes(user.id, tz, v.startedAt, v.durationSeconds, id);
   if (timeError) return { ok: false, error: timeError };
 
   await db
@@ -64,10 +65,10 @@ export async function updateSession(id: string, input: SessionInput): Promise<Ac
 
   if (existing.mediaItemId === v.mediaItemId) {
     const oldAmt = existing.amountUnit === v.amountUnit ? (existing.amount ?? 0) : 0;
-    await applyProgress(user.id, v.mediaItemId, (v.amount ?? 0) - oldAmt, v.amountUnit);
+    await applyProgress(user.id, tz, v.mediaItemId, (v.amount ?? 0) - oldAmt, v.amountUnit);
   } else {
-    await applyProgress(user.id, existing.mediaItemId, -(existing.amount ?? 0), existing.amountUnit);
-    await applyProgress(user.id, v.mediaItemId, v.amount ?? 0, v.amountUnit);
+    await applyProgress(user.id, tz, existing.mediaItemId, -(existing.amount ?? 0), existing.amountUnit);
+    await applyProgress(user.id, tz, v.mediaItemId, v.amount ?? 0, v.amountUnit);
   }
   revalidatePath("/", "layout");
   return { ok: true, data: undefined };

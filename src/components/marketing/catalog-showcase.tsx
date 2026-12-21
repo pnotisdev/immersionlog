@@ -96,7 +96,7 @@ export function CatalogShowcase({ items }: { items: ShowcaseTitle[] }) {
                 className={cn(
                   "rounded-md border px-2.5 py-1 transition-colors",
                   levelBand === b.id
-                    ? "border-primary/50 bg-accent font-medium text-accent-foreground"
+                    ? "border-primary bg-primary font-medium text-primary-foreground"
                     : "border-border/80 text-muted-foreground hover:text-foreground",
                 )}
               >

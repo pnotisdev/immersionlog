@@ -228,6 +228,7 @@ export const messages: Record<string, string> = {
   "That point has changed since": "その後に状態が変わっています",
 
   // --- Settings: extension keys, imports ----------------------------------------------------------------------------------------------
+  "Too many attempts. Try again in a few minutes.": "試行回数が多すぎます。数分後にお試しください。",
   "Too many keys at once. Try again in a few minutes.": "キーの作成が多すぎます。数分後にお試しください。",
   "~::You already have {n} connected browsers. Disconnect them first.": "すでに{n}件のブラウザが接続中です。先に接続を解除してください。",
   "Please wait a minute before starting another import.": "次の取り込みまで1分ほど待ってください。",

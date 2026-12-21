@@ -17,7 +17,7 @@ import { createUserSession } from "@/lib/session-service";
 import { findImporter } from "@/lib/sources";
 import { getTrackerData } from "@/lib/tracker-data";
 import { analyzeJapaneseTranscript } from "@/lib/transcript-analyzer";
-import { buildSample, playbackSchema, type Playback } from "@/lib/listening";
+import { buildSample, playbackSchema } from "@/lib/listening";
 import { indexVocabulary, savePlayback } from "@/lib/listening-store";
 import { getActiveTimerView } from "@/lib/view-models";
 
@@ -91,6 +91,15 @@ const schemas = {
   discard: z.object({}),
 } as const;
 type Action = keyof typeof schemas;
+/** A validated request: checking `action` narrows `v` to that action's fields. */
+type Input = { [A in Action]: { action: A; v: z.infer<(typeof schemas)[A]> } }[Action];
+
+/** When a session began: what the client says, if it's within the last 30 days, else counted back from now. */
+function sessionStart(startedAt: string | undefined, seconds: number): string {
+  const said = startedAt ? Date.parse(startedAt) : NaN;
+  const usable = Number.isFinite(said) && said <= Date.now() + 60_000 && Date.now() - said <= 30 * 86_400_000;
+  return new Date(usable ? said : Date.now() - seconds * 1000).toISOString();
+}
 
 async function authenticate(request: NextRequest) {
   const token = bearerToken(request.headers);
@@ -107,10 +116,11 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ action:
   const user = found.user;
   const tz = user.timezone ?? "UTC";
   const today = presetRange("today", tz);
+  const rows = getLibrary(user.id);
   const [tracker, todaySeconds, libraryRows] = await Promise.all([
-    getTrackerData(user.id, tz),
+    getTrackerData(user.id, tz, rows),
     sumDuration(user.id, today.from, today.to),
-    getLibrary(user.id),
+    rows,
   ]);
   const externalUrlByItem = new Map(libraryRows.map((r) => [r.mediaItemId, r.mediaItem.externalUrl ?? null]));
   const timer = await getActiveTimerView(user.id, tracker.entries);
@@ -161,15 +171,19 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ action
   }
   const parsed = schemas[action as Action].safeParse(body);
   if (!parsed.success) return json({ ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" }, 400);
-  const v = parsed.data as Record<string, unknown>;
+  const input = { action, v: parsed.data } as Input;
 
   // The actions read the session from getSession(); this hands them the key's.
   const result = await runAsExtension(found as never, async () => {
-    switch (action as Action) {
-      case "start":
-        return startTimer({ mediaItemId: (v.mediaItemId as string) ?? null, mediaType: v.mediaType as never, label: (v.label as string) ?? null });
-      case "stop":
-        return stopTimer({ amount: (v.amount as number) ?? null, amountUnit: (v.amountUnit as never) ?? null, notes: (v.notes as string) ?? "" });
+    switch (input.action) {
+      case "start": {
+        const { v } = input;
+        return startTimer({ mediaItemId: v.mediaItemId ?? null, mediaType: v.mediaType, label: v.label ?? null });
+      }
+      case "stop": {
+        const { v } = input;
+        return stopTimer({ amount: v.amount ?? null, amountUnit: v.amountUnit ?? null, notes: v.notes ?? "" });
+      }
       case "pause":
         return pauseTimer();
       case "resume":
@@ -177,35 +191,30 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ action
       case "discard":
         return discardTimer();
       case "log": {
-        const seconds = v.durationSeconds as number;
-        const rawStart = typeof v.startedAt === "string" ? Date.parse(v.startedAt) : NaN;
-        const startedAt =
-          Number.isFinite(rawStart) && rawStart <= Date.now() + 60_000 && Date.now() - rawStart <= 30 * 86_400_000
-            ? new Date(rawStart).toISOString()
-            : new Date(Date.now() - seconds * 1000).toISOString();
+        const { v } = input;
         return createSession({
-          mediaItemId: (v.mediaItemId as string) ?? null,
-          mediaType: v.mediaType as never,
-          label: (v.label as string) ?? null,
-          startedAt,
-          durationSeconds: seconds,
-          amount: (v.amount as number) ?? null,
-          amountUnit: (v.amountUnit as never) ?? null,
-          notes: (v.notes as string) ?? "",
+          mediaItemId: v.mediaItemId ?? null,
+          mediaType: v.mediaType,
+          label: v.label ?? null,
+          startedAt: sessionStart(v.startedAt, v.durationSeconds),
+          durationSeconds: v.durationSeconds,
+          amount: v.amount ?? null,
+          amountUnit: v.amountUnit ?? null,
+          notes: v.notes ?? "",
         });
       }
       case "webhook": {
-        const tool = (v.tool as (typeof WEBHOOK_TOOLS)[number]) ?? "custom";
-        const seconds = v.durationSeconds as number;
-        const rawUrl = typeof v.url === "string" ? v.url : null;
-        const mediaType = (v.mediaType as never) ?? inferMediaTypeFromTool(tool, rawUrl);
-        let mediaItemId = (v.mediaItemId as string) ?? null;
+        const { v } = input;
+        const { tool, durationSeconds: seconds } = v;
+        const rawUrl = v.url ?? null;
+        const mediaType = v.mediaType ?? inferMediaTypeFromTool(tool, rawUrl);
+        let mediaItemId = v.mediaItemId ?? null;
         let label: string | null = null;
 
         if (!mediaItemId) {
           if (rawUrl && rawUrl.length <= 200 && findImporter(rawUrl)) {
             label = rawUrl;
-          } else if (typeof v.title === "string" && v.title.trim()) {
+          } else if (v.title) {
             const rows = await getLibrary(found.user.id);
             const matchedId = matchLibraryByTitle(
               v.title,
@@ -216,21 +225,15 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ action
               })),
             );
             if (matchedId) mediaItemId = matchedId;
-            else label = cleanMediaTitle(v.title) || v.title.trim().slice(0, 200);
+            else label = cleanMediaTitle(v.title) || v.title.slice(0, 200);
           }
         }
 
-        const rawStart = typeof v.startedAt === "string" ? Date.parse(v.startedAt) : NaN;
-        const startedAt =
-          Number.isFinite(rawStart) && rawStart <= Date.now() + 60_000 && Date.now() - rawStart <= 30 * 86_400_000
-            ? new Date(rawStart).toISOString()
-            : new Date(Date.now() - seconds * 1000).toISOString();
-
         const notes = formatWebhookNotes({
           tool,
-          lookups: (v.lookups as number | null) ?? null,
+          lookups: v.lookups ?? null,
           durationSeconds: seconds,
-          notes: (v.notes as string | null) ?? null,
+          notes: v.notes ?? null,
         });
 
         // Joined onto the session just before when it continues it (session-service.ts).
@@ -241,16 +244,16 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ action
             mediaItemId,
             mediaType,
             label,
-            startedAt,
+            startedAt: sessionStart(v.startedAt, seconds),
             durationSeconds: seconds,
-            amount: (v.amount as number) ?? null,
-            amountUnit: (v.amountUnit as never) ?? null,
+            amount: v.amount ?? null,
+            amountUnit: v.amountUnit ?? null,
             notes,
           },
           { joinAutoTracked: true },
         );
         if (res.ok) revalidatePath("/", "layout");
-        if (res.ok && v.japanese && (mediaType as string) === "youtube") {
+        if (res.ok && v.japanese && mediaType === "youtube") {
           // Vouches for the video in the public feed (doubtfulAutoTracked in social-queries.ts).
           try {
             const row = await db.query.immersionSessions.findFirst({
@@ -269,22 +272,14 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ action
         }
         if (res.ok && v.playback) {
           try {
-            const raw = (v.transcript as {text: string} | undefined)?.text;
-            const sample = await buildSample(v.playback as Playback, seconds, raw, v.lookups as number | undefined);
+            const sample = await buildSample(v.playback, seconds, v.transcript?.text, v.lookups);
             await savePlayback(found.user.id, found.user.timezone || "UTC", res.data.id, sample);
           } catch {
             console.warn("[ext webhook] playback measurements skipped");
           }
         }
-        if (res.ok && v.transcript && typeof v.transcript === "object") {
-          const t = v.transcript as {
-            text: string;
-            captionSource: "youtube_manual" | "youtube_auto" | "pasted";
-            speechSeconds?: number | null;
-            videoDurationSeconds?: number | null;
-            channelName?: string | null;
-            channelUrl?: string | null;
-          };
+        if (res.ok && v.transcript) {
+          const t = v.transcript;
           try {
             const sessionRow = await db.query.immersionSessions.findFirst({
               where: eq(immersionSessions.id, res.data.id),
@@ -303,15 +298,15 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ action
                 const patch: Record<string, unknown> = { transcriptAnalysis: analysis };
                 if (t.channelName && !existingMd.channel) patch.channel = t.channelName;
                 if (t.channelUrl && !existingMd.channelUrl) patch.channelUrl = t.channelUrl;
-                await db
+                const [updated] = await db
                   .update(mediaItems)
                   .set({ metadata: sql`coalesce(${mediaItems.metadata}, '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb` })
-                  .where(eq(mediaItems.id, targetItem.id));
+                  .where(eq(mediaItems.id, targetItem.id))
+                  .returning();
                 if (t.captionSource !== "pasted" && targetItem.source === "youtube") {
                   await indexVocabulary(targetItem.id, t.text);
                 }
-                const refreshed = await db.query.mediaItems.findFirst({ where: eq(mediaItems.id, targetItem.id) });
-                if (refreshed) await autoLinkJiten(db, refreshed);
+                if (updated) await autoLinkJiten(db, updated);
               }
             }
           } catch (err) {
@@ -325,8 +320,8 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ action
                 id: res.data.id,
                 durationSeconds: seconds,
                 mediaType,
-                amount: (v.amount as number) ?? null,
-                amountUnit: (v.amountUnit as string) ?? null,
+                amount: v.amount ?? null,
+                amountUnit: v.amountUnit ?? null,
               },
             }
           : res;

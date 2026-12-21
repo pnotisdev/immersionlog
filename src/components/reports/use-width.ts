@@ -6,10 +6,19 @@ import { useEffect, useRef, useState } from "react";
  * Width of the wrapping element, measured after mount so an SVG chart renders 1:1 (no
  * viewBox text scaling). The SVG must be out of flow (absolute) or its own width would
  * hold the container open and the measurement could never shrink.
+ *
+ * Spread `svgSize(height)` on the SVG: until the first measurement it scales the chart
+ * down to the container instead of drawing it at the fallback width, which on a phone or
+ * a slow page ran out of its card and off the screen.
  */
 export function useWidth<T extends HTMLElement>(fallback: number) {
   const ref = useRef<T>(null);
-  const [width, setWidth] = useState(fallback);
+  const [measured, setWidth] = useState<number | null>(null);
+  const width = measured ?? fallback;
+  const svgSize = (height: number) =>
+    measured != null
+      ? { width, height }
+      : { width: "100%", height, viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: "xMinYMax meet" };
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -17,7 +26,7 @@ export function useWidth<T extends HTMLElement>(fallback: number) {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  return [ref, width] as const;
+  return [ref, width, svgSize] as const;
 }
 
 /** A clean round ceiling in hours for a y axis, and the ticks to draw on it. */

@@ -1,9 +1,9 @@
-import { timingSafeEqual } from "node:crypto";
 import { subDays } from "date-fns";
 import { and, eq, isNotNull, isNull, lt, or } from "drizzle-orm";
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/db";
 import { clubs, user } from "@/db/schema";
+import { rejectUnlessCron } from "@/lib/cron-auth";
 import { postClubStandingsToDiscord } from "@/lib/discord";
 import { sendEmail } from "@/lib/email";
 import { weeklyRecapEmail } from "@/lib/emails";
@@ -18,14 +18,8 @@ import { createUnsubscribeToken } from "@/lib/unsubscribe-token";
  * Idempotent per week via `user.last_recap_sent_at`. Supports `?dry=1` for safe checks.
  */
 export async function GET(request: NextRequest) {
-  const configured = process.env.CRON_SECRET;
-  if (!configured) {
-    return NextResponse.json({ error: "CRON_SECRET is not configured" }, { status: 503 });
-  }
-  const provided = request.nextUrl.searchParams.get("secret") ?? request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
-  if (!provided || !sameSecret(provided, configured)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const rejected = rejectUnlessCron(request);
+  if (rejected) return rejected;
 
   const dry = request.nextUrl.searchParams.get("dry") === "1";
   const now = new Date();
@@ -81,10 +75,4 @@ export async function GET(request: NextRequest) {
     discordPosted,
     errors: errors.slice(0, 20),
   });
-}
-
-function sameSecret(a: string, b: string): boolean {
-  const x = Buffer.from(a);
-  const y = Buffer.from(b);
-  return x.length === y.length && timingSafeEqual(x, y);
 }

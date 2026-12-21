@@ -6,6 +6,7 @@ import {
   eachDayKey,
   fromLocalInputValue,
   isValidTimeZone,
+  monthsBefore,
   presetRange,
   safeTimeZone,
   toLocalInputValue,
@@ -92,5 +93,18 @@ describe("dayEnd", () => {
     expect(dayEnd("2026-12-31", "Asia/Tokyo").toISOString()).toBe("2026-12-31T15:00:00.000Z");
     expect(dayEnd("2028-02-28", "UTC").toISOString()).toBe("2028-02-29T00:00:00.000Z");
     expect(dayEnd("2026-02-28", "UTC").toISOString()).toBe("2026-03-01T00:00:00.000Z");
+  });
+});
+
+describe("monthsBefore", () => {
+  it("counts months on the member's calendar, not the server's", () => {
+    // 1 Nov 00:00 in Tokyo is still 31 Oct in UTC.
+    const from = new Date("2026-10-31T15:00:00Z");
+    expect(dayKey(monthsBefore(from, 1, "Asia/Tokyo"), "Asia/Tokyo")).toBe("2026-10-01");
+    expect(monthsBefore(from, 1, "Asia/Tokyo").toISOString()).toBe("2026-09-30T15:00:00.000Z");
+  });
+
+  it("lands on the last day of a shorter month", () => {
+    expect(dayKey(monthsBefore(new Date("2026-03-31T12:00:00Z"), 1, "UTC"), "UTC")).toBe("2026-02-28");
   });
 });

@@ -8,8 +8,10 @@ function page(body: string, status: number) {
   return new NextResponse(
     `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>immersionlog</title>
-<style>body{font-family:system-ui,sans-serif;background:#171b26;color:#e6e9f0;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:24px}
-.card{max-width:420px;text-align:center}h1{font-size:1.1rem;margin:0 0 8px}p{color:#98a2b3;line-height:1.5}a{color:#7fb1ea}</style>
+<style>:root{color-scheme:light dark;--bg:#f7f8fa;--ink:#17191c;--text:#525760}
+@media (prefers-color-scheme:dark){:root{--bg:#111214;--ink:#eceef0;--text:#9ea4ae}}
+*{box-sizing:border-box}body{font-family:system-ui,sans-serif;background:var(--bg);color:var(--ink);display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:24px}
+.card{max-width:420px;text-align:center}h1{font-size:1.1rem;margin:0 0 8px}p{color:var(--text);line-height:1.5;margin:0}</style>
 </head><body><div class="card"><h1>immersionlog</h1><p>${body}</p></div></body></html>`,
     { status, headers: { "Content-Type": "text/html; charset=utf-8" } },
   );

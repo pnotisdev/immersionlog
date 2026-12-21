@@ -24,7 +24,7 @@ export function Distribution({
   height?: number;
 }) {
   const tr = useT();
-  const [ref, width] = useWidth<HTMLDivElement>(320);
+  const [ref, width, svgSize] = useWidth<HTMLDivElement>(320);
   const [hover, setHover] = useState<number | null>(null);
   const max = Math.max(1, ...values);
   const BOTTOM = 18;
@@ -36,7 +36,7 @@ export function Distribution({
 
   return (
     <div ref={ref} className="relative w-full min-w-0" style={{ height }} onMouseLeave={() => setHover(null)}>
-      <svg width={width} height={height} className="absolute top-0 left-0 block text-[10px]" role="img" aria-label={titles.map((t, i) => `${t}: ${tr.duration(values[i])}`).join(", ")}>
+      <svg {...svgSize(height)} className="absolute top-0 left-0 block text-[10px]" role="img" aria-label={titles.map((t, i) => `${t}: ${tr.duration(values[i])}`).join(", ")}>
         <line x1={0} x2={width} y1={base} y2={base} stroke="var(--viz-axis)" />
         {values.map((v, i) => {
           const h = (v / max) * plotH;

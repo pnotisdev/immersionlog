@@ -23,7 +23,7 @@ function topRounded(x: number, y: number, w: number, h: number) {
  */
 export function StackedBars({ buckets, height = 240 }: { buckets: ReportBucket[]; height?: number }) {
   const tr = useT();
-  const [ref, width] = useWidth<HTMLDivElement>(720);
+  const [ref, width, svgSize] = useWidth<HTMLDivElement>(720);
   const [hover, setHover] = useState<number | null>(null);
   const { max, ticks } = hourScale(Math.max(0, ...buckets.map((b) => b.total)));
   const hasSub = buckets.some((b) => b.sublabel);
@@ -45,7 +45,7 @@ export function StackedBars({ buckets, height = 240 }: { buckets: ReportBucket[]
 
   return (
     <div ref={ref} className="relative w-full min-w-0" style={{ height }} onMouseLeave={() => setHover(null)}>
-      <svg width={width} height={height} className="absolute top-0 left-0 block overflow-visible text-[11px]" role="img" aria-label={tr("Time per period, by category")}>
+      <svg {...svgSize(height)} className="absolute top-0 left-0 block overflow-visible text-[11px]" role="img" aria-label={tr("Time per period, by category")}>
         {ticks.map((t) => (
           <g key={t}>
             <line x1={LEFT} x2={width} y1={y(t * 3600)} y2={y(t * 3600)} stroke={t === 0 ? "var(--viz-axis)" : "var(--viz-grid)"} strokeWidth={1} />

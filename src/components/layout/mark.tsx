@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
  * The favicon's mark (src/app/icon.tsx) reused as an inline logo glyph — the
  * 5x5 ascending diagonal heatmap grid ("a streak building"). Active cells keep the
  * fixed vermillion ramp from icon.tsx; empty cells use --mark-empty so they sit
- * gently on warm paper (#fbfaf7) and soft graphite (#16181b).
+ * gently on either background.
  */
 export function Mark({ size = 16, className }: { size?: number | string; className?: string }) {
   const length = typeof size === "number" ? `${size}px` : size;
@@ -53,7 +53,8 @@ export function Wordmark({
   return (
     <span className={cn("inline-flex items-center gap-2", className)}>
       <Mark size={markSize} />
-      <span className={cn("tracking-[-0.02em]", textClassName)}>
+      {/* The lockup's baseline is the word's, not the mark's top row, which would hang it low beside other text. */}
+      <span className={cn("self-baseline tracking-[-0.02em]", textClassName)}>
         immersion<span className="text-muted-foreground/80">log</span>
       </span>
     </span>

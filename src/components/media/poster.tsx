@@ -5,6 +5,7 @@ import { useT } from "@/lib/i18n/client";
 import { isGoogleBooksImage, isVndbImage, needsNoReferrer, shouldBypassImageOptimizer } from "@/lib/image-hosts";
 import { MEDIA_TYPE_META } from "@/lib/media";
 import { cn } from "@/lib/utils";
+import { Check } from "lucide-react";
 import { CoverImage } from "./cover-image";
 
 export { isGoogleBooksImage, isVndbImage, needsNoReferrer, shouldBypassImageOptimizer };
@@ -35,14 +36,13 @@ export function Poster({
       <span className="line-clamp-3 text-[11px] leading-tight font-medium text-muted-foreground" lang="ja">
         {title}
       </span>
-      {type && <span className="text-[9px] tracking-wide text-muted-foreground/70 uppercase">{t(MEDIA_TYPE_META[type].label)}</span>}
+      {type && <span className="text-[10px] text-muted-foreground/70">{t(MEDIA_TYPE_META[type].label)}</span>}
     </div>
   );
 
   return (
     // Hover: the poster scales and its ring darkens — nothing else moves (redesign.md §4.5).
-    // Hover: the poster scales and its ring darkens — nothing else moves (redesign.md §4.5).
-    <div className={cn("poster transition-shadow duration-200 group-hover:ring-line-strong", className)}>
+    <div className={cn("poster", className)}>
       {src ? (
         <CoverImage
           src={src}
@@ -56,6 +56,16 @@ export function Poster({
       ) : (
         fallback)}
     </div>
+  );
+}
+
+/** The corner tag on a cover the viewer already has. */
+export function InLibraryBadge() {
+  const t = useT();
+  return (
+    <span className="absolute top-1.5 left-1.5 inline-flex items-center gap-0.5 rounded bg-background/85 px-1.5 py-0.5 text-[10px] font-medium text-foreground shadow-sm backdrop-blur-xs">
+      <Check className="size-2.5 text-primary" /> {t("In library")}
+    </span>
   );
 }
 

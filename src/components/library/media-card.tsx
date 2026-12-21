@@ -3,7 +3,7 @@
 import Link from "next/link";
 import type { EntryStatus, MediaType, Unit } from "@/db/schema";
 import { useT } from "@/lib/i18n/client";
-import { MEDIA_TYPE_META, unitLabel } from "@/lib/media";
+import { MEDIA_TYPE_META } from "@/lib/media";
 import { mediaPath } from "@/lib/title-path";
 import { Poster } from "@/components/media/poster";
 
@@ -52,15 +52,7 @@ export function MediaCard({ item }: { item: MediaCardData }) {
       </div>
 
       <p className="mt-1.5 line-clamp-2 h-10 text-h3 leading-snug font-semibold group-hover:text-primary">{item.title}</p>
-      <p className="truncate text-meta text-dim">
-        {item.progressUnit && (item.progress > 0 || hasTotal) ? (
-          <>
-            {t.compact(item.progress)}
-            {hasTotal && ` / ${t.compact(item.totalAmount!)}`} {unitLabel(item.progressUnit, hasTotal ? item.totalAmount! : item.progress)}
-          </>
-        ) : (
-          t(MEDIA_TYPE_META[item.type].label))}
-      </p>
+      <p className="truncate text-meta text-dim">{t.progress(item) ?? t(MEDIA_TYPE_META[item.type].label)}</p>
     </Link>
   );
 }

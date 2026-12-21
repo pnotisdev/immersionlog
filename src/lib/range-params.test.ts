@@ -25,6 +25,15 @@ describe("resolveRange", () => {
     expect(resolveRange({ range: "year", offset: "-1" }, tz, "week", now).label).toBe("2025");
   });
 
+  it("steps months on the member's calendar early on the 1st", () => {
+    // 1 Dec 08:00 in Tokyo is still 30 Nov in UTC; "previous" must be November, not October.
+    const early = new Date("2026-11-30T23:00:00Z");
+    expect(resolveRange({ range: "month", offset: "-1" }, "Asia/Tokyo", "week", early).label).toBe("November 2026");
+    // 31 Oct 20:00 in New York is already 1 Nov in UTC; "previous" must be September.
+    const late = new Date("2026-11-01T00:00:00Z");
+    expect(resolveRange({ range: "month", offset: "-1" }, "America/New_York", "week", late).label).toBe("September 2026");
+  });
+
   it("falls back on garbage", () => {
     const r = resolveRange({ range: "nope", offset: "abc" }, tz, "month", now);
     expect(r.preset).toBe("month");

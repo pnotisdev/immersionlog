@@ -81,6 +81,30 @@ describe("createTranslator", () => {
   });
 });
 
+describe("progress", () => {
+  const p = { progress: 12, progressUnit: "episodes", totalAmount: 24, totalUnit: "episodes" } as const;
+
+  it("reads as a count in either language", () => {
+    expect(en.progress(p)).toBe("12 / 24 episodes");
+    expect(t.progress(p)).toBe("12 / 24話");
+    expect(en.progress({ ...p, progress: 1, totalAmount: null })).toBe("1 episode");
+  });
+
+  it("leaves out a total counted in something else", () => {
+    expect(en.progress({ ...p, totalUnit: "volumes" })).toBe("12 episodes");
+  });
+
+  it("is null when there is nothing to count", () => {
+    expect(en.progress({ ...p, progress: 0, totalAmount: null })).toBeNull();
+    expect(en.progress({ ...p, progressUnit: null })).toBeNull();
+  });
+
+  it("translates hours written with a thousands separator", () => {
+    const ja = createTranslator("ja", { "~::Longest {time}": "最長 {time}" });
+    expect(ja("Longest 1,234h 5m")).toBe("最長 1,234時間5分");
+  });
+});
+
 describe("durations typed in Japanese", () => {
   it.each([["45分", 2700], ["1時間30分", 5400], ["1時間半", 5400], ["２時間", 7200], ["１：３０", 5400], ["1h 30m", 5400]])("%s", (text, seconds) => {
     expect(parseDurationInput(text)).toBe(seconds);

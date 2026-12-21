@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { shiftDayKey } from "@/lib/day-key";
 import { useT } from "@/lib/i18n/client";
 import type { HeatmapActivity } from "@/lib/queries";
 import { formatNumber } from "@/lib/format";
+import { longestStreak } from "@/lib/progression";
 import { cn } from "@/lib/utils";
 import { Panel } from "@/components/layout/panel";
 import { Heatmap, HeatmapLegend, type HeatmapDay } from "./heatmap";
@@ -21,13 +23,6 @@ const DEFAULT: RangeId = "12m";
 /** One choice for every heatmap this viewer sees — dashboard, stats and profiles alike. */
 const STORAGE_KEY = "immersionlog:heatmap-range";
 
-/** Calendar arithmetic on "YYYY-MM-DD" keys. Keys are already in the owner's timezone, so plain UTC dates are exact. */
-function shiftKey(key: string, days: number): string {
-  const d = new Date(key + "T00:00:00Z");
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
 /**
  * The profile / dashboard / stats heatmap, with the span in the viewer's hands: past
  * 12 months by default (the GitHub convention), down to 3 months or back to the first
@@ -36,10 +31,13 @@ function shiftKey(key: string, days: number): string {
  */
 export function ActivityHeatmap({
   activity,
+  grace = false,
   title,
   className,
 }: {
   activity: HeatmapActivity;
+  /** The member's rest-day setting, so the longest streak here is the one shown elsewhere. */
+  grace?: boolean;
   title?: string;
   className?: string;
 }) {
@@ -49,8 +47,8 @@ export function ActivityHeatmap({
 
   // A span that would only add empty weeks in front of the first session isn't offered.
   const available = RANGES.filter((r) => {
-    if (r.id === "2y") return earliest < shiftKey(activity.today, -729);
-    if (r.id === "all") return earliest < shiftKey(activity.today, -364);
+    if (r.id === "2y") return earliest < shiftDayKey(activity.today, -729);
+    if (r.id === "all") return earliest < shiftDayKey(activity.today, -364);
     return true;
   });
 
@@ -78,29 +76,23 @@ export function ActivityHeatmap({
 
   const { days, stats } = useMemo(() => {
     const byKey = new Map(activity.days.map(([k, s, n]) => [k, { s, n }]));
-    const start = active.days ? shiftKey(activity.today, -(active.days - 1)) : earliest < activity.today ? earliest : activity.today;
+    const start = active.days ? shiftDayKey(activity.today, -(active.days - 1)) : earliest < activity.today ? earliest : activity.today;
     const out: HeatmapDay[] = [];
     let total = 0;
-    let activeDays = 0;
-    let run = 0;
-    let longest = 0;
+    const activeKeys: string[] = [];
     let best: HeatmapDay | null = null;
-    for (let k = start; k <= activity.today; k = shiftKey(k, 1)) {
+    for (let k = start; k <= activity.today; k = shiftDayKey(k, 1)) {
       const d = byKey.get(k);
       const day = { key: k, seconds: d?.s ?? 0, sessions: d?.n ?? 0 };
       out.push(day);
       if (day.seconds > 0) {
         total += day.seconds;
-        activeDays++;
-        run++;
-        longest = Math.max(longest, run);
+        activeKeys.push(k);
         if (!best || day.seconds > best.seconds) best = day;
-      } else {
-        run = 0;
       }
     }
-    return { days: out, stats: { total, activeDays, longest, best, span: out.length } };
-  }, [activity, active, earliest]);
+    return { days: out, stats: { total, activeDays: activeKeys.length, longest: longestStreak(activeKeys, grace), best, span: out.length } };
+  }, [activity, active, earliest, grace]);
 
   return (
     <Panel
@@ -116,7 +108,7 @@ export function ActivityHeatmap({
         <HeatmapLegend />
       </div>
 
-      <dl className="-mx-4 mt-4 grid grid-cols-2 gap-y-3 border-t border-border px-4 pt-4 sm:-mx-5 sm:grid-cols-4 sm:px-5">
+      <dl className="-mx-4 mt-4 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-border px-4 pt-4 sm:-mx-5 sm:grid-cols-4 sm:gap-x-0 sm:px-5">
         <Stat label={t("Active days")} value={formatNumber(stats.activeDays)} hint={t("of {span}", { span: stats.span })} />
         <Stat label={t("Longest streak")} value={t("streak::{n}d", { n: stats.longest })} />
         <Stat
@@ -138,9 +130,10 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
   return (
     <div className="min-w-0 sm:border-l sm:border-border sm:pl-4 sm:first:border-l-0 sm:first:pl-0">
       <dt className="truncate text-micro text-dim">{t(label)}</dt>
-      <dd className="mt-0.5 truncate text-h3 font-semibold tabular-nums">
+      {/* A long hint (a Japanese date on a phone) goes under the figure instead of into the next one. */}
+      <dd className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 text-h3 font-semibold tabular-nums">
         {value}
-        {hint && <span className="ml-1.5 text-micro font-normal text-dim">{t(hint)}</span>}
+        {hint && <span className="text-micro font-normal text-dim">{t(hint)}</span>}
       </dd>
     </div>
   );

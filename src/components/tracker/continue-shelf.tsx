@@ -7,8 +7,7 @@ import { Play } from "lucide-react";
 import { toast } from "sonner";
 import { startTimer } from "@/actions/sessions";
 import { useT } from "@/lib/i18n/client";
-import { JA_COUNTERS } from "@/lib/i18n";
-import { MEDIA_TYPE_META, unitLabel } from "@/lib/media";
+import { MEDIA_TYPE_META } from "@/lib/media";
 import { mediaPath } from "@/lib/title-path";
 import { cn } from "@/lib/utils";
 import { Poster } from "@/components/media/poster";
@@ -72,10 +71,7 @@ export function ContinueShelf({ picks, timer }: { picks: RecentPick[]; timer: Ac
             const running = isRunning(p, timer);
             const hasTotal = Boolean(p.totalAmount && p.totalUnit && p.totalUnit === p.progressUnit);
             const pct = hasTotal && p.progress != null ? Math.min(100, (p.progress / p.totalAmount!) * 100) : null;
-            const progressLine =
-              p.progressUnit && ((p.progress ?? 0) > 0 || hasTotal)
-                ? `${t.compact(p.progress ?? 0)}${hasTotal ? ` / ${t.compact(p.totalAmount!)}` : ""}${t.locale === "ja" ? JA_COUNTERS[p.progressUnit] : ` ${unitLabel(p.progressUnit, hasTotal ? p.totalAmount! : (p.progress ?? 0))}`}`
-                : t(MEDIA_TYPE_META[p.mediaType].label);
+            const progressLine = t.progress(p) ?? t(MEDIA_TYPE_META[p.mediaType].label);
 
             return (
               <div key={p.key} className="group relative w-[130px] shrink-0 sm:w-[142px]">
@@ -107,7 +103,7 @@ export function ContinueShelf({ picks, timer }: { picks: RecentPick[]; timer: Ac
                 </div>
                 <Link
                   href={mediaPath({ id: p.mediaItemId!, slug: p.slug })}
-                  className="mt-1.5 line-clamp-2 block text-[13px] leading-snug font-semibold text-foreground hover:text-primary"
+                  className="mt-1.5 line-clamp-2 text-[13px] leading-snug font-semibold text-foreground hover:text-primary"
                   lang={/[\u3040-\u30ff\u4e00-\u9fff]/.test(p.title) ? "ja" : undefined}
                 >
                   {p.title}

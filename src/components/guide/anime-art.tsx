@@ -104,7 +104,7 @@ export function CoverShelf({ names, caption }: { names: ArtKey[]; caption?: Reac
                   className="aspect-[23/33] w-full rounded-md border border-border object-cover transition-transform group-hover:-translate-y-0.5"
                   style={{ backgroundColor: a.color ?? undefined }}
                 />
-                <span lang="ja" className="mt-1.5 line-clamp-2 block text-xs leading-snug text-muted-foreground group-hover:text-foreground">
+                <span lang="ja" className="mt-1.5 line-clamp-2 text-xs leading-snug text-muted-foreground group-hover:text-foreground">
                   {a.title}
                 </span>
               </a>

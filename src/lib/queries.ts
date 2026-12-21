@@ -13,6 +13,7 @@ import {
   type Unit,
 } from "@/db/schema";
 import { dayEnd, dayKey, dayStart, eachDayKey } from "./dates";
+import { shiftDayKey } from "./day-key";
 import { streakBack } from "./progression";
 import { parseTitleParam } from "./title-path";
 
@@ -107,12 +108,6 @@ export function buildHeatmapDays(daily: Map<string, { seconds: number; count: nu
   }));
 }
 
-function nextDayKey(key: string): string {
-  const d = new Date(`${key}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + 1);
-  return d.toISOString().slice(0, 10);
-}
-
 /**
  * Per-request memoized all-time daily totals up to (excluding) `toDayKey` in `tz`.
  * Shared between getProgression, getHeatmapActivity, and the dashboard so a page load
@@ -130,7 +125,7 @@ export const getAllTimeDailyTotals = cache(async (userId: string, tz: string, to
  */
 export async function getHeatmapActivity(userId: string, tz: string, now = new Date()): Promise<HeatmapActivity> {
   const today = dayKey(now, tz);
-  const daily = await getAllTimeDailyTotals(userId, tz, nextDayKey(today));
+  const daily = await getAllTimeDailyTotals(userId, tz, shiftDayKey(today, 1));
   return {
     today,
     days: [...daily.entries()].map(([key, d]) => [key, d.seconds, d.count] as [string, number, number]),
@@ -211,7 +206,7 @@ export function computeStreak(dailyTotals: Map<string, { seconds: number }>, tod
   const keys = [...dailyTotals.keys()].filter((k) => dailyTotals.get(k)!.seconds > 0).sort();
   if (keys.length === 0) return 0;
   const set = new Set(keys);
-  const twoDaysAgo = shiftDateKey(yesterdayKey, -1);
+  const twoDaysAgo = shiftDayKey(yesterdayKey, -1);
 
   const start = set.has(todayKey)
     ? todayKey
@@ -223,12 +218,6 @@ export function computeStreak(dailyTotals: Map<string, { seconds: number }>, tod
   if (!start) return 0;
 
   return streakBack(set, start, grace, start === twoDaysAgo);
-}
-
-function shiftDateKey(key: string, days: number): string {
-  const d = new Date(`${key}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
 }
 
 // --- Library ---

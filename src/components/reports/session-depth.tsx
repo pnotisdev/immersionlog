@@ -76,8 +76,8 @@ export async function SessionDepth({ insights }: { insights: PaceInsights }) {
           <div>
             <Progress value={milestone.progressPct} />
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums">
-              <span>{t("{currentHours}h logged", { currentHours: milestone.currentHours })}</span>
-              <span>{t("{remainingHours}h remaining", { remainingHours: milestone.remainingHours })}</span>
+              <span>{t("{time} logged", { time: t.duration(milestone.currentHours * 3600) })}</span>
+              <span>{t("{time} remaining", { time: t.duration((milestone.remainingHours >= 10 ? Math.ceil(milestone.remainingHours) : milestone.remainingHours) * 3600) })}</span>
             </div>
           </div>
 
