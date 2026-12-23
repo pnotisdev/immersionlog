@@ -6,7 +6,7 @@ Track Japanese immersion from the browser toolbar or automatically while you wat
 - **Auto-tracking (v2.0):** detects active playback/reading with idle gating, Yomitan popup lookup counting, chapter character counts (Syosetu / Kakuyomu / Ttsu), and page flips (MangaDex / Mokuro) on:
   - YouTube, Netflix, Crunchyroll, asbplayer
   - Ttsu Reader (`reader.ttsu.app`), Syosetu, Kakuyomu, MangaDex
-  - Local Mokuro pages (opt-in via active tab or `localhost`)
+  - Local Mokuro pages (opt-in via active tab)
 - **YouTube caption difficulty analysis (v2.1):** while watching Japanese YouTube videos, reads Japanese subtitle tracks directly in your browser and computes vocabulary JLPT breakdown, kanji density, and speech speed (`mora/min`) on your Immersionlog video page.
 
 - **Japanese-only YouTube tracking (v2.2):** a video is logged only when it's in Japanese, going by the language YouTube's auto-generated captions say is spoken. Without those, Japanese-only uploaded captions or a Japanese title or channel name count (`language.js`). Anything else is listed in the popup for a day as "Not logged: doesn't look Japanese", with a **Log anyway** button.
@@ -45,6 +45,7 @@ On immersionlog.com go to **Settings → Browser extension**, click **Create a c
 
 - **One origin.** The extension talks only to `https://immersionlog.com`: it's the only host permission and the only `connect-src` in its content security policy. Content scripts run only on the sites listed in `manifest.json`. No `<all_urls>`, no remote code, no `eval`.
 - **Minimal permissions.** `storage` (settings & key), `idle` / `alarms` (pause when AFK and flush checkpoints), `activeTab` / `scripting` (read or attach the tracker to the active tab only on click), and scoped `content_scripts` strictly limited to 9 immersion sites. No `<all_urls>`, no remote code, no analytics.
+- **Pages can't ask for it.** The scripts that run inside web pages can only report what's playing. They can't read the extension's storage (in Chrome; Firefox has no such setting) or send the popup's commands.
 - **A narrow key.** The connection key is not your password or your site session. It only works on the extension API (`/api/ext/*`) — start/stop/log time and read what the popup shows — and is refused everywhere else, including data export and settings. It's sent only in an `Authorization` header with cookies omitted, so websites can't make use of it. The server stores only a SHA-256 hash of it. Keys expire after 180 days without use and can be revoked any time.
 - **No HTML from outside.** Everything from the server or the tab reaches the popup as text (`textContent` / form values), never parsed as HTML.
 - **Server-side checks.** Every action goes through the same validation and rate limits as the website.

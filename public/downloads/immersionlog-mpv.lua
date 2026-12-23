@@ -26,6 +26,12 @@ local opts = {
 }
 options.read_options(opts, "immersionlog")
 
+-- Everyone with an account on a Linux or Mac computer can see what programs were started
+-- with, so the key goes to curl through its standard input. mpv can't do that on Windows,
+-- nor before 0.33.
+local major, minor = mp.get_property("mpv-version", ""):match("(%d+)%.(%d+)")
+local key_on_stdin = package.config:sub(1, 1) == "/" and (major ~= "0" or tonumber(minor) >= 33)
+
 local state = {
   title = nil,
   active_seconds = 0,
@@ -109,7 +115,8 @@ local function flush_session(show_osd)
   local payload = "{" .. table.concat(fields, ",") .. "}"
 
   local endpoint = opts.api_url:gsub("/+$", "") .. "/api/ext/webhook"
-  mp.command_native_async({
+  local auth = "Authorization: Bearer " .. opts.api_key
+  local command = {
     name = "subprocess",
     playback_only = false,
     capture_stdout = true,
@@ -123,13 +130,15 @@ local function flush_session(show_osd)
       "POST",
       endpoint,
       "-H",
-      "Authorization: Bearer " .. opts.api_key,
-      "-H",
       "Content-Type: application/json",
       "-d",
       payload,
+      key_on_stdin and "-K" or "-H",
+      key_on_stdin and "-" or auth,
     },
-  }, function(success, result)
+  }
+  if key_on_stdin then command.stdin_data = 'header = "' .. auth:gsub('[\\"%c]', "") .. '"\n' end
+  mp.command_native_async(command, function(success, result)
     if show_osd then
       if success and result and result.status == 0 then
         mp.osd_message(string.format("immersionlog: logged %dm of %s", math.floor(secs / 60), title), 3)

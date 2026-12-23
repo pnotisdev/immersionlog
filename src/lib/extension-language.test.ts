@@ -81,6 +81,7 @@ function browser() {
   const posts: Message[] = [];
   const store: Record<string, unknown> = { key: `ilx_${"a".repeat(43)}` };
   let onMessage: (msg: Message, sender: unknown, reply: (r: unknown) => void) => boolean = () => false;
+  let access = "";
   let badge = "";
   const chrome = {
     storage: {
@@ -96,10 +97,11 @@ function browser() {
           ),
         set: async (v: Record<string, unknown>) => void Object.assign(store, structuredClone(v)),
         remove: async (k: string) => void delete store[k],
+        setAccessLevel: async ({ accessLevel }: { accessLevel: string }) => void (access = accessLevel),
       },
     },
     action: { setBadgeText: async ({ text }: { text: string }) => void (badge = text), setBadgeBackgroundColor: async () => {} },
-    runtime: { onMessage: { addListener: (fn: typeof onMessage) => void (onMessage = fn) } },
+    runtime: { onMessage: { addListener: (fn: typeof onMessage) => void (onMessage = fn) }, getURL: (path: string) => `chrome-extension://abcdef/${path}` },
   };
   vm.runInContext(
     script("background.js"),
@@ -111,7 +113,11 @@ function browser() {
       },
     }),
   );
-  const send = (msg: Message) => new Promise<Message>((resolve) => void onMessage(msg, null, (r) => resolve(r as Message)));
+  /** From the popup, unless another page's address is given; `ignored` when the extension won't answer it. */
+  const send = (msg: Message, url = "chrome-extension://abcdef/popup.html") =>
+    new Promise<Message>((resolve) => {
+      if (!onMessage(msg, { url }, (r) => resolve(r as Message))) resolve({ ignored: true });
+    });
 
   /** Open a video and play it for `beats` heartbeats; the page's own data is for `pageVideo`. */
   async function watch(path: string, title: string, tracks: Track[], { beats = 5, inPage = false, measured = false } = {}) {
@@ -152,7 +158,7 @@ function browser() {
               ok: true,
               json: async () => ({ events: [{ tStartMs: 1000, dDurationMs: 5000, segs: [{ utf8: "今日はいい天気ですね。" }] }] }),
             },
-      chrome: { runtime: { sendMessage: (m: Message) => void sent.push(send(structuredClone(m))) } },
+      chrome: { runtime: { sendMessage: (m: Message) => void sent.push(send(structuredClone(m), url.href)) } },
     });
     const sent: Promise<unknown>[] = [];
     ctx.window = ctx;
@@ -171,8 +177,23 @@ function browser() {
     await Promise.all(sent);
   }
 
-  return { posts, send, watch, badge: () => badge };
+  return { posts, send, watch, badge: () => badge, access: () => access };
 }
+
+describe("what a page can do", () => {
+  it("reports what's playing, but reads and changes nothing", async () => {
+    const b = browser();
+    await b.watch("/shorts/bbbbbbbbbbb", "This Phone Mod HAS A VIRUS", [asr("en")]);
+    await b.send({ type: "flushAutoNow" });
+    const key = "youtube:https://www.youtube.com/watch?v=bbbbbbbbbbb";
+    for (const type of ["getAutoStatus", "updateAutoSettings", "flushAutoNow", "logSkipped", "dismissSkipped", "trackMokuroTab"]) {
+      for (const url of ["https://www.youtube.com/", "https://chrome-extension.example/abcdef/", ""]) expect(await b.send({ type, key, patch: { enabled: false } }, url), type).toEqual({ ignored: true });
+    }
+    expect(b.posts).toHaveLength(0);
+    expect(await b.send({ type: "getAutoStatus" })).toMatchObject({ settings: { enabled: true }, skipped: [{ key }] });
+    expect(b.access()).toBe("TRUSTED_CONTEXTS");
+  });
+});
 
 describe("auto-tracking YouTube", () => {
   it("retains runtime and rate when captions are absent", async () => {

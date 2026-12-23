@@ -4,6 +4,10 @@ const API_BASE = "https://immersionlog.com";
 const KEY_RE = /^ilx_[A-Za-z0-9_-]{43}$/;
 const ext = globalThis.browser ?? globalThis.chrome;
 
+// The key and what was watched are for the popup and this script only, not for the scripts
+// that run inside web pages. Chrome lets those read local storage unless told not to.
+ext.storage.local.setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" });
+
 const DEFAULT_SETTINGS = {
   enabled: true,
   idleSeconds: 120,
@@ -294,13 +298,16 @@ if (ext.alarms) {
   });
 }
 
-ext.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+ext.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || typeof msg.type !== "string") return false;
 
   if (msg.type === "heartbeat") {
     serialized(() => handleHeartbeat(msg)).then(() => sendResponse({ ok: true }));
     return true;
   }
+
+  // Pages only report what's playing. Everything below is for the popup.
+  if (!sender.url?.startsWith(ext.runtime.getURL(""))) return false;
 
   if (msg.type === "getAutoStatus") {
     Promise.all([
