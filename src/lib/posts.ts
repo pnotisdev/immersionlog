@@ -33,6 +33,28 @@ export function isPostImageSrc(src: string | undefined | null): src is string {
   return !!src && POST_IMAGE_SRC.test(src);
 }
 
+/**
+ * Whether a post's Markdown is more than PostBody should lay out. Emphasis marks and brackets
+ * are all held against each other, quotes and lists nest, and every table row gets as many
+ * cells as the header, so what looks like a small post could keep the whole site waiting. The
+ * limits are well above what the busiest real documents hold in MAX_POST_BODY characters.
+ */
+export function isTooComplex(md: string): boolean {
+  const marks = md.match(/[*_~[\]]/g)?.length ?? 0;
+  if (marks > 4000 || md.match(/[-.\w+]+/g)?.some((run) => run.length > 3000)) return true;
+  let blocks = 0;
+  let cells = 0;
+  let rowsBelow = 0;
+  for (const line of md.split(/\r?\n|\r/).reverse()) {
+    const nested = /^(?:[ \t]*(?:>|(?:[-+*]|\d{1,9}[.)])(?=[ \t])))+/.exec(line)?.[0].match(/[>+*-]|\d+/g)?.length ?? 0;
+    if (nested > 100) return true;
+    blocks += 1 + nested;
+    if (line.includes("-") && line.includes("|") && /^[ \t>|:-]+$/.test(line)) cells += line.split("|").length * rowsBelow;
+    rowsBelow = line.trim() ? rowsBelow + 1 : 0;
+  }
+  return blocks > 6000 || cells > 5000;
+}
+
 export function postPath(username: string, slug: string): string {
   return `/u/${username}/posts/${slug}`;
 }
@@ -52,18 +74,23 @@ export function slugifyTitle(title: string): string {
     .replace(/-+$/, "");
 }
 
-/** Pure: Markdown reduced to plain text, for excerpts and meta descriptions. */
+/**
+ * Pure: Markdown reduced to plain text, for excerpts and meta descriptions. Every page
+ * that lists posts runs this on whole bodies, so each pattern has to give up quickly: a
+ * bracket or tag that never closes must not send it through the rest of the post.
+ */
 export function markdownToText(md: string): string {
   return md
     .replace(/```[\s\S]*?```/g, " ")
     // Raw HTML never renders (PostBody skips it), so it shouldn't show in excerpts either.
-    .replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ")
-    .replace(/<\/?[a-z][^>]*>/gi, " ")
+    .replace(/<(script|style)\b(?:(?!<\1\b)[\s\S])*?<\/\1>/gi, " ")
+    .replace(/<\/?[a-z][^<>]*>/gi, " ")
     // Table delimiter rows and horizontal rules, then the pipes between cells.
-    .replace(/^\s*\|?[\s:|-]*-{3,}[\s:|-]*\|?\s*$/gm, " ")
-    .replace(/\s*\|\s*/g, " ")
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/^(?=.*---)[ \t|:-]+$/gm, " ")
+    .replace(/\|/g, " ")
+    // Links and images: text up to the next bracket, then an address up to the next link.
+    .replace(/!\[[^[\]]*\]\((?:(?!\]\()[^)])*\)/g, " ")
+    .replace(/\[([^[\]]*)\]\((?:(?!\]\()[^)])*\)/g, "$1")
     .replace(/`([^`]*)`/g, "$1")
     .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, "")
     .replace(/[*_~]{1,3}([^*_~]+)[*_~]{1,3}/g, "$1")
@@ -81,7 +108,7 @@ export function postExcerpt(md: string, max = 220): string {
 
 /** The first uploaded image in a post, for its card and link preview. */
 export function firstPostImage(md: string): string | null {
-  for (const m of md.matchAll(/!\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g)) {
+  for (const m of md.matchAll(/!\[[^[\]]*\]\(\s*<?([^()\s>]+)>?(?:\s+"[^"]*")?\s*\)/g)) {
     if (isPostImageSrc(m[1])) return m[1];
   }
   return null;

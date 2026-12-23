@@ -126,7 +126,7 @@ See [`.env.example`](./.env.example) for full comments and defaults.
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Optional | Enables "Continue with Google" OAuth (`${BETTER_AUTH_URL}/api/auth/callback/google`) |
 | `RESEND_API_KEY` | Optional | Email verification, password reset, and recaps; unset logs emails to console in dev |
 | `EMAIL_FROM` | Optional | Verified Resend sender (`"immersionlog <onboarding@resend.dev>"` by default) |
-| `CRON_SECRET` | Optional | Shared secret for `/api/cron/weekly-recap` (`?secret=` or `Authorization: Bearer ...`) |
+| `CRON_SECRET` | Optional | Shared secret for `/api/cron/weekly-recap` (`Authorization: Bearer ...`) |
 | `ADMIN_EMAILS` | Optional | Comma-separated emails always granted admin access (`src/lib/admin.ts`) |
 | `TMDB_API_KEY` | Optional | Enables movie/series search and IMDb-via-TMDB resolution |
 | `GOOGLE_BOOKS_API_KEY` | Optional | Optional quota boost for Google Books search (also falls back to NDL Search) |

@@ -7,6 +7,7 @@ import type { JitenStats } from "@/lib/sources/types";
 import { voicedVns } from "@/lib/sources/vndb";
 import { getVnRecords } from "@/lib/vndb-catalog";
 import { mediaPath, parseTitleParam, slugify, titlePath, titleSlug } from "./title-path";
+import { publicMember } from "./visibility";
 export { classifyLengthBand, extractTitleTags, isVoicedMetadata, type LengthBand, LENGTH_BAND_LABELS } from "./titles-filters";
 
 export { mediaPath, parseTitleParam, slugify, titlePath, titleSlug };
@@ -64,7 +65,7 @@ export interface TitleStats {
   difficulty: { average: number | null; count: number };
 }
 
-const publicSessions = and(eq(immersionSessions.hidden, false), eq(user.publicProfile, true));
+const publicSessions = and(eq(immersionSessions.hidden, false), publicMember);
 
 export async function getTitleStats(id: string): Promise<TitleStats> {
   const [[totals], finishedRows, [diff]] = await Promise.all([
@@ -90,7 +91,7 @@ export async function getTitleStats(id: string): Promise<TitleStats> {
           eq(immersionSessions.hidden, false),
         ),
       )
-      .where(and(eq(libraryEntries.mediaItemId, id), eq(libraryEntries.status, "finished"), eq(user.publicProfile, true)))
+      .where(and(eq(libraryEntries.mediaItemId, id), eq(libraryEntries.status, "finished"), publicMember))
       .groupBy(libraryEntries.id),
     db
       .select({

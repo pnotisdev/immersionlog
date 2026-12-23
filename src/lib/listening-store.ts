@@ -7,7 +7,13 @@ import { contentWords } from "./japanese-words";
 import { coveredSeconds, exposure, type ListeningSample } from "./listening";
 import { parseTranscriptInput } from "./transcript-analyzer";
 
-export async function indexVocabulary(mediaItemId: string, raw: string) {
+/**
+ * The words in a video's captions, which recommendations for every member draw on. So
+ * captions a member sent only count when the video has none yet; `replace` is for the ones
+ * this server got from YouTube itself.
+ */
+export async function indexVocabulary(mediaItemId: string, raw: string, { replace = false } = {}) {
+  if (!replace && (await db.$count(titleVocabulary, eq(titleVocabulary.mediaItemId, mediaItemId)))) return;
   let analysed: Awaited<ReturnType<typeof contentWords>>;
   try {
     analysed = await contentWords(parseTranscriptInput(raw).joinedText);
@@ -18,10 +24,8 @@ export async function indexVocabulary(mediaItemId: string, raw: string) {
   }
   const { words, readings } = analysed;
   if (!Object.keys(words).length) return;
-  await db
-    .insert(titleVocabulary)
-    .values({ mediaItemId, words, readings })
-    .onConflictDoUpdate({ target: titleVocabulary.mediaItemId, set: { words, readings } });
+  const insert = db.insert(titleVocabulary).values({ mediaItemId, words, readings });
+  await (replace ? insert.onConflictDoUpdate({ target: titleVocabulary.mediaItemId, set: { words, readings } }) : insert.onConflictDoNothing());
 }
 
 // A transcript supplied alongside a manual log is an explicit session sample.

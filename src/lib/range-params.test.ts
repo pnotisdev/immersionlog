@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { formatKeyRange, previousRange, resolveRange } from "./range-params";
+import { eachDayKey } from "./dates";
+import { customRange, formatKeyRange, previousRange, resolveRange } from "./range-params";
 
 const tz = "UTC";
 // Thursday 12 Nov 2026, noon.
@@ -80,5 +81,19 @@ describe("formatKeyRange", () => {
     expect(formatKeyRange("2026-11-02", "2026-11-08", "2026-11-12")).toBe("Nov 2 – 8");
     expect(formatKeyRange("2026-10-26", "2026-11-01", "2026-11-12")).toBe("Oct 26 – Nov 1");
     expect(formatKeyRange("2025-12-29", "2026-01-04", "2026-11-12")).toBe("Dec 29, 2025 – Jan 4, 2026");
+  });
+});
+
+describe("customRange", () => {
+  it("takes a pair of days, both included", () => {
+    expect(customRange("2026-11-01", "2026-11-12", tz, now)).toMatchObject({ from: new Date("2026-11-01"), to: new Date("2026-11-13"), fromKey: "2026-11-01", toKey: "2026-11-12" });
+    for (const [from, to] of [["2026-11-12", "2026-11-01"], ["2026-11-01", undefined], ["", ""], ["x", "2026-11-01"], ["1990-01-01", "1999-12-31"]]) expect(customRange(from, to, tz, now)).toBeNull();
+  });
+
+  it("stays within the years a log can have, whatever the address says", () => {
+    const longest = customRange("0001-01-01", "9999-12-31", tz, now)!;
+    expect([longest.fromKey, longest.toKey]).toEqual(["2000-01-01", "2027-12-31"]);
+    expect(eachDayKey(longest.from, longest.to, tz)).toHaveLength(28 * 365 + 7);
+    expect(resolveRange({ range: "custom", from: "0001-01-01", to: "9999-12-31" }, tz, "week", now)).toMatchObject({ preset: "custom", ...longest });
   });
 });

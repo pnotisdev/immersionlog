@@ -26,7 +26,7 @@ export interface ParsedTranscript {
 
 function cleanCueLine(raw: string): string {
   return raw
-    .replace(/<[^>]+>/g, "")
+    .replace(/<[^<>]+>/g, "")
     .replace(/&amp;/g, "&")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
@@ -119,17 +119,20 @@ export function parseTranscriptInput(raw: string, fallbackDurationSeconds?: numb
     }
   }
 
-  // 2) YouTube TimedText XML (<text start="0.5" dur="2.1">...</text>)
+  // 2) YouTube TimedText XML (<text start="0.5" dur="2.1">...</text>). Cut at the closing
+  // tags first: a single pattern for the whole element rescans the rest of the text from
+  // every opening tag, which takes minutes on a long transcript that never closes one.
   if (/<text\s+start=/i.test(trimmed)) {
     const lines: string[] = [];
     const intervals: [number, number][] = [];
-    for (const m of trimmed.matchAll(/<text\s+[^>]*start="([0-9.]+)"(?:[^>]*dur="([0-9.]+)")?[^>]*>([\s\S]*?)<\/text>/gi)) {
-      const start = Number(m[1]);
-      const dur = Number(m[2] ?? 0);
-      const text = cleanCueLine(m[3]);
-      if (!text) continue;
+    for (const part of trimmed.split(/<\/text>/i).slice(0, -1)) {
+      const [, attrs = "", body = ""] = /<text\s([^<>]*)>([\s\S]*)/i.exec(part) ?? [];
+      const start = Number(/(?:^|\s)start="([0-9.]+)"/i.exec(attrs)?.[1] ?? NaN);
+      const dur = Number(/(?:^|\s)dur="([0-9.]+)"/i.exec(attrs)?.[1] ?? 0);
+      const text = cleanCueLine(body);
+      if (!text || Number.isNaN(start)) continue;
       lines.push(text);
-      if (Number.isFinite(start) && Number.isFinite(dur) && dur > 0) {
+      if (Number.isFinite(dur) && dur > 0) {
         intervals.push([start, start + dur]);
         cues.push([start, start + dur, text]);
       }

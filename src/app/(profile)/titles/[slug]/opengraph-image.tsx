@@ -1,10 +1,10 @@
 import { ImageResponse } from "next/og";
-import sharp from "sharp";
 import { OG_PALETTE } from "@/lib/brand";
 import { formatDuration, formatNumber } from "@/lib/format";
 import { MEDIA_TYPE_META } from "@/lib/media";
 import { getOgFonts } from "@/lib/og-fonts";
 import { OgWordmark } from "@/lib/og-seal";
+import { coverDataUri } from "@/lib/remote-image";
 import { getTitleStats, isAdult, jitenOf, resolvePublicTitle } from "@/lib/titles";
 
 export const alt = "Title on immersionlog";
@@ -26,24 +26,6 @@ async function japaneseFont(text: string): Promise<ArrayBuffer | null> {
   }
 }
 
-async function inlineImage(url: string): Promise<string | null> {
-  try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(3500) });
-    const type = res.headers.get("content-type") ?? "";
-    if (!res.ok || !type.startsWith("image/") || type.includes("svg")) return null;
-    if (Number(res.headers.get("content-length") ?? 0) > 20_000_000) return null;
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.byteLength > 20_000_000) return null;
-    const resized = await sharp(buf, { limitInputPixels: 50_000_000 })
-      .resize(320, 460, { fit: "cover", position: "attention" })
-      .jpeg({ quality: 82 })
-      .toBuffer();
-    return `data:image/jpeg;base64,${resized.toString("base64")}`;
-  } catch {
-    return null;
-  }
-}
-
 export default async function Image({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const item = await resolvePublicTitle(slug);
@@ -59,7 +41,7 @@ export default async function Image({ params }: { params: Promise<{ slug: string
       ].filter((x): x is string => !!x)
     : [];
   const [cover, jp] = await Promise.all([
-    item && item.coverUrl && !isAdult(item) ? inlineImage(item.coverUrl) : Promise.resolve(null),
+    item && item.coverUrl && !isAdult(item) ? coverDataUri(item.coverUrl, { width: 320, height: 460, fit: "cover", position: "attention" }, 82) : Promise.resolve(null),
     item?.titleNative ? japaneseFont(item.titleNative) : Promise.resolve(null),
   ]);
 

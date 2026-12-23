@@ -10,6 +10,7 @@
 import "server-only";
 import sharp from "sharp";
 import { cacheGet, cacheSet } from "@/lib/cache-store";
+import { fetchImage, MAX_IMAGE_PIXELS } from "@/lib/remote-image";
 
 /** Hosts covers are already served from (next.config.ts images.remotePatterns); nothing else is fetched. */
 const COVER_HOSTS = new Set([
@@ -72,7 +73,6 @@ const COVER_HOSTS = new Set([
 const TTL_MS = 90 * 24 * 60 * 60 * 1000;
 /** A failed measurement (timeout, 404) is retried after a day rather than every request. */
 const RETRY_MS = 24 * 60 * 60 * 1000;
-const MAX_BYTES = 5 * 1024 * 1024;
 const memo = new Map<string, string | null>();
 
 export async function coverTint(url: string | null | undefined): Promise<string | null> {
@@ -118,11 +118,9 @@ function remember(url: string, tint: string | null) {
 }
 
 async function measure(url: string): Promise<string | null> {
-  const res = await fetch(url, { signal: AbortSignal.timeout(3000), redirect: "error" });
-  if (!res.ok || Number(res.headers.get("content-length") ?? 0) > MAX_BYTES) return null;
-  const buf = Buffer.from(await res.arrayBuffer());
-  if (buf.length > MAX_BYTES) return null;
-  const { data, info } = await sharp(buf).resize(24, 36, { fit: "cover" }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const image = await fetchImage(url, { timeoutMs: 3000, redirects: 0 });
+  if (!image) return null;
+  const { data, info } = await sharp(image, { limitInputPixels: MAX_IMAGE_PIXELS }).resize(24, 36, { fit: "cover" }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
   return pickTint(data, info.channels);
 }
 

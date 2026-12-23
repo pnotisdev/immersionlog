@@ -15,3 +15,12 @@ export function avatarUrl(userId: string, updatedAt: Date | number): string {
   const v = typeof updatedAt === "number" ? updatedAt : updatedAt.getTime();
   return `/api/avatar/${userId}?v=${v}`;
 }
+
+/**
+ * The only pictures shown for members: an upload to this site, the photo Google sends when
+ * someone signs up with it, or a demo account's. A link to anywhere else would tell its
+ * owner who looks at which page.
+ */
+export function isAvatarUrl(image: unknown): image is string {
+  return typeof image === "string" && /^(?:\/api\/avatar\/[\w-]+(?:\?v=\d+)?$|https:\/\/lh\d\.googleusercontent\.com\/|https:\/\/api\.dicebear\.com\/)/.test(image);
+}

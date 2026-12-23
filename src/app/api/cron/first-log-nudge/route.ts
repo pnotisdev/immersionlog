@@ -8,6 +8,7 @@ import { sendEmail } from "@/lib/email";
 import { firstLogEmail } from "@/lib/emails";
 import { getSiteUrl } from "@/lib/site";
 import { createUnsubscribeToken } from "@/lib/unsubscribe-token";
+import { notBanned } from "@/lib/visibility";
 
 const SENDER = { name: "Pontus", role: "Made immersionlog" };
 
@@ -28,6 +29,7 @@ export async function GET(request: NextRequest) {
     .where(
       and(
         eq(user.emailVerified, true),
+        notBanned,
         eq(user.isDemo, false),
         eq(user.emailNotifications, true),
         isNull(user.firstLogNudgeSentAt),

@@ -78,6 +78,22 @@ function shiftedLabel(preset: RangePreset, offset: number, range: DateRange, tz:
   return formatKeyRange(fromKey, lastKey, nowKey, locale);
 }
 
+const FIRST_DAY = "2000-01-01";
+
+/**
+ * The days from ?from= to ?to=, both included, or null when they aren't a range. Charts have
+ * a place for every day of it, and anyone can type years into a public report's address, so
+ * it's cut to where a log can be: from 2000, as imports take, to the end of next year.
+ */
+export function customRange(from: string | undefined, to: string | undefined, tz: string, now = new Date()) {
+  if (!from || !to || !DATE_RE.test(from) || !DATE_RE.test(to)) return null;
+  const lastDay = `${now.getUTCFullYear() + 1}-12-31`;
+  const fromKey = from < FIRST_DAY ? FIRST_DAY : from;
+  const toKey = to > lastDay ? lastDay : to;
+  const range = { from: dayStart(fromKey, tz), to: dayEnd(toKey, tz), fromKey, toKey };
+  return range.to > range.from ? range : null;
+}
+
 /** Resolve ?range=…&from=…&to=…&offset=… search params into concrete instants. Defaults to `fallback`. */
 export function resolveRange(
   params: { range?: string; from?: string; to?: string; offset?: string },
@@ -87,21 +103,9 @@ export function resolveRange(
   /** Dates in the label follow it; the fixed ones ("This week") are translated where they show. */
   locale: "en" | "ja" = "en",
 ): ResolvedRange {
-  if (params.range === "custom" && params.from && params.to && DATE_RE.test(params.from) && DATE_RE.test(params.to)) {
-    const from = dayStart(params.from, tz);
-    const to = dayEnd(params.to, tz);
-    if (to > from) {
-      return {
-        preset: "custom",
-        from,
-        to,
-        label: formatKeyRange(params.from, params.to, dayKey(now, tz), locale),
-        fromKey: params.from,
-        toKey: params.to,
-        offset: 0,
-        steppable: false,
-      };
-    }
+  const custom = params.range === "custom" ? customRange(params.from, params.to, tz, now) : null;
+  if (custom) {
+    return { preset: "custom", ...custom, label: formatKeyRange(custom.fromKey, custom.toKey, dayKey(now, tz), locale), offset: 0, steppable: false };
   }
   const preset = PRESETS.includes(params.range as RangePreset) ? (params.range as RangePreset) : fallback;
   const steppable = preset !== "all";

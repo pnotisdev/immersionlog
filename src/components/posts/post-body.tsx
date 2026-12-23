@@ -1,6 +1,6 @@
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { isPostImageSrc } from "@/lib/posts";
+import { isPostImageSrc, isTooComplex } from "@/lib/posts";
 
 /** react-markdown's props minus its `node` (the syntax tree), which isn't a DOM attribute. */
 function attrs<P extends { node?: unknown }>(props: P): Omit<P, "node"> {
@@ -15,7 +15,7 @@ function attrs<P extends { node?: unknown }>(props: P): Omit<P, "node"> {
  * render only when they were uploaded here (isPostImageSrc): any other image becomes a
  * link, so a post can't embed a tracking pixel. Headings start at h2 under the post's
  * own h1. No "use client": the post page renders it on the server, the editor's preview
- * in the browser.
+ * in the browser. Text no real post looks like is shown as it was typed (isTooComplex).
  */
 const components: Components = {
   h1: (p) => <h2 {...attrs(p)} className="mt-8 mb-3 text-h1 font-semibold" />,
@@ -73,9 +73,13 @@ const components: Components = {
 export function PostBody({ markdown }: { markdown: string }) {
   return (
     <div className="text-[1.0625rem] leading-[1.75] break-words text-foreground [&>*:first-child]:mt-0">
-      <Markdown remarkPlugins={[remarkGfm]} skipHtml components={components}>
-        {markdown}
-      </Markdown>
+      {isTooComplex(markdown) ? (
+        <p className="my-4 whitespace-pre-wrap">{markdown}</p>
+      ) : (
+        <Markdown remarkPlugins={[remarkGfm]} skipHtml components={components}>
+          {markdown}
+        </Markdown>
+      )}
     </div>
   );
 }

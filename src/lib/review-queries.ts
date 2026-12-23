@@ -2,6 +2,7 @@ import "server-only";
 import { and, desc, eq, or, sql } from "drizzle-orm";
 import { db, type Db } from "@/db";
 import { mediaReviews, user } from "@/db/schema";
+import { publicMember } from "./visibility";
 
 export interface MediaReviewView {
   id: string;
@@ -47,7 +48,7 @@ export async function getMediaReviews(
       and(
         eq(mediaReviews.mediaItemId, mediaItemId),
         eq(mediaReviews.hidden, false),
-        viewerId ? or(eq(user.publicProfile, true), eq(user.id, viewerId)) : eq(user.publicProfile, true),
+        viewerId ? or(publicMember, eq(user.id, viewerId)) : publicMember,
       ),
     )
     .orderBy(desc(mediaReviews.updatedAt))

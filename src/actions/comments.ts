@@ -8,6 +8,7 @@ import { immersionSessions, postComments, posts, sessionComments, user } from "@
 import type { CommentView } from "@/lib/comment-queries";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { requireUser } from "@/lib/session";
+import { notBanned } from "@/lib/visibility";
 import type { ActionResult } from "./types";
 
 const commentLimiter = createRateLimiter({ limit: 15, windowMs: 60_000 });
@@ -26,7 +27,7 @@ export async function addPostComment(postId: string, body: string): Promise<Acti
   const [post] = await db
     .select({ id: posts.id, userId: posts.userId, publishedAt: posts.publishedAt, hidden: posts.hidden, publicProfile: user.publicProfile })
     .from(posts)
-    .innerJoin(user, eq(posts.userId, user.id))
+    .innerJoin(user, and(eq(posts.userId, user.id), notBanned))
     .where(eq(posts.id, postId))
     .limit(1);
 
@@ -88,7 +89,7 @@ export async function addSessionComment(sessionId: string, body: string): Promis
   const [session] = await db
     .select({ id: immersionSessions.id, userId: immersionSessions.userId, hidden: immersionSessions.hidden, publicProfile: user.publicProfile })
     .from(immersionSessions)
-    .innerJoin(user, eq(immersionSessions.userId, user.id))
+    .innerJoin(user, and(eq(immersionSessions.userId, user.id), notBanned))
     .where(eq(immersionSessions.id, sessionId))
     .limit(1);
 

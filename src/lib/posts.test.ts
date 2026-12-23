@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { firstPostImage, isPostImageSrc, postExcerpt, readingMinutes, slugifyTitle } from "./posts";
+import { firstPostImage, isPostImageSrc, isTooComplex, postExcerpt, readingMinutes, slugifyTitle } from "./posts";
 
 const IMG = "/api/post-image/0f8fad5b-d9cb-469f-a165-70867728950e";
 
@@ -27,6 +27,17 @@ describe("posts", () => {
     expect(postExcerpt(md)).toBe("Week 1 Read Yotsuba with Yomitan.");
     expect(postExcerpt("word ".repeat(100), 30)).toMatch(/…$/);
     expect(postExcerpt('Hi\n\n| Month | Hours |\n|---|---|\n| 1 | 40 |\n\n---\n\n<script>alert("x")</script> bye')).toBe("Hi Month Hours 1 40 bye");
+  });
+
+  it("lays out long real posts, and shows as text what would take the parser forever", () => {
+    const day = (i: number) => `| Day ${i} | **Frieren** | [notes](https://a.example/${i}) | 1 | 2 | 3 |`;
+    const log = `| Day | Title | Link | Eps | Hours | Words |\n|---|:-:|---|--:|---|---|\n${Array.from({ length: 366 }, (_, i) => day(i)).join("\n")}`;
+    for (const post of ["", log, "- [Title](https://a.example) **9/10**\n".repeat(600), `${"-".repeat(200)}\n> > quote\n> > - list\n\n* * *`, "日本語。".repeat(9000), "- 食べる\n".repeat(2900)]) expect(isTooComplex(post), post.slice(0, 40)).toBe(false);
+
+    const wide = (columns: number, rows: number) => `${"|a".repeat(columns)}\n${"|-".repeat(columns)}\n${"a\n".repeat(rows)}`;
+    for (const post of [wide(300, 600), wide(300, 600).replace(/^/gm, "> "), wide(300, 600).replace(/\n/g, "\r"), "[".repeat(5000), "*_a".repeat(5000), "> ".repeat(500), ">".repeat(500), `${"1. ".repeat(200)}a`, `${"a.".repeat(5000)}@a`, "- a\n".repeat(9000), `${"- ".repeat(90)}a\n`.repeat(200)]) {
+      expect(isTooComplex(post), JSON.stringify(post.slice(0, 40))).toBe(true);
+    }
   });
 
   it("estimates reading time for English and Japanese", () => {

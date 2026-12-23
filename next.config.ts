@@ -18,7 +18,8 @@ const CONTENT_SECURITY_POLICY = [
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
-  "font-src 'self' data:",
+  // Ours are self-hosted. Any https host, as with images, so Migaku's and other learners' extensions keep their fonts.
+  "font-src 'self' data: https:",
   "connect-src 'self' ws: wss: http://127.0.0.1:* http://localhost:*",
   "media-src 'self' blob:",
   "worker-src 'self' blob:",
@@ -64,11 +65,7 @@ const nextConfig: NextConfig = {
           // No legitimate reason for this app to be framed by another origin.
           { key: "X-Frame-Options", value: "DENY" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          // Report-only for now: browsers report what this policy would block, without
-          // blocking it. Browser extensions inject scripts and frames that a strict
-          // policy can trip over, and a blocked one can break the page for that visitor;
-          // switch to enforcing once the reports show nothing legitimate is caught.
-          { key: "Content-Security-Policy-Report-Only", value: CONTENT_SECURITY_POLICY },
+          { key: "Content-Security-Policy", value: CONTENT_SECURITY_POLICY },
           // Nothing here uses these; deny them so an injected script couldn't either.
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()" },
           { key: "Cross-Origin-Opener-Policy", value: "same-origin" },

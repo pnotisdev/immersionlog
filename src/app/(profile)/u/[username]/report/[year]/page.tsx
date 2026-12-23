@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Download } from "lucide-react";
-import { dayEnd, dayKey, dayStart, yearRange } from "@/lib/dates";
+import { dayKey, yearRange } from "@/lib/dates";
 import { formatDate, formatDuration, formatNumber } from "@/lib/format";
 import { listMilestonesInRange } from "@/lib/milestones-queries";
 import { buildHeatmapDays, getDailyTotals, getLibrary, getTopItems, getTypeBreakdown } from "@/lib/queries";
 import { getPublicUser } from "@/lib/ranking-queries";
 import { getGroupTotals, getProgression, getReadingMetrics } from "@/lib/progression-queries";
 import { levelFromSeconds, longestStreak } from "@/lib/progression";
+import { customRange } from "@/lib/range-params";
 import { getSiteUrl } from "@/lib/site";
 import { USERNAME_RE } from "@/lib/username";
 import { cn } from "@/lib/utils";
@@ -22,12 +23,10 @@ import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 
 const YEAR_RE = /^\d{4}$/;
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function resolveRange(year: string, tz: string, from?: string, to?: string) {
-  if (from && to && DATE_RE.test(from) && DATE_RE.test(to) && from < to) {
-    return { from: dayStart(from, tz), to: dayEnd(to, tz), label: `${formatDate(from)} – ${formatDate(to)}`, custom: true };
-  }
+  const range = customRange(from, to, tz);
+  if (range) return { ...range, label: `${formatDate(range.fromKey)} – ${formatDate(range.toKey)}`, custom: true };
   const y = Number(year);
   return { ...yearRange(y, tz), label: year, custom: false };
 }

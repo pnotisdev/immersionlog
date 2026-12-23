@@ -49,3 +49,13 @@ export function dedupeUsername(base: string, taken: Set<string>): string {
   // unique-ish rather than looping forever.
   return `${padded.slice(0, USERNAME_MAX - 6)}${Date.now().toString(36).slice(-6)}`;
 }
+
+/** As long as the sign-up and settings forms allow. */
+export const NAME_MAX = 80;
+
+/** A display name on one line: no control or text-direction characters, at most NAME_MAX long. */
+export function cleanName(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  const oneLine = raw.slice(0, 1000).replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, " ").replace(/\s+/g, " ").trim();
+  return [...oneLine].slice(0, NAME_MAX).join("").trim();
+}

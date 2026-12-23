@@ -108,7 +108,8 @@ export async function joinClub(input: { clubId?: string; joinCode?: string }): P
     : input.clubId
       ? await db.query.clubs.findFirst({ where: eq(clubs.id, input.clubId) })
       : null;
-  if (!club) return { ok: false, error: code ? "No club with that code" : "Club not found" };
+  // One an admin has hidden takes no new members, by code or by id.
+  if (!club || club.hidden) return { ok: false, error: code ? "No club with that code" : "Club not found" };
   if (club.visibility === "private" && !code) return { ok: false, error: "This club is private; you need its join code" };
 
   const existing = await db.query.clubMembers.findFirst({ where: and(eq(clubMembers.clubId, club.id), eq(clubMembers.userId, user.id)) });

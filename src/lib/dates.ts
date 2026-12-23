@@ -11,6 +11,7 @@ import {
   subDays,
   subMonths,
 } from "date-fns";
+import { keyDate, shiftDayKey } from "./day-key";
 
 const VALID_TZ_CACHE = new Set<string>(["UTC"]);
 
@@ -123,17 +124,16 @@ export function monthsBefore(date: Date, months: number, tz: string): Date {
   return new Date(subMonths(new TZDate(date, safeTimeZone(tz)), months).getTime());
 }
 
-/** Every "YYYY-MM-DD" from `from` up to (excluding) `to`, in tz. */
+/**
+ * Every "YYYY-MM-DD" from `from` up to (excluding) `to`, in tz. Only the ends need the time
+ * zone: the days between are counted on the calendar, which stays quick over many years.
+ */
 export function eachDayKey(from: Date, to: Date, tz: string): string[] {
-  const zone = safeTimeZone(tz);
-  const keys: string[] = [];
-  let cursor = startOfDay(new TZDate(from, zone));
-  const end = new TZDate(to, zone);
-  while (cursor < end) {
-    keys.push(dayKey(cursor, zone));
-    cursor = addDays(cursor, 1);
-  }
-  return keys;
+  if (!(from < to)) return [];
+  const first = dayKey(from, tz);
+  const last = dayKey(new Date(to.getTime() - 1), tz);
+  const days = (keyDate(last).getTime() - keyDate(first).getTime()) / 86_400_000;
+  return Array.from({ length: days + 1 }, (_, i) => shiftDayKey(first, i));
 }
 
 /** For <input type="datetime-local">: local wall-clock string in tz, no seconds. */

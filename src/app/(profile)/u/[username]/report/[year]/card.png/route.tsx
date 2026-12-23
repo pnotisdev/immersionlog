@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { cardRateLimited } from "@/lib/og-media";
 import { renderReportCard } from "@/lib/report-card";
 import { USERNAME_RE } from "@/lib/username";
 
@@ -13,6 +14,8 @@ import { USERNAME_RE } from "@/lib/username";
 export async function GET(request: NextRequest, ctx: RouteContext<"/u/[username]/report/[year]/card.png">) {
   const { username, year } = await ctx.params;
   if (!USERNAME_RE.test(username) || !/^\d{4}$/.test(year)) return new Response("Not found", { status: 404 });
+  const limited = cardRateLimited(request);
+  if (limited) return limited;
 
   const headers: Record<string, string> = {
     // Rendering is CPU work; a few minutes of staleness on a year's totals is fine.

@@ -6,7 +6,7 @@ import { immersionSessions, mediaItems, type MediaType } from "@/db/schema";
 import { OG_PALETTE } from "@/lib/brand";
 import { formatDuration } from "@/lib/format";
 import { MEDIA_TYPE_META } from "@/lib/media";
-import { fetchJapaneseFont, inlineCoverDataUri, resolveCardUser, truncateText } from "@/lib/og-media";
+import { cardRateLimited, fetchJapaneseFont, inlineCoverDataUri, resolveCardUser, truncateText } from "@/lib/og-media";
 import { OgWordmark } from "@/lib/og-seal";
 import { getAccentPreset, sanitizeProfileConfig } from "@/lib/profile-config";
 import { getProgression } from "@/lib/progression-queries";
@@ -58,6 +58,9 @@ function FallbackCard(headers: Record<string, string>) {
 export async function GET(request: NextRequest, ctx: { params: Promise<{ username: string }> }) {
   const { username } = await ctx.params;
   if (!USERNAME_RE.test(username)) return new Response("Not found", { status: 404 });
+
+  const limited = cardRateLimited(request);
+  if (limited) return limited;
 
   const u = await resolveCardUser(username);
   const headers: Record<string, string> = {

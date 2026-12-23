@@ -1,4 +1,5 @@
 import { MEDIA_TYPES, UNITS, type MediaType, type Unit } from "@/db/schema";
+import { fromCsvText } from "./csv";
 import { fromLocalInputValue } from "./dates";
 import { parseDurationInput } from "./duration-parse";
 
@@ -228,7 +229,7 @@ export function parseSessionsCsv(csvText: string, tz = "UTC", nowMs = Date.now()
 
     const rawType = (typeCol !== -1 ? cols[typeCol] : undefined) || (tagsCol !== -1 ? cols[tagsCol] : undefined);
     const mediaType = inferMediaType(rawType);
-    const rawLabel = titleCol !== -1 ? cols[titleCol]?.trim() : "";
+    const rawLabel = titleCol !== -1 ? fromCsvText(cols[titleCol]?.trim() ?? "") : "";
     const label = rawLabel ? rawLabel.slice(0, 200) : null;
 
     let amount: number | null = null;
@@ -247,7 +248,7 @@ export function parseSessionsCsv(csvText: string, tz = "UTC", nowMs = Date.now()
     }
     if (amount != null && !amountUnit) amount = null;
 
-    const rawNotes = notesCol !== -1 ? cols[notesCol]?.trim() : "";
+    const rawNotes = notesCol !== -1 ? fromCsvText(cols[notesCol]?.trim() ?? "") : "";
     const notes = rawNotes ? rawNotes.slice(0, 5000) : null;
 
     rows.push({ startedAt, durationSeconds, mediaType, label, amount, amountUnit, notes });

@@ -1,10 +1,12 @@
 import "server-only";
 import { eq } from "drizzle-orm";
-import sharp from "sharp";
 import { db } from "@/db";
 import { user } from "@/db/schema";
 import { isRestrictedCover } from "./adult-cover";
+import { clientIp } from "./oauth-http";
 import { getPublicUser } from "./ranking-queries";
+import { createRateLimiter } from "./rate-limit";
+import { coverDataUri } from "./remote-image";
 import { getSession } from "./session";
 
 export type CardUser = NonNullable<Awaited<ReturnType<typeof getPublicUser>>>;
@@ -33,22 +35,19 @@ export async function fetchJapaneseFont(text: string): Promise<ArrayBuffer | nul
   }
 }
 
-/**
- * Downloads a cover image and normalizes it to JPEG via sharp so WebP/AVIF or large
- * remote posters always render reliably inside Satori `ImageResponse`.
- */
+/** A cover for a card or link preview, as a JPEG data URI. Null for adult covers and ones that can't be fetched. */
 export async function inlineCoverDataUri(url: string | null | undefined, width = 360): Promise<string | null> {
   if (!url || isRestrictedCover(url)) return null;
-  try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(4000), referrerPolicy: "no-referrer" });
-    const type = res.headers.get("content-type") ?? "";
-    if (!res.ok || !type.startsWith("image/")) return null;
-    const buf = Buffer.from(await res.arrayBuffer());
-    const jpeg = await sharp(buf).resize({ width, withoutEnlargement: true }).jpeg({ quality: 86 }).toBuffer();
-    return `data:image/jpeg;base64,${jpeg.toString("base64")}`;
-  } catch {
-    return null;
-  }
+  return coverDataUri(url, { width, withoutEnlargement: true }, 86);
+}
+
+const cardLimit = createRateLimiter({ limit: 30, windowMs: 60_000 });
+
+/** The reply to a caller drawing cards too fast, or null. Each is CPU work and up to nine covers to fetch, and anyone may ask. */
+export function cardRateLimited(request: Request): Response | null {
+  const { allowed, retryAfterMs } = cardLimit(clientIp(request.headers));
+  if (allowed) return null;
+  return new Response("Too many requests", { status: 429, headers: { "Retry-After": String(Math.ceil(retryAfterMs / 1000)), "Cache-Control": "no-store" } });
 }
 
 /**

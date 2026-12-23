@@ -4,6 +4,7 @@ import { unstable_cache } from "next/cache";
 import { db } from "@/db";
 import { immersionSessions, user, type MediaType } from "@/db/schema";
 import { levelFromSeconds, type LevelInfo } from "./progression";
+import { notBanned, publicMember } from "./visibility";
 
 export interface LeaderboardRow {
   rank: number;
@@ -83,7 +84,7 @@ async function leaderboardBase(
     .innerJoin(user, eq(immersionSessions.userId, user.id))
     // isDemo: seed-demo.ts's synthetic accounts (safety net independent of `pnpm
     // seed:demo --reset` — see src/db/schema/auth.ts) never show up on the real board.
-    .where(and(eq(user.publicProfile, true), eq(user.isDemo, false), rangeWhere(opts)))
+    .where(and(publicMember, eq(user.isDemo, false), rangeWhere(opts)))
     .groupBy(user.id)
     .having(gt(sumSeconds, 0))
     .orderBy(desc(sumSeconds))
@@ -142,7 +143,7 @@ export async function getUserRank(userId: string, opts: LeaderboardOptions): Pro
     .select({ userId: user.id, seconds: sumSeconds.as("seconds") })
     .from(immersionSessions)
     .innerJoin(user, eq(immersionSessions.userId, user.id))
-    .where(and(eq(user.publicProfile, true), eq(user.isDemo, false), rangeWhere(opts)))
+    .where(and(publicMember, eq(user.isDemo, false), rangeWhere(opts)))
     .groupBy(user.id)
     .as("totals");
 
@@ -165,10 +166,10 @@ export async function getUserRank(userId: string, opts: LeaderboardOptions): Pro
   };
 }
 
-/** Public-profile lookup by handle (the /u/[username] route param); null when the user doesn't exist or opted out. */
+/** Public-profile lookup by handle (the /u/[username] route param); null when the user doesn't exist, opted out or was banned. */
 export async function getPublicUser(username: string) {
   const u = await db.query.user.findFirst({
-    where: eq(user.username, username),
+    where: and(eq(user.username, username), notBanned),
     columns: {
       id: true,
       username: true,

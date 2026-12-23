@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne, or } from "drizzle-orm";
 import { db as defaultDb, type Db } from "@/db";
 import { immersionSessions, jitenDeckLinks, jitenDecks, mediaDifficultyVotes, mediaItems, user } from "@/db/schema";
 import { jlptBandForDifficulty, type JlptBand } from "@/lib/difficulty-elo";
@@ -7,6 +7,7 @@ import { getUserOwnedMediaKeys, type LearnerPick } from "@/lib/learner-picks";
 import { compactTitle, jitenDeckUrl } from "@/lib/sources/jiten-deck";
 import type { SearchResult } from "@/lib/sources/types";
 import { mediaPath } from "@/lib/titles";
+import { youtubeChannelUrl } from "@/lib/youtube-link";
 
 export function normalizeChannelName(raw: string): string {
   return raw
@@ -127,7 +128,8 @@ export async function getCommunityYouTubers(database: Db = defaultDb, limit = 30
         metadata: mediaItems.metadata,
       })
       .from(mediaItems)
-      .where(or(eq(mediaItems.type, "youtube"), eq(mediaItems.source, "youtube"))),
+      // Not titles members typed in: their name, cover and channel are whatever the member wrote.
+      .where(and(or(eq(mediaItems.type, "youtube"), eq(mediaItems.source, "youtube")), ne(mediaItems.source, "manual"))),
     getJitenYouTubeChannels(database),
   ]);
 
@@ -213,7 +215,7 @@ export async function getCommunityYouTubers(database: Db = defaultDb, limit = 30
 
     const channelId =
       typeof md.channelId === "string" && /^UC[A-Za-z0-9_-]{20,30}$/.test(md.channelId) ? md.channelId : null;
-    const channelUrl = typeof md.channelUrl === "string" ? md.channelUrl : channelId ? `https://www.youtube.com/channel/${channelId}` : null;
+    const channelUrl = youtubeChannelUrl(md.channelUrl) ?? (channelId ? `https://www.youtube.com/channel/${channelId}` : null);
     const key = channelId ? `cid:${channelId}` : `name:${channelGroupKey(rawChannel)}`;
 
     const itemSessions = sessionsByItem.get(item.id) ?? [];

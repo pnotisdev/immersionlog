@@ -24,6 +24,7 @@ import { mediaPath } from "@/lib/title-path";
 import { extractTitleTags } from "@/lib/titles-filters";
 import { buildVnView, kanjiFit } from "@/lib/vn-view";
 import { getVnRecords, vndbIdOf } from "@/lib/vndb-catalog";
+import { publicMember } from "@/lib/visibility";
 import { describeDifficulty, estimateTime, type LearnerEntry, levelFor, type McpLearner, MEDIUM_GROUP, mediumOfDeck, mediumOfType, type UsedLevel } from "./learner";
 import { hours, round, typeLabel, userText, UUID } from "./shared";
 
@@ -441,7 +442,7 @@ async function communityOf(mediaItemId: string, learner: McpLearner, viewer: Cat
       .select({ learners: sql<number>`count(distinct ${immersionSessions.userId})`.mapWith(Number), seconds: sql<number>`coalesce(sum(${immersionSessions.durationSeconds}), 0)`.mapWith(Number) })
       .from(immersionSessions)
       .innerJoin(userTable, eq(userTable.id, immersionSessions.userId))
-      .where(and(eq(immersionSessions.mediaItemId, mediaItemId), eq(immersionSessions.hidden, false), eq(userTable.publicProfile, true))),
+      .where(and(eq(immersionSessions.mediaItemId, mediaItemId), eq(immersionSessions.hidden, false), publicMember)),
   ]);
   return {
     learners: activity?.learners || null,

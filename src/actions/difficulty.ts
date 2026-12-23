@@ -1,18 +1,33 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db";
 import { mediaDifficultyVotes, mediaItems } from "@/db/schema";
 import { recordDifficultyComparison } from "@/lib/difficulty-queries";
+import { isOthersManualItem } from "@/lib/item-access";
+import { createRateLimiter } from "@/lib/rate-limit";
 import { requireUser } from "@/lib/session";
 import type { ActionResult } from "./types";
+
+const voteLimit = createRateLimiter({ limit: 60, windowMs: 60_000 });
+const TOO_MANY = { ok: false, error: "Too many attempts. Try again in a few minutes." } as const;
+const NOT_FOUND = { ok: false, error: "Title not found" } as const;
+
+/** Whether each of these is a title this member may rate, so not one another member added by hand. */
+async function mayRate(ids: string[], userId: string): Promise<boolean> {
+  if (!ids.every((id) => z.string().uuid().safeParse(id).success)) return false;
+  const items = await db.query.mediaItems.findMany({ where: inArray(mediaItems.id, ids), columns: { source: true, createdBy: true } });
+  return items.length === ids.length && !items.some((item) => isOthersManualItem(item, userId));
+}
 
 /** Upserts the viewer's difficulty vote (1 very easy - 5 very hard) on a media item. */
 export async function setDifficultyVote(mediaItemId: string, value: number): Promise<ActionResult<void>> {
   const me = await requireUser();
   if (!Number.isInteger(value) || value < 1 || value > 5) return { ok: false, error: "Invalid rating" };
+  if (!voteLimit(me.id).allowed) return TOO_MANY;
+  if (!(await mayRate([mediaItemId], me.id))) return NOT_FOUND;
 
   await db
     .insert(mediaDifficultyVotes)
@@ -31,6 +46,8 @@ export async function setDifficultyVote(mediaItemId: string, value: number): Pro
 /** Removes the viewer's vote, if any. */
 export async function clearDifficultyVote(mediaItemId: string): Promise<ActionResult<void>> {
   const me = await requireUser();
+  if (!voteLimit(me.id).allowed) return TOO_MANY;
+  if (!z.string().uuid().safeParse(mediaItemId).success) return NOT_FOUND;
   await db.delete(mediaDifficultyVotes).where(and(eq(mediaDifficultyVotes.mediaItemId, mediaItemId), eq(mediaDifficultyVotes.userId, me.id)));
   revalidatePath(`/media/${mediaItemId}`);
   revalidatePath("/media/[id]", "page");
@@ -56,11 +73,8 @@ export async function submitDifficultyComparison(
     return { ok: false, error: "Invalid comparison" };
   }
 
-  const [target, other] = await Promise.all([
-    db.query.mediaItems.findFirst({ where: eq(mediaItems.id, parsed.data.targetId), columns: { id: true } }),
-    db.query.mediaItems.findFirst({ where: eq(mediaItems.id, parsed.data.otherId), columns: { id: true } }),
-  ]);
-  if (!target || !other) return { ok: false, error: "Title not found" };
+  if (!voteLimit(me.id).allowed) return TOO_MANY;
+  if (!(await mayRate([parsed.data.targetId, parsed.data.otherId], me.id))) return NOT_FOUND;
 
   const updated = await recordDifficultyComparison(db, me.id, parsed.data.targetId, parsed.data.otherId, parsed.data.verdict);
   revalidatePath(`/media/${parsed.data.targetId}`);

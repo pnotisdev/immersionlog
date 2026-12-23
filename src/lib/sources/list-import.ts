@@ -269,51 +269,51 @@ function mapMalStatus(raw: string): EntryStatus {
   return "planning";
 }
 
-/** Parses an exported MyAnimeList XML file (<anime> or <manga> list). */
+const MAL_TAGS = {
+  ANIME: { entry: "anime", id: "series_animedb_id", title: "series_title", progress: "my_watched_episodes", repeat: "my_times_watched" },
+  MANGA: { entry: "manga", id: "manga_mangadb_id", title: "manga_title", progress: "my_read_chapters", repeat: "my_times_read" },
+} as const;
+
+/** What one entry has between `<tag>` and `</tag>`, out of its CDATA wrapper. */
+function malText(entry: string, tag: string): string {
+  const from = entry.indexOf(`<${tag}>`);
+  const to = from === -1 ? -1 : entry.indexOf(`</${tag}>`, from);
+  if (to === -1) return "";
+  const raw = entry.slice(from + tag.length + 2, to).trim();
+  return raw.startsWith("<![CDATA[") && raw.endsWith("]]>") ? raw.slice(9, -3).trim() : raw;
+}
+
+/**
+ * Parses an exported MyAnimeList XML file (<anime> or <manga> list). With plain searches
+ * instead of an XML parser: the file is whatever a member uploads, and with tags nested
+ * thousands deep a parser would keep everyone else waiting for minutes.
+ */
 export function parseMalXml(xml: string): MalParsedEntry[] {
-  const $ = load(xml, { xml: true });
   const out: MalParsedEntry[] = [];
-
-  $("anime").each((_, el) => {
-    const malId = Number($(el).find("series_animedb_id").first().text().trim());
-    const title = $(el).find("series_title").first().text().trim();
-    if (!Number.isInteger(malId) || malId <= 0 || !title) return;
-    const progress = Math.max(0, Math.floor(Number($(el).find("my_watched_episodes").first().text().trim()) || 0));
-    const score = Number($(el).find("my_score").first().text().trim()) || 0;
-    const repeat = Math.max(0, Math.floor(Number($(el).find("my_times_watched").first().text().trim()) || 0));
-    out.push({
-      malId,
-      kind: "ANIME",
-      title,
-      status: mapMalStatus($(el).find("my_status").first().text()),
-      progress,
-      rating: score >= 1 && score <= 10 ? Math.round(score) : null,
-      startedAt: parseMalDateString($(el).find("my_start_date").first().text()),
-      finishedAt: parseMalDateString($(el).find("my_finish_date").first().text()),
-      repeat: repeat > 0 ? repeat : null,
-    });
-  });
-
-  $("manga").each((_, el) => {
-    const malId = Number($(el).find("manga_mangadb_id").first().text().trim());
-    const title = $(el).find("manga_title").first().text().trim();
-    if (!Number.isInteger(malId) || malId <= 0 || !title) return;
-    const progress = Math.max(0, Math.floor(Number($(el).find("my_read_chapters").first().text().trim()) || 0));
-    const score = Number($(el).find("my_score").first().text().trim()) || 0;
-    const repeat = Math.max(0, Math.floor(Number($(el).find("my_times_read").first().text().trim()) || 0));
-    out.push({
-      malId,
-      kind: "MANGA",
-      title,
-      status: mapMalStatus($(el).find("my_status").first().text()),
-      progress,
-      rating: score >= 1 && score <= 10 ? Math.round(score) : null,
-      startedAt: parseMalDateString($(el).find("my_start_date").first().text()),
-      finishedAt: parseMalDateString($(el).find("my_finish_date").first().text()),
-      repeat: repeat > 0 ? repeat : null,
-    });
-  });
-
+  for (const kind of ["ANIME", "MANGA"] as const) {
+    const tags = MAL_TAGS[kind];
+    for (const part of xml.split(`</${tags.entry}>`).slice(0, -1)) {
+      const start = part.lastIndexOf(`<${tags.entry}>`);
+      if (start === -1) continue;
+      const entry = part.slice(start);
+      const count = (tag: string) => Math.max(0, Math.floor(Number(malText(entry, tag)) || 0));
+      const malId = Number(malText(entry, tags.id));
+      const title = malText(entry, tags.title);
+      if (!Number.isInteger(malId) || malId <= 0 || !title) continue;
+      const score = Number(malText(entry, "my_score")) || 0;
+      out.push({
+        malId,
+        kind,
+        title,
+        status: mapMalStatus(malText(entry, "my_status")),
+        progress: count(tags.progress),
+        rating: score >= 1 && score <= 10 ? Math.round(score) : null,
+        startedAt: parseMalDateString(malText(entry, "my_start_date")),
+        finishedAt: parseMalDateString(malText(entry, "my_finish_date")),
+        repeat: count(tags.repeat) || null,
+      });
+    }
+  }
   return out;
 }
 

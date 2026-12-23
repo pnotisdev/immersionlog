@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { ImageResponse } from "next/og";
 import { getSeasonalBingo } from "@/lib/bingo-queries";
 import { OG_PALETTE } from "@/lib/brand";
-import { fetchJapaneseFont, resolveCardUser, truncateText } from "@/lib/og-media";
+import { cardRateLimited, fetchJapaneseFont, resolveCardUser, truncateText } from "@/lib/og-media";
 import { OgWordmark } from "@/lib/og-seal";
 import { getAccentPreset, sanitizeProfileConfig } from "@/lib/profile-config";
 import { getSiteUrl } from "@/lib/site";
@@ -43,6 +43,8 @@ function FallbackCard(headers: Record<string, string>) {
 export async function GET(request: NextRequest, ctx: { params: Promise<{ username: string }> }) {
   const { username } = await ctx.params;
   if (!USERNAME_RE.test(username)) return new Response("Not found", { status: 404 });
+  const limited = cardRateLimited(request);
+  if (limited) return limited;
 
   const u = await resolveCardUser(username);
   const headers: Record<string, string> = {

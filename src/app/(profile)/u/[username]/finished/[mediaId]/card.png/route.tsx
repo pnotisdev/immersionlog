@@ -9,7 +9,7 @@ import { getDifficultyContext, getDifficultyStats } from "@/lib/difficulty-queri
 import { formatCompact, formatDuration } from "@/lib/format";
 import { isOthersManualItem } from "@/lib/item-access";
 import { MEDIA_TYPE_META, UNIT_LABELS } from "@/lib/media";
-import { fetchJapaneseFont, inlineCoverDataUri, resolveCardUser, truncateText } from "@/lib/og-media";
+import { cardRateLimited, fetchJapaneseFont, inlineCoverDataUri, resolveCardUser, truncateText } from "@/lib/og-media";
 import { OgWordmark } from "@/lib/og-seal";
 import { getAccentPreset, sanitizeProfileConfig } from "@/lib/profile-config";
 import { getProgression } from "@/lib/progression-queries";
@@ -53,6 +53,9 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ usernam
   if (!USERNAME_RE.test(username) || !z.string().uuid().safeParse(mediaId).success) {
     return new Response("Not found", { status: 404 });
   }
+
+  const limited = cardRateLimited(request);
+  if (limited) return limited;
 
   const u = await resolveCardUser(username);
   const headers: Record<string, string> = {

@@ -1,5 +1,6 @@
 import "server-only";
 import { spawn, type ChildProcess } from "node:child_process";
+import os from "node:os";
 import path from "node:path";
 
 /**
@@ -59,8 +60,9 @@ process.on("message", async ({ id, op, input }) => {
     if (op === "words") {
       const words = {};
       // kuromoji builds one lattice per sentence; caption lines often lack 。, so feed
-      // it line by line to keep long transcripts from becoming one huge lattice.
-      for (const line of input.normalize("NFKC").split(/\n+/)) {
+      // it line by line, in pieces of at most 1,000 characters, to keep long transcripts
+      // from becoming one huge lattice.
+      for (const line of input.normalize("NFKC").slice(0, 500000).match(/[^\n]{1,1000}/g) || []) {
         if (!line.trim()) continue;
         for (const t of tk.tokenize(line)) {
           const w = wordOf(t);
@@ -100,6 +102,8 @@ function getChild() {
   });
   c.unref();
   c.channel?.unref();
+  // Captions can wait: page requests come first on a shared CPU.
+  if (c.pid) os.setPriority(c.pid, os.constants.priority.PRIORITY_BELOW_NORMAL);
   c.on("message", ({ id, result, error }: { id: number; result?: unknown; error?: string }) => {
     const p = pending.get(id);
     pending.delete(id);

@@ -28,6 +28,7 @@ import { formatDuration } from "./format";
 import { getPoint } from "./grammar/decks";
 import { getKanji } from "./kanji";
 import { mediaPath } from "./title-path";
+import { notBanned, publicMember } from "./visibility";
 
 export type NotificationKind =
   | "follow"
@@ -110,7 +111,7 @@ export async function getNotifications(
         createdAt: follows.createdAt,
       })
       .from(follows)
-      .innerJoin(user, eq(user.id, follows.followerId))
+      .innerJoin(user, and(eq(user.id, follows.followerId), notBanned))
       .where(eq(follows.followingId, userId))
       .orderBy(desc(follows.createdAt))
       .limit(limit),
@@ -129,7 +130,7 @@ export async function getNotifications(
       })
       .from(sessionKudos)
       .innerJoin(immersionSessions, eq(immersionSessions.id, sessionKudos.sessionId))
-      .innerJoin(user, eq(user.id, sessionKudos.userId))
+      .innerJoin(user, and(eq(user.id, sessionKudos.userId), notBanned))
       .leftJoin(mediaItems, eq(mediaItems.id, immersionSessions.mediaItemId))
       .where(and(eq(immersionSessions.userId, userId), ne(sessionKudos.userId, userId)))
       .orderBy(desc(sessionKudos.createdAt))
@@ -147,7 +148,7 @@ export async function getNotifications(
       })
       .from(postKudos)
       .innerJoin(posts, eq(posts.id, postKudos.postId))
-      .innerJoin(user, eq(user.id, postKudos.userId))
+      .innerJoin(user, and(eq(user.id, postKudos.userId), notBanned))
       .where(and(eq(posts.userId, userId), ne(postKudos.userId, userId)))
       .orderBy(desc(postKudos.createdAt))
       .limit(limit),
@@ -163,7 +164,7 @@ export async function getNotifications(
       })
       .from(postComments)
       .innerJoin(posts, eq(posts.id, postComments.postId))
-      .innerJoin(user, eq(user.id, postComments.userId))
+      .innerJoin(user, and(eq(user.id, postComments.userId), notBanned))
       .where(and(eq(posts.userId, userId), ne(postComments.userId, userId), eq(postComments.hidden, false)))
       .orderBy(desc(postComments.createdAt))
       .limit(limit),
@@ -181,7 +182,7 @@ export async function getNotifications(
       })
       .from(sessionComments)
       .innerJoin(immersionSessions, eq(immersionSessions.id, sessionComments.sessionId))
-      .innerJoin(user, eq(user.id, sessionComments.userId))
+      .innerJoin(user, and(eq(user.id, sessionComments.userId), notBanned))
       .leftJoin(mediaItems, eq(mediaItems.id, immersionSessions.mediaItemId))
       .where(and(eq(immersionSessions.userId, userId), ne(sessionComments.userId, userId), eq(sessionComments.hidden, false)))
       .orderBy(desc(sessionComments.createdAt))
@@ -203,7 +204,7 @@ export async function getNotifications(
           .from(clubPicks)
           .innerJoin(clubs, eq(clubs.id, clubPicks.clubId))
           .innerJoin(mediaItems, eq(mediaItems.id, clubPicks.mediaItemId))
-          .innerJoin(user, eq(user.id, clubPicks.proposedBy))
+          .innerJoin(user, and(eq(user.id, clubPicks.proposedBy), notBanned))
           .where(and(inArray(clubPicks.clubId, clubIds), ne(clubPicks.proposedBy, userId)))
           .orderBy(desc(clubPicks.createdAt))
           .limit(limit)
@@ -223,7 +224,7 @@ export async function getNotifications(
           })
           .from(clubScheduleWeeks)
           .innerJoin(clubs, eq(clubs.id, clubScheduleWeeks.clubId))
-          .innerJoin(user, eq(user.id, clubScheduleWeeks.createdBy))
+          .innerJoin(user, and(eq(user.id, clubScheduleWeeks.createdBy), notBanned))
           .where(and(inArray(clubScheduleWeeks.clubId, clubIds), ne(clubScheduleWeeks.createdBy, userId)))
           .orderBy(desc(clubScheduleWeeks.createdAt))
           .limit(limit)
@@ -245,7 +246,7 @@ export async function getNotifications(
           .from(clubScheduleComments)
           .innerJoin(clubScheduleWeeks, eq(clubScheduleWeeks.id, clubScheduleComments.weekId))
           .innerJoin(clubs, eq(clubs.id, clubScheduleWeeks.clubId))
-          .innerJoin(user, eq(user.id, clubScheduleComments.userId))
+          .innerJoin(user, and(eq(user.id, clubScheduleComments.userId), notBanned))
           .where(and(inArray(clubScheduleWeeks.clubId, clubIds), ne(clubScheduleComments.userId, userId)))
           .orderBy(desc(clubScheduleComments.createdAt))
           .limit(limit * 2)
@@ -272,7 +273,7 @@ export async function getNotifications(
           })
           .from(mediaDifficultyVotes)
           .innerJoin(mediaItems, eq(mediaItems.id, mediaDifficultyVotes.mediaItemId))
-          .innerJoin(user, eq(user.id, mediaDifficultyVotes.userId))
+          .innerJoin(user, and(eq(user.id, mediaDifficultyVotes.userId), publicMember))
           .where(and(inArray(mediaDifficultyVotes.mediaItemId, myMediaIds), ne(mediaDifficultyVotes.userId, userId)))
           .orderBy(desc(mediaDifficultyVotes.updatedAt))
           .limit(limit)
@@ -292,7 +293,7 @@ export async function getNotifications(
           })
           .from(mediaReviews)
           .innerJoin(mediaItems, eq(mediaItems.id, mediaReviews.mediaItemId))
-          .innerJoin(user, eq(user.id, mediaReviews.userId))
+          .innerJoin(user, and(eq(user.id, mediaReviews.userId), publicMember))
           .where(and(inArray(mediaReviews.mediaItemId, myMediaIds), ne(mediaReviews.userId, userId), eq(mediaReviews.hidden, false)))
           .orderBy(desc(mediaReviews.updatedAt))
           .limit(limit)

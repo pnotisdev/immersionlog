@@ -1,7 +1,8 @@
 import "server-only";
-import { asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db, type Db } from "@/db";
 import { clubPicks, clubScheduleCheckins, clubScheduleComments, clubScheduleWeeks, mediaItems, user } from "@/db/schema";
+import { notBanned } from "./visibility";
 
 export interface ClubScheduleCheckinView {
   userId: string;
@@ -76,7 +77,7 @@ export async function getClubSchedule(
       })
       .from(clubScheduleCheckins)
       .innerJoin(user, eq(clubScheduleCheckins.userId, user.id))
-      .where(inArray(clubScheduleCheckins.weekId, weekIds))
+      .where(and(inArray(clubScheduleCheckins.weekId, weekIds), notBanned))
       .orderBy(asc(clubScheduleCheckins.completedAt)),
     database
       .select({ weekId: clubScheduleComments.weekId, count: sql<number>`count(*)::int`.mapWith(Number) })
@@ -98,7 +99,7 @@ export async function getClubSchedule(
           })
           .from(clubScheduleComments)
           .innerJoin(user, eq(clubScheduleComments.userId, user.id))
-          .where(inArray(clubScheduleComments.weekId, weekIds))
+          .where(and(inArray(clubScheduleComments.weekId, weekIds), notBanned))
           .orderBy(asc(clubScheduleComments.createdAt))
       : Promise.resolve([]),
   ]);

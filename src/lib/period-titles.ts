@@ -2,6 +2,7 @@ import type { MediaType, Unit } from "@/db/schema";
 import { MEDIA_TYPE_META, unitLabel } from "@/lib/media";
 import { compactTitle } from "@/lib/sources/jiten-deck";
 import { formatCompact, formatNumber, pluralize } from "./format";
+import { youtubeChannelUrl } from "./youtube-link";
 
 /**
  * "What did I watch and read in this period": a range's sessions as one section per media
@@ -83,16 +84,11 @@ const channelKey = (name: string) => {
   return compactTitle(bare) || name.toLowerCase();
 };
 
-const youtubeUrl = (v: unknown) => {
-  const url = text(v);
-  return url && /^https:\/\/(www\.)?youtube\.com\//.test(url) ? url : null;
-};
-
 function channelOf(s: PeriodSession): { name: string; url: string | null } | null {
   const name = text(s.metadata?.channel);
   if (!name) return null;
   const id = text(s.metadata?.channelId);
-  return { name, url: youtubeUrl(s.metadata?.channelUrl) ?? (id && /^UC[\w-]{20,30}$/.test(id) ? `https://www.youtube.com/channel/${id}` : null) };
+  return { name, url: youtubeChannelUrl(s.metadata?.channelUrl) ?? (id && /^UC[\w-]{20,30}$/.test(id) ? `https://www.youtube.com/channel/${id}` : null) };
 }
 
 const byTime = (a: { seconds: number }, b: { seconds: number }) => b.seconds - a.seconds;

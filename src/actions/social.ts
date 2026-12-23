@@ -10,6 +10,7 @@ import { createRateLimiter } from "@/lib/rate-limit";
 import { requireUser } from "@/lib/session";
 import { getSiteUrl } from "@/lib/site";
 import { createUnsubscribeToken } from "@/lib/unsubscribe-token";
+import { notBanned } from "@/lib/visibility";
 import type { ActionResult } from "./types";
 
 const socialLimit = createRateLimiter({ limit: 60, windowMs: 5 * 60_000 });
@@ -47,7 +48,7 @@ export async function followUser(targetId: string): Promise<ActionResult<{ follo
       isDemo: user.isDemo,
     })
     .from(user)
-    .where(eq(user.id, targetId))
+    .where(and(eq(user.id, targetId), notBanned))
     .limit(1);
   if (!target) return { ok: false, error: "User not found" };
   if (!target.publicProfile) return { ok: false, error: "This profile is private" };
@@ -94,7 +95,7 @@ export async function toggleKudos(sessionId: string): Promise<ActionResult<{ giv
   const [session] = await db
     .select({ userId: immersionSessions.userId, hidden: immersionSessions.hidden, publicProfile: user.publicProfile })
     .from(immersionSessions)
-    .innerJoin(user, eq(immersionSessions.userId, user.id))
+    .innerJoin(user, and(eq(immersionSessions.userId, user.id), notBanned))
     .where(eq(immersionSessions.id, sessionId))
     .limit(1);
   if (!session || session.hidden || (!session.publicProfile && session.userId !== me.id)) {

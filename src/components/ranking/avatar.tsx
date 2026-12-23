@@ -1,3 +1,4 @@
+import { isAvatarUrl } from "@/lib/avatar";
 import { cn } from "@/lib/utils";
 
 /** Initials fallback avatar; uses the image when the user has one. */
@@ -9,7 +10,7 @@ export function Avatar({ name, image, size = "md", className }: { name: string; 
     .slice(0, 2)
     .map((p) => p[0]?.toUpperCase() ?? "")
     .join("");
-  return image ? (
+  return isAvatarUrl(image) ? (
     // eslint-disable-next-line @next/next/no-img-element
     <img src={image} alt="" className={cn("shrink-0 rounded-full object-cover", dim, className)} />
   ) : (

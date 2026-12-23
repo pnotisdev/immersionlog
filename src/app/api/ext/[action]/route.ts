@@ -8,6 +8,7 @@ import { immersionSessions, MEDIA_TYPES, mediaItems, UNITS } from "@/db/schema";
 import { presetRange } from "@/lib/dates";
 import { formatWebhookNotes, inferMediaTypeFromTool, cleanMediaTitle, matchLibraryByTitle, WEBHOOK_TOOLS } from "@/lib/ext-webhook";
 import { bearerToken, findExtensionSession } from "@/lib/extension-keys";
+import { isOthersManualItem } from "@/lib/item-access";
 import { MEDIA_TYPE_META } from "@/lib/media";
 import { autoLinkJiten } from "@/lib/media-upsert";
 import { getLibrary, sumDuration } from "@/lib/queries";
@@ -20,6 +21,7 @@ import { analyzeJapaneseTranscript } from "@/lib/transcript-analyzer";
 import { buildSample, playbackSchema } from "@/lib/listening";
 import { indexVocabulary, savePlayback } from "@/lib/listening-store";
 import { getActiveTimerView } from "@/lib/view-models";
+import { youtubeChannelUrl } from "@/lib/youtube-link";
 
 /**
  * The browser extension's API (extension/ in the repo) & native tool webhook.
@@ -99,6 +101,16 @@ function sessionStart(startedAt: string | undefined, seconds: number): string {
   const said = startedAt ? Date.parse(startedAt) : NaN;
   const usable = Number.isFinite(said) && said <= Date.now() + 60_000 && Date.now() - said <= 30 * 86_400_000;
   return new Date(usable ? said : Date.now() - seconds * 1000).toISOString();
+}
+
+/** The title a saved session is on, unless another member typed it in: those are theirs alone to change. */
+async function sessionTitle(sessionId: string, userId: string) {
+  const [row] = await db
+    .select({ item: mediaItems })
+    .from(immersionSessions)
+    .innerJoin(mediaItems, eq(mediaItems.id, immersionSessions.mediaItemId))
+    .where(eq(immersionSessions.id, sessionId));
+  return row && !isOthersManualItem(row.item, userId) ? row.item : null;
 }
 
 async function authenticate(request: NextRequest) {
@@ -253,19 +265,14 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ action
           { joinAutoTracked: true },
         );
         if (res.ok) revalidatePath("/", "layout");
-        if (res.ok && v.japanese && mediaType === "youtube") {
+        const item = res.ok && (v.japanese || v.transcript) ? await sessionTitle(res.data.id, found.user.id) : null;
+        if (item && v.japanese && mediaType === "youtube") {
           // Vouches for the video in the public feed (doubtfulAutoTracked in social-queries.ts).
           try {
-            const row = await db.query.immersionSessions.findFirst({
-              where: eq(immersionSessions.id, res.data.id),
-              columns: { mediaItemId: true },
-            });
-            if (row?.mediaItemId) {
-              await db
-                .update(mediaItems)
-                .set({ metadata: sql`coalesce(${mediaItems.metadata}, '{}'::jsonb) || ${JSON.stringify({ japaneseAudio: v.japanese })}::jsonb` })
-                .where(eq(mediaItems.id, row.mediaItemId));
-            }
+            await db
+              .update(mediaItems)
+              .set({ metadata: sql`coalesce(${mediaItems.metadata}, '{}'::jsonb) || ${JSON.stringify({ japaneseAudio: v.japanese })}::jsonb` })
+              .where(eq(mediaItems.id, item.id));
           } catch (err) {
             console.warn("[ext webhook] language not saved:", err instanceof Error ? err.message : err);
           }
@@ -278,37 +285,32 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ action
             console.warn("[ext webhook] playback measurements skipped");
           }
         }
-        if (res.ok && v.transcript) {
+        if (item && v.transcript) {
           const t = v.transcript;
           try {
-            const sessionRow = await db.query.immersionSessions.findFirst({
-              where: eq(immersionSessions.id, res.data.id),
-              columns: { mediaItemId: true },
-            });
-            const resolvedItemId = sessionRow?.mediaItemId ?? mediaItemId;
-            if (resolvedItemId) {
-              const targetItem = await db.query.mediaItems.findFirst({ where: eq(mediaItems.id, resolvedItemId) });
-              if (targetItem) {
-                const analysis = analyzeJapaneseTranscript({
-                  raw: t.text,
-                  captionSource: t.captionSource,
-                  durationSeconds: t.speechSeconds ?? null,
-                });
-                const existingMd = targetItem.metadata ?? {};
-                const patch: Record<string, unknown> = { transcriptAnalysis: analysis };
-                if (t.channelName && !existingMd.channel) patch.channel = t.channelName;
-                if (t.channelUrl && !existingMd.channelUrl) patch.channelUrl = t.channelUrl;
-                const [updated] = await db
-                  .update(mediaItems)
-                  .set({ metadata: sql`coalesce(${mediaItems.metadata}, '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb` })
-                  .where(eq(mediaItems.id, targetItem.id))
-                  .returning();
-                if (t.captionSource !== "pasted" && targetItem.source === "youtube") {
-                  await indexVocabulary(targetItem.id, t.text);
-                }
-                if (updated) await autoLinkJiten(db, updated);
-              }
+            const md = item.metadata ?? {};
+            const patch: Record<string, unknown> = {};
+            // What one member's browser sends describes the video to everyone, so on a shared
+            // title it only fills gaps. "Fetch captions" on the title's page replaces it.
+            if (item.source === "manual" || !md.transcriptAnalysis) {
+              patch.transcriptAnalysis = analyzeJapaneseTranscript({
+                raw: t.text,
+                captionSource: t.captionSource,
+                durationSeconds: t.speechSeconds ?? null,
+              });
             }
+            if (t.channelName && !md.channel) patch.channel = t.channelName;
+            const channelUrl = youtubeChannelUrl(t.channelUrl);
+            if (channelUrl && !md.channelUrl) patch.channelUrl = channelUrl;
+            if (Object.keys(patch).length) {
+              const [updated] = await db
+                .update(mediaItems)
+                .set({ metadata: sql`coalesce(${mediaItems.metadata}, '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb` })
+                .where(eq(mediaItems.id, item.id))
+                .returning();
+              if (updated) await autoLinkJiten(db, updated);
+            }
+            if (t.captionSource !== "pasted" && item.source === "youtube") await indexVocabulary(item.id, t.text);
           } catch (err) {
             console.warn("[ext webhook] transcript analysis skipped:", err instanceof Error ? err.message : err);
           }

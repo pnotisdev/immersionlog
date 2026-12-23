@@ -3,6 +3,7 @@ import { and, desc, eq, gte, ilike, inArray, lt, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { clubMembers, clubPickVotes, clubPicks, clubs, immersionSessions, mediaItems, user } from "@/db/schema";
 import { levelFromSeconds } from "./progression";
+import { notBanned } from "./visibility";
 
 const memberCount = sql<number>`(select count(*) from ${clubMembers} where ${clubMembers.clubId} = ${clubs.id})::int`.mapWith(Number);
 
@@ -88,7 +89,7 @@ export async function getClubLeaderboard(clubId: string, from: Date, to: Date): 
     .select({ userId: clubMembers.userId, username: sql<string>`${user.username}`, name: user.name, image: user.image })
     .from(clubMembers)
     .innerJoin(user, eq(clubMembers.userId, user.id))
-    .where(eq(clubMembers.clubId, clubId));
+    .where(and(eq(clubMembers.clubId, clubId), notBanned));
   if (members.length === 0) return [];
   const ids = members.map((m) => m.userId);
 
@@ -145,7 +146,7 @@ export async function getPickVoters(pickId: string) {
     .select({ userId: user.id, name: user.name })
     .from(clubPickVotes)
     .innerJoin(user, eq(clubPickVotes.userId, user.id))
-    .where(eq(clubPickVotes.pickId, pickId));
+    .where(and(eq(clubPickVotes.pickId, pickId), notBanned));
 }
 
 /** Club rankings for the dashboard card: the viewer's rank in each of their clubs this period. */

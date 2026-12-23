@@ -1,11 +1,17 @@
 /**
- * Only honor a `next`/`redirectTo` style query param when it's a same-site
- * relative path. Rejects absolute URLs (`https://evil.com`) and
- * protocol-relative URLs (`//evil.com`, which browsers resolve using the
- * current protocol) to close an open-redirect / phishing vector.
+ * Only honor a `next`/`redirectTo` style query param when it stays on this site. The
+ * target is resolved the way a browser would and rebuilt from the result, because a
+ * browser reads more things as "another site" than `//evil.com`: it takes a backslash
+ * for a slash and drops tabs and newlines first.
  */
 export function safeRedirect(target: string | null | undefined, fallback: string): string {
-  if (!target) return fallback;
-  if (!target.startsWith("/") || target.startsWith("//")) return fallback;
-  return target;
+  if (!target?.startsWith("/")) return fallback;
+  const here = "https://same-site.invalid";
+  try {
+    const url = new URL(target, here);
+    if (url.origin !== here || url.pathname.startsWith("//")) return fallback;
+    return url.pathname + url.search + url.hash;
+  } catch {
+    return fallback;
+  }
 }

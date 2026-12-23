@@ -17,6 +17,7 @@ import { getSessionCommentsMap, type CommentView } from "./comment-queries";
 import { feedNote } from "./ext-webhook";
 import { sanitizeProfileConfig } from "./profile-config";
 import { levelFromSeconds, type LevelInfo } from "./progression";
+import { publicMember } from "./visibility";
 
 export interface FeedItem {
   sessionId: string;
@@ -111,8 +112,8 @@ export async function getFeed(
     .leftJoin(mediaItems, eq(immersionSessions.mediaItemId, mediaItems.id))
     .where(
       and(
-        // Private profiles never appear in anyone's feed, including their followers'.
-        or(eq(user.publicProfile, true), eq(user.id, viewerId)),
+        // Private and banned members never appear in anyone's feed, including their followers'.
+        or(publicMember, eq(user.id, viewerId)),
         // Moderator-hidden sessions never appear in anyone else's feed. The owner
         // still sees their own (ofUser / ownerId === viewerId case) so they know
         // it was hidden rather than silently vanishing.
@@ -276,7 +277,7 @@ async function listMembersBase(
     .leftJoin(lifetime, eq(lifetime.userId, user.id))
     .where(
       and(
-        eq(user.publicProfile, true),
+        publicMember,
         q ? sql`${user.name} ilike ${"%" + q + "%"}` : undefined,
         // Demo accounts (seed-demo.ts) would otherwise sit at the top of "most active"
         // forever (Mika's 908h) and misrepresent themselves as real top users. Left in
@@ -376,7 +377,7 @@ async function activeMembersPool(sinceMs: number, poolSize: number): Promise<Act
     .innerJoin(immersionSessions, eq(immersionSessions.userId, user.id))
     // isDemo: see the "most active" comment in listMembersBase above — this pool is
     // exactly the kind of "who's a top user" surface that shouldn't include them.
-    .where(and(eq(user.publicProfile, true), eq(user.isDemo, false), gte(immersionSessions.startedAt, since)))
+    .where(and(publicMember, eq(user.isDemo, false), gte(immersionSessions.startedAt, since)))
     .groupBy(user.id)
     .having(gt(sumSeconds, 0))
     .orderBy(desc(sumSeconds))
@@ -439,7 +440,7 @@ export async function listFollowConnections(userId: string, kind: "followers" | 
     .select({ userId: user.id, username: sql<string>`${user.username}`, name: user.name, image: user.image })
     .from(follows)
     .innerJoin(user, eq(user.id, joinCol))
-    .where(and(eq(selectCol, userId), eq(user.publicProfile, true)))
+    .where(and(eq(selectCol, userId), publicMember))
     .orderBy(desc(follows.createdAt))
     .limit(limit);
 }
@@ -447,7 +448,7 @@ export async function listFollowConnections(userId: string, kind: "followers" | 
 async function communityPulseBase(sinceMs: number) {
   const since = new Date(sinceMs);
   const [[members], [active], [sessions], [allTime]] = await Promise.all([
-    db.select({ n: sql<number>`count(*)::int`.mapWith(Number) }).from(user).where(eq(user.publicProfile, true)),
+    db.select({ n: sql<number>`count(*)::int`.mapWith(Number) }).from(user).where(publicMember),
     db
       .select({ n: sql<number>`count(distinct ${immersionSessions.userId})::int`.mapWith(Number) })
       .from(immersionSessions)
@@ -511,7 +512,7 @@ export async function getMediaCommunity(mediaItemId: string): Promise<MediaCommu
       .select({ userId: user.id, username: sql<string>`${user.username}`, name: user.name, image: user.image })
       .from(immersionSessions)
       .innerJoin(user, eq(immersionSessions.userId, user.id))
-      .where(and(eq(immersionSessions.mediaItemId, mediaItemId), eq(user.publicProfile, true)))
+      .where(and(eq(immersionSessions.mediaItemId, mediaItemId), publicMember))
       .groupBy(user.id)
       .orderBy(desc(sql`max(${immersionSessions.startedAt})`))
       .limit(8),

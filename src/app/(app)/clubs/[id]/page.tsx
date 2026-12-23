@@ -1,3 +1,4 @@
+import { cache } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Globe, Lock, Users } from "lucide-react";
@@ -20,10 +21,23 @@ import { Avatar } from "@/components/ranking/avatar";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/**
+ * The club and the viewer's membership. Private clubs are invisible to non-members (except
+ * by join code), their names in the page title included. A club an admin has hidden (see
+ * /admin) gets the same treatment.
+ */
+const loadClub = cache(async (id: string) => {
+  const user = await requireUser();
+  const club = UUID.test(id) ? await getClub(id) : null;
+  if (!club) return null;
+  const membership = await getMembership(id, user.id);
+  if ((club.visibility === "private" || club.hidden) && !membership) return null;
+  return { club, membership };
+});
+
 export async function generateMetadata(props: PageProps<"/clubs/[id]">) {
   const { id } = await props.params;
-  const club = UUID.test(id) ? await getClub(id) : null;
-  return { title: club?.name ?? "Club" };
+  return { title: (await loadClub(id))?.club.name ?? "Club" };
 }
 
 export default async function ClubPage(props: PageProps<"/clubs/[id]">) {
@@ -31,18 +45,14 @@ export default async function ClubPage(props: PageProps<"/clubs/[id]">) {
   const user = await requireUser();
   const tz = user.timezone ?? "UTC";
   const { id } = await props.params;
-  if (!UUID.test(id)) notFound();
   const sp = await props.searchParams;
   const period = (RANKING_PERIODS as readonly string[]).includes(str(sp.period) ?? "") ? (str(sp.period) as RankingPeriod) : "month";
 
-  const club = await getClub(id);
-  if (!club) notFound();
-  const membership = await getMembership(id, user.id);
+  const loaded = await loadClub(id);
+  if (!loaded) notFound();
+  const { club, membership } = loaded;
   const isMember = Boolean(membership);
   const isOwner = club.ownerId === user.id;
-  // Private clubs are invisible to non-members (except by join code). A club an
-  // admin has hidden (see /admin) gets the same treatment for non-members.
-  if ((club.visibility === "private" || club.hidden) && !isMember) notFound();
 
   const range = presetRange(period, tz);
   const todayKey = dayKey(new Date(), tz);

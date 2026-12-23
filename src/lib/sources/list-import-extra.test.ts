@@ -6,6 +6,7 @@ import {
   normalizeVndbVote,
   parseBookmeterShelfHtml,
   parseLearnNativelyHtml,
+  parseMalXml,
 } from "./list-import";
 
 describe("MAL & VNDB mapping helpers", () => {
@@ -78,5 +79,33 @@ describe("Bookmeter profile & HTML shelf parser", () => {
     expect(rows[0].item.title).toBe("コンビニ人間");
     expect(rows[0].item.totalAmount).toBe(160);
     expect(rows[0].status).toBe("active");
+  });
+});
+
+describe("MyAnimeList XML export", () => {
+  it("reads anime and manga entries, plain or in CDATA", () => {
+    const xml = `<?xml version="1.0" encoding="UTF-8" ?>
+      <myanimelist>
+        <myinfo><user_id>1</user_id><user_total_anime>2</user_total_anime></myinfo>
+        <anime>
+          <series_animedb_id>52991</series_animedb_id>
+          <series_title><![CDATA[Sousou no Frieren & <friends>]]></series_title>
+          <my_watched_episodes>28</my_watched_episodes>
+          <my_start_date>2023-09-29</my_start_date>
+          <my_finish_date>2024-03-22</my_finish_date>
+          <my_score>10</my_score>
+          <my_status>Completed</my_status>
+          <my_times_watched>1</my_times_watched>
+        </anime>
+        <anime><series_animedb_id>5</series_animedb_id><series_title>K-On!</series_title><my_status>On-Hold</my_status><my_score>0</my_score><my_finish_date>0000-00-00</my_finish_date></anime>
+        <anime><series_title>No id</series_title></anime>
+        <manga><manga_mangadb_id>104</manga_mangadb_id><manga_title>Yotsuba to!</manga_title><my_read_chapters>12</my_read_chapters><my_status>Reading</my_status></manga>
+      </myanimelist>`;
+    expect(parseMalXml(xml)).toEqual([
+      { malId: 52991, kind: "ANIME", title: "Sousou no Frieren & <friends>", status: "finished", progress: 28, rating: 10, startedAt: "2023-09-29", finishedAt: "2024-03-22", repeat: 1 },
+      { malId: 5, kind: "ANIME", title: "K-On!", status: "paused", progress: 0, rating: null, startedAt: null, finishedAt: null, repeat: null },
+      { malId: 104, kind: "MANGA", title: "Yotsuba to!", status: "active", progress: 12, rating: null, startedAt: null, finishedAt: null, repeat: null },
+    ]);
+    expect(parseMalXml("not xml")).toEqual([]);
   });
 });

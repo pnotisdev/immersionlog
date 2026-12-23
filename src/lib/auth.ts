@@ -5,11 +5,13 @@ import { nextCookies } from "better-auth/next-js";
 import { admin, username } from "better-auth/plugins";
 import { and, asc, eq, like, ne } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { isAvatarUrl } from "@/lib/avatar";
 import { isValidTimeZone, safeTimeZone } from "@/lib/dates";
 import { sendEmail } from "@/lib/email";
 import { revokeAllGrants } from "@/lib/oauth";
 import { resetPasswordEmail, verificationEmail } from "@/lib/emails";
-import { dedupeUsername, slugifyUsername, USERNAME_MAX, USERNAME_MIN, USERNAME_RE } from "@/lib/username";
+import { BIO_MAX_LENGTH } from "@/lib/profile-links";
+import { cleanName, dedupeUsername, slugifyUsername, USERNAME_MAX, USERNAME_MIN, USERNAME_RE } from "@/lib/username";
 
 // __Secure- prefixed cookies (see useSecureCookies below) are rejected by browsers
 // unless actually served over HTTPS — NODE_ENV alone doesn't tell us that (e.g. a
@@ -67,6 +69,8 @@ async function reassignOwnedClubs(userId: string) {
   }
 }
 
+const cleanBio = (bio: unknown) => (typeof bio === "string" ? bio.trim().slice(0, BIO_MAX_LENGTH) : null);
+
 export const auth = betterAuth({
   database: drizzleAdapter(db, { provider: "pg", schema }),
   emailAndPassword: {
@@ -105,9 +109,7 @@ export const auth = betterAuth({
       // Read-only here: updateLanguage (src/actions/account.ts) validates it.
       language: { type: "string", required: false, defaultValue: "en", input: false },
       publicProfile: { type: "boolean", required: false, defaultValue: true, input: true },
-      // Public profile bio, shown on /u/[username]. Length-capped client-side
-      // (src/lib/profile-links.ts's BIO_MAX_LENGTH) — not re-validated here since an
-      // over-length value is merely cosmetic, never a security concern.
+      // Public profile bio, shown on /u/[username]. Capped in databaseHooks below.
       bio: { type: "string", required: false, input: true },
       // Settable from Settings (authClient.updateUser) so a user can turn it back on;
       // the no-login unsubscribe link (src/app/api/unsubscribe/route.ts) flips it off
@@ -164,23 +166,34 @@ export const auth = betterAuth({
         // demo account, which the plugin's own hook already validated/normalized by the
         // time this runs, so it's left untouched here.
         async before(user) {
-          const timezone = "timezone" in user ? safeTimeZone(typeof user.timezone === "string" ? user.timezone : undefined) : undefined;
-          const tzChanged = "timezone" in user && timezone !== user.timezone;
+          const name = cleanName(user.name);
           const existing = "username" in user ? user.username : undefined;
-          const needsUsername = !(typeof existing === "string" && existing.length > 0);
-          if (!tzChanged && !needsUsername) return;
-          const generated = needsUsername ? await generateUniqueUsername(user.name, user.email) : existing;
+          const username = typeof existing === "string" && existing.length > 0 ? existing : await generateUniqueUsername(name, user.email);
           return {
             data: {
               ...user,
-              ...(tzChanged ? { timezone } : {}),
-              ...(needsUsername ? { username: generated } : {}),
+              name: name || username,
+              username,
+              image: isAvatarUrl(user.image) ? user.image : null,
+              ...("bio" in user ? { bio: cleanBio(user.bio) } : {}),
+              ...("timezone" in user ? { timezone: safeTimeZone(typeof user.timezone === "string" ? user.timezone : undefined) } : {}),
             },
           };
         },
       },
       update: {
+        // Better Auth's own /update-user endpoint stores a name, picture or bio of any kind
+        // and length, so the limits the forms have are enforced here.
         async before(user) {
+          const data = { ...user };
+          if (user.name !== undefined) {
+            data.name = cleanName(user.name);
+            if (!data.name) throw new APIError("BAD_REQUEST", { message: "Enter a name" });
+          }
+          if (user.image && !isAvatarUrl(user.image)) {
+            throw new APIError("BAD_REQUEST", { message: "Upload a picture instead of linking to one" });
+          }
+          if ("bio" in user && user.bio !== undefined) data.bio = cleanBio(user.bio);
           if ("timezone" in user && user.timezone !== undefined) {
             const trimmed = typeof user.timezone === "string" ? user.timezone.trim() : "";
             if (!isValidTimeZone(trimmed)) {
@@ -188,8 +201,9 @@ export const auth = betterAuth({
                 message: "Please choose a valid IANA timezone (e.g. Asia/Tokyo or America/New_York).",
               });
             }
-            return { data: { ...user, timezone: trimmed } };
+            data.timezone = trimmed;
           }
+          return { data };
         },
       },
     },

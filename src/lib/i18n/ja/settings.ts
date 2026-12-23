@@ -72,6 +72,7 @@ export const settings: Record<string, string> = {
   Reset: "元に戻す",
   "Settings saved": "設定を保存しました",
   "Could not save": "保存できませんでした",
+  "Enter a name": "名前を入力してください",
   "Username is already taken. Please try another.": "このユーザー名はすでに使われています。別の名前をお試しください。",
 
   // --- Data --------------------------------------------------------------------------------------

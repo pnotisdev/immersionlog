@@ -2,6 +2,7 @@ import "server-only";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db, type Db } from "@/db";
 import { postComments, sessionComments, user } from "@/db/schema";
+import { notBanned } from "./visibility";
 
 export interface CommentView {
   id: string;
@@ -26,7 +27,7 @@ export async function getPostComments(postId: string, limit = 100, database: Db 
     })
     .from(postComments)
     .innerJoin(user, eq(postComments.userId, user.id))
-    .where(and(eq(postComments.postId, postId), eq(postComments.hidden, false)))
+    .where(and(eq(postComments.postId, postId), eq(postComments.hidden, false), notBanned))
     .orderBy(asc(postComments.createdAt))
     .limit(limit);
 
@@ -53,7 +54,7 @@ export async function getSessionCommentsMap(
     })
     .from(sessionComments)
     .innerJoin(user, eq(sessionComments.userId, user.id))
-    .where(and(inArray(sessionComments.sessionId, sessionIds), eq(sessionComments.hidden, false)))
+    .where(and(inArray(sessionComments.sessionId, sessionIds), eq(sessionComments.hidden, false), notBanned))
     .orderBy(asc(sessionComments.createdAt));
 
   for (const r of rows) {

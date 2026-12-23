@@ -6,6 +6,7 @@
  */
 import "server-only";
 import type { MediaType } from "@/db/schema";
+import { youtubeChannelUrl } from "@/lib/youtube-link";
 import { IMPORT_HOSTS } from "./hosts";
 import { safeFetchJson, safeFetchText } from "./http";
 import { cleanDescription, type ImportResult, ImportError, type ParsedImportUrl, type SearchResponse, type SearchResult, type UrlImporter, yearFrom } from "./types";
@@ -87,18 +88,13 @@ interface OEmbed {
 }
 
 export function extractChannelMetaFromUrl(authorUrl: string | undefined): { channelUrl?: string; channelId?: string; channelHandle?: string } {
-  if (!authorUrl) return {};
-  try {
-    const u = new URL(authorUrl);
-    if (!u.hostname.toLowerCase().endsWith("youtube.com")) return {};
-    const ch = /^\/channel\/(UC[A-Za-z0-9_-]{20,30})(?:\/|$)/.exec(u.pathname);
-    if (ch) return { channelUrl: `https://www.youtube.com/channel/${ch[1]}`, channelId: ch[1] };
-    const handle = /^\/@([A-Za-z0-9._-]{2,64})(?:\/|$)/.exec(u.pathname);
-    if (handle) return { channelUrl: `https://www.youtube.com/@${handle[1]}`, channelHandle: handle[1].toLowerCase() };
-    return { channelUrl: u.toString() };
-  } catch {
-    return {};
-  }
+  const channelUrl = youtubeChannelUrl(authorUrl);
+  if (!channelUrl) return {};
+  const id = /\.com\/channel\/(UC[A-Za-z0-9_-]{20,30})(?:\/|$)/.exec(channelUrl)?.[1];
+  if (id) return { channelUrl: `https://www.youtube.com/channel/${id}`, channelId: id };
+  const handle = /\.com\/@([A-Za-z0-9._-]{2,64})(?:\/|$)/.exec(channelUrl)?.[1];
+  if (handle) return { channelUrl: `https://www.youtube.com/@${handle}`, channelHandle: handle.toLowerCase() };
+  return { channelUrl };
 }
 
 export function fromOEmbed(o: OEmbed, parsed: ParsedImportUrl, hintType?: MediaType): ImportResult {

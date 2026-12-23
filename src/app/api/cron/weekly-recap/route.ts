@@ -10,6 +10,7 @@ import { weeklyRecapEmail } from "@/lib/emails";
 import { getWeeklyRecap } from "@/lib/recap";
 import { getSiteUrl } from "@/lib/site";
 import { createUnsubscribeToken } from "@/lib/unsubscribe-token";
+import { notBanned } from "@/lib/visibility";
 
 /**
  * Generates and sends every eligible user's weekly recap, and posts weekly Discord
@@ -31,6 +32,9 @@ export async function GET(request: NextRequest) {
       .from(user)
       .where(
         and(
+          // Only to addresses someone has confirmed: anyone can type a stranger's into the sign-up form.
+          eq(user.emailVerified, true),
+          notBanned,
           eq(user.emailNotifications, true),
           eq(user.isDemo, false),
           or(isNull(user.lastRecapSentAt), lt(user.lastRecapSentAt, cutoff)),

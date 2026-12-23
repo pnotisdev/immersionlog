@@ -14,7 +14,16 @@ export interface EmailContent {
   html: string;
 }
 
-const firstName = (name: string) => name.trim().split(/\s+/)[0] || "there";
+/**
+ * Names are whatever members type, and mail apps turn anything that looks like an address
+ * into a link. Sign-up mail goes to addresses nobody has confirmed yet, so a name must not
+ * be a way to send a stranger one.
+ */
+const looksLikeLink = (name: string) => /[/:@\\]|\.\p{L}{2,}/u.test(name);
+const firstName = (name: string) => {
+  const first = name.trim().split(/\s+/)[0];
+  return !first || looksLikeLink(first) ? "there" : first;
+};
 
 const ACCOUNT_REASON = "You're getting this because of your immersionlog account.";
 const NOTIFY_REASON = "You're getting this because email notifications are on in your settings.";
@@ -70,6 +79,7 @@ export function resetPasswordEmail(name: string, url: string): EmailContent {
 }
 
 export function newFollowerEmail(name: string, followerName: string, profileUrl: string | null, unsubscribeUrl: string): EmailContent {
+  if (looksLikeLink(followerName)) followerName = "Someone";
   const subject = `${followerName} started following you on immersionlog`;
   const text = [
     `Hi ${firstName(name)},`,

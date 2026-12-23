@@ -56,7 +56,7 @@ export async function analyzeMediaTranscript(
     const fetched = await fetchYouTubeCaptionsBestEffort(item.sourceId, durationSeconds);
     if (!fetched.ok) return { ok: false, error: fetched.reason };
     analysis = fetched.analysis;
-    await indexVocabulary(item.id, fetched.raw);
+    await indexVocabulary(item.id, fetched.raw, { replace: true });
   } else {
     const raw = parsed.data.rawTranscript?.trim() ?? "";
     if (raw.length < 15) {

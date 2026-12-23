@@ -7,6 +7,7 @@ import { dayEnd, dayKey, dayStart } from "@/lib/dates";
 import { mergeWebhookNotes } from "@/lib/ext-webhook";
 import { formatDate, formatDuration } from "@/lib/format";
 import { importRateLimit } from "@/lib/import-rate-limit";
+import { isOthersManualItem } from "./item-access";
 import { recordManualText } from "./listening-store";
 import { MEDIA_TYPE_META } from "@/lib/media";
 import { upsertExternalItem } from "@/lib/media-upsert";
@@ -245,7 +246,8 @@ export async function createUserSession(
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
 
   const v = await resolveLinkLabel(userId, normalizeSessionInput(parsed.data));
-  if (v.mediaItemId && !(await canUseItem(userId, v.mediaItemId))) return { ok: false, error: "Media item not found" };
+  const item = v.mediaItemId ? await canUseItem(userId, v.mediaItemId) : null;
+  if (v.mediaItemId && !item) return { ok: false, error: "Media item not found" };
   if (opts.joinAutoTracked) {
     const joined = await extendAutoTrackedSession(userId, tz, v);
     if (joined) return joined;
@@ -261,20 +263,24 @@ export async function createUserSession(
   await applyProgress(userId, tz, v.mediaItemId, v.amount ?? 0, v.amountUnit);
 
   const rawTx = parsed.data.transcriptRaw?.trim();
-  if (rawTx && rawTx.length >= 15 && v.mediaItemId) {
+  if (rawTx && rawTx.length >= 15 && item) {
     try {
-      const analysis = analyzeJapaneseTranscript({
-        raw: rawTx,
-        captionSource: "pasted",
-        durationSeconds: v.durationSeconds,
-      });
-      await db
-        .update(mediaItems)
-        .set({
-          metadata: sql`coalesce(${mediaItems.metadata}, '{}'::jsonb) || jsonb_build_object('transcriptAnalysis', ${JSON.stringify(analysis)}::jsonb)`,
-        })
-        .where(eq(mediaItems.id, v.mediaItemId));
-      await recordManualText(row.id, v.mediaItemId, v.durationSeconds, rawTx);
+      // The analysis describes the title to everyone, so on a shared one it only fills a gap ("Re-analyze" on the
+      // title's page replaces it) and one another member typed in is left alone. The words count for this session either way.
+      if (!isOthersManualItem(item, userId) && (item.source === "manual" || !item.metadata?.transcriptAnalysis)) {
+        const analysis = analyzeJapaneseTranscript({
+          raw: rawTx,
+          captionSource: "pasted",
+          durationSeconds: v.durationSeconds,
+        });
+        await db
+          .update(mediaItems)
+          .set({
+            metadata: sql`coalesce(${mediaItems.metadata}, '{}'::jsonb) || jsonb_build_object('transcriptAnalysis', ${JSON.stringify(analysis)}::jsonb)`,
+          })
+          .where(eq(mediaItems.id, item.id));
+      }
+      await recordManualText(row.id, item.id, v.durationSeconds, rawTx);
     } catch (err) {
       console.warn("[sessions] inline transcript analysis skipped:", err instanceof Error ? err.message : err);
     }

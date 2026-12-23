@@ -429,7 +429,7 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
                   // API-sourced lengths are authoritative; only fill in when the source had none.
                   canEditTotal: canEditItemTotal(item, user.id),
                 }}
-                finishShare={{
+                finishShare={isOthersManualItem(item, user.id) ? undefined : {
                   username: user.username ?? null,
                   siteUrl: getSiteUrl(),
                   mediaItemId: item.id,
@@ -469,36 +469,38 @@ export default async function MediaPage(props: PageProps<"/media/[id]">) {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <Panel plain title={t("Difficulty")}>
-          <div className="grid gap-4">
-            <DifficultyVote mediaItemId={item.id} initialAverage={difficulty.average} initialCount={difficulty.count} initialVote={myVote} />
-            {/* Jiten's own estimate, labelled as such and kept apart from the community vote. */}
-            {jiten?.difficulty != null && (
-              <p className="text-xs text-muted-foreground">
-                {rich(t("Jiten.moe estimate: <s>{value} / 5</s>", { value: jiten.difficulty.toFixed(2) }), {
-                  s: (c) => <span className="font-medium text-foreground tabular-nums">{c}</span>,
-                })}
-              </p>
-            )}
-            {personalFit.length > 0 && (
-              <p className="text-xs text-muted-foreground">
-                {rich(t("For you: <s>{x}</s>", { x: personalFit.join(" · ") }), {
-                  s: (c) => <span className="text-foreground">{c}</span>,
-                })}
-              </p>
-            )}
-            {kanjiLine && <p className="text-xs text-muted-foreground">{kanjiLine}</p>}
-            <DifficultyCompare
-              targetId={item.id}
-              targetTitle={item.title}
-              initialScale={diffContext.scale}
-              initialComparisons={diffContext.comparisons}
-              harderThan={diffContext.harderThan}
-              easierThan={diffContext.easierThan}
-              candidates={compCandidates}
-            />
-          </div>
-        </Panel>
+        {!isOthersManualItem(item, user.id) && (
+          <Panel plain title={t("Difficulty")}>
+            <div className="grid gap-4">
+              <DifficultyVote mediaItemId={item.id} initialAverage={difficulty.average} initialCount={difficulty.count} initialVote={myVote} />
+              {/* Jiten's own estimate, labelled as such and kept apart from the community vote. */}
+              {jiten?.difficulty != null && (
+                <p className="text-xs text-muted-foreground">
+                  {rich(t("Jiten.moe estimate: <s>{value} / 5</s>", { value: jiten.difficulty.toFixed(2) }), {
+                    s: (c) => <span className="font-medium text-foreground tabular-nums">{c}</span>,
+                  })}
+                </p>
+              )}
+              {personalFit.length > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  {rich(t("For you: <s>{x}</s>", { x: personalFit.join(" · ") }), {
+                    s: (c) => <span className="text-foreground">{c}</span>,
+                  })}
+                </p>
+              )}
+              {kanjiLine && <p className="text-xs text-muted-foreground">{kanjiLine}</p>}
+              <DifficultyCompare
+                targetId={item.id}
+                targetTitle={item.title}
+                initialScale={diffContext.scale}
+                initialComparisons={diffContext.comparisons}
+                harderThan={diffContext.harderThan}
+                easierThan={diffContext.easierThan}
+                candidates={compCandidates}
+              />
+            </div>
+          </Panel>
+        )}
 
         {entry && (
           <Panel plain title={t("Milestones")}>
