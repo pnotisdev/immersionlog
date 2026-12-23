@@ -65,19 +65,14 @@ cd extension && zip -r ../public/downloads/immersionlog-extension.zip . -x READM
 Pre-built store packages live in `extension/dist/`:
 
 - **Chrome Web Store** (`extension/dist/chrome-web-store.zip`): identical to the extension without `browser_specific_settings` in `manifest.json`. Upload at <https://chrome.google.com/webstore/devconsole> (\$5 one-time developer registration). Permissions justification: `storage` stores the user's connection key locally; `activeTab` reads the current tab URL/title only when the user clicks "Use this tab".
-- **Firefox Add-ons (AMO)** (`extension/dist/firefox-amo.zip`): upload at <https://addons.mozilla.org/developers/> (free). No remote code, no analytics. Its `manifest.json` differs from the one here: no `service_worker` (Firefox uses `scripts`), Firefox 140+ / Android 142+ (the first versions with data collection consent). Both it and the extension here declare the data sent to immersionlog.com:
+- **Firefox Add-ons (AMO)**: automatic. Raise `version` in `manifest.json` and push to master. [A GitHub workflow](../.github/workflows/firefox-addon.yml) builds the package, runs Mozilla's checker and submits it, and Firefox updates members' copies once Mozilla has approved it. It signs in with a key from <https://addons.mozilla.org/developers/addon/api/key/>, stored as the repository secrets `AMO_JWT_ISSUER` and `AMO_JWT_SECRET`. The listing's text and screenshots are still edited by hand at <https://addons.mozilla.org/developers/>. No remote code, no analytics. Its `manifest.json` differs from the one here: no `service_worker` (Firefox uses `scripts`), Firefox 140+ / Android 142+ (the first versions with data collection consent). Both it and the extension here declare the data sent to immersionlog.com:
   - `authenticationInfo`: the connection key.
   - `browsingActivity`: links of the pages tracked.
   - `websiteContent`: titles, channel names and Japanese YouTube captions.
   - `websiteActivity`: active time, video duration, played intervals, speed, subtitle status, characters or pages read, and dictionary lookup counts.
 
-  Rebuild it with:
+  To build `extension/dist/firefox-amo.zip` yourself, run this from the repository's root:
 
   ```bash
-  cd extension && rm -rf /tmp/immersionlog-firefox && mkdir /tmp/immersionlog-firefox && cp -r *.js *.css popup.html icons /tmp/immersionlog-firefox/
-  jq 'del(.background.service_worker)
-    | .browser_specific_settings.gecko.strict_min_version = "140.0"
-    | .browser_specific_settings.gecko.data_collection_permissions.required = ["authenticationInfo", "browsingActivity", "websiteContent", "websiteActivity"]
-    | .browser_specific_settings.gecko_android.strict_min_version = "142.0"' manifest.json > /tmp/immersionlog-firefox/manifest.json
-  rm -f dist/firefox-amo.zip && (cd /tmp/immersionlog-firefox && zip -r - .) > dist/firefox-amo.zip
+  scripts/build-firefox-extension.sh
   ```

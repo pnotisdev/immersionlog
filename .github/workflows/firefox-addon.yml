@@ -1,0 +1,59 @@
+# Sends new versions of the browser extension to Firefox Add-ons.
+#
+# Raise "version" in extension/manifest.json and push to master. Mozilla checks the new version, and once it's
+# approved Firefox updates everyone's copy. "Run workflow" on the Actions tab does the same by hand; when Mozilla
+# already has the version it only checks that the key works.
+#
+# The key comes from https://addons.mozilla.org/developers/addon/api/key/ and is stored as two repository secrets,
+# AMO_JWT_ISSUER and AMO_JWT_SECRET.
+name: Firefox add-on
+
+on:
+  push:
+    branches: [master]
+    paths: [extension/manifest.json]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firefox-addon
+
+jobs:
+  submit:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the Firefox package
+        run: scripts/build-firefox-extension.sh "$RUNNER_TEMP/firefox"
+
+      # --before holds everything web-ext depends on at what was published by that day, so a package that turns bad
+      # later can't get at the key. Move the date and the version together.
+      - name: Install Mozilla's web-ext
+        run: npm install --prefix "$RUNNER_TEMP/tools" --no-save --ignore-scripts --no-audit --no-fund --before=2026-12-23 web-ext@10.10.0
+
+      - name: Run Mozilla's checker
+        run: |
+          "$RUNNER_TEMP/tools/node_modules/.bin/web-ext" lint --source-dir "$RUNNER_TEMP/firefox"
+
+      - name: Ask Mozilla whether it has this version
+        id: mozilla
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: node scripts/check-firefox-version.mjs
+
+      - name: Send it to Mozilla
+        if: steps.mozilla.outputs.send == 'true'
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          "$RUNNER_TEMP/tools/node_modules/.bin/web-ext" sign --channel=listed --approval-timeout=0 --source-dir "$RUNNER_TEMP/firefox" --artifacts-dir "$RUNNER_TEMP/signed"
+          echo "Sent. Mozilla checks it before members get it: https://addons.mozilla.org/developers/addon/immersionlog/versions" >> "$GITHUB_STEP_SUMMARY"
